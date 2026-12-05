@@ -1,6 +1,7 @@
 package io.github.comdotlinux.stouch.ui;
 
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.Html;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Span;
@@ -119,7 +120,7 @@ class Dashboard extends Div {
         if (solar == null) {
             return Optional.empty();
         }
-        var card = card(getTranslation("card.solar"), VaadinIcon.SUN_O, "solar");
+        var card = card(getTranslation("card.solar"), sun(), "solar");
         beside(solar, "Collector").ifPresent(c -> card.add(gauge(c, number(c), -20, 120, getTranslation("gauge.collector"), "#eab308")));
         beside(solar, "Today").ifPresent(v -> card.add(row(VaadinIcon.FLASH, getTranslation("row.today"), v)));
         beside(solar, "Total").ifPresent(v -> card.add(row(VaadinIcon.BAR_CHART, getTranslation("row.total"), v)));
@@ -198,8 +199,21 @@ class Dashboard extends Div {
     }
 
     private static Div card(String title, VaadinIcon icon, String theme) {
+        return card(title, icon.create(), theme);
+    }
+
+    /** A plain sun; only the rays move, see styles.css. */
+    private static Html sun() {
+        return new Html("""
+                <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" \
+                stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/>\
+                <g class="sun-rays"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4\
+                M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg>""");
+    }
+
+    private static Div card(String title, Component icon, String theme) {
         // the wrapper carries the icon's animation (sun waves, flame flicker, ...), see styles.css
-        var symbol = new Span(icon.create());
+        var symbol = new Span(icon);
         symbol.addClassName("card-icon");
         var card = new Div(new H3(symbol, new Span(title)));
         card.addClassNames("card", theme);

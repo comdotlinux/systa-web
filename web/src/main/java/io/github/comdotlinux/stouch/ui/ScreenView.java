@@ -1,8 +1,10 @@
 package io.github.comdotlinux.stouch.ui;
 
+import com.vaadin.flow.component.ModalityMode;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.Span;
@@ -44,6 +46,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
     private final ControllerSession session;
     private final EditLock lock;
     private boolean dark;
+    private Dialog logDialog;
+    /** The current build's theme button; the stored scheme arrives after the first build. */
+    private Button theme;
 
     ScreenView(ControllerSession session, EditLock lock) {
         this.session = session;
@@ -58,6 +63,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
             getElement().executeJs("return [localStorage.getItem('systa.lang'), localStorage.getItem('systa.theme')]")
                     .then(String[].class, stored -> {
                         dark = "dark".equals(stored[1]);
+                        if (theme != null) {
+                            theme.setIcon(themeIcon()); // the view was built before the stored scheme was known
+                        }
                         ui.getPage().setColorScheme(dark ? ColorScheme.Value.DARK : ColorScheme.Value.LIGHT);
                         ui.setLocale("en".equals(stored[0]) ? Locale.ENGLISH : Locale.GERMAN);
                     });
@@ -83,6 +91,8 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         status.addClassName("status");
         status.bindText(session.status().map(s -> getTranslation("status." + s)));
         status.getElement().getClassList().bind("live", session.status().map(s -> s == Status.CONNECTED));
+        status.getElement().getClassList().bind("warn",
+                session.status().map(s -> s == Status.BUSY || s == Status.UNREACHABLE));
 
         // the controller's own 320x240 pixels; taps are sent as positions on them, no translation
         var screen = new Image();
@@ -91,9 +101,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         screen.getElement().bindProperty("src", session.screen(), null);
         screen.getElement().addEventListener("click", event -> {
             JsonNode tap = event.getEventData();
-            if (!session.tap(me, tap.path(TAP_X).asInt(-1), tap.path(TAP_Y).asInt(-1))) {
-                Notification.show(getTranslation(me.equals(holder.peek()) ? "notify.not-connected" : "notify.take-control"));
-            }
+            tap(tap.path(TAP_X).asInt(-1), tap.path(TAP_Y).asInt(-1));
         }).addEventData(TAP_X).addEventData(TAP_Y);
 
         var waiting = new Span(getTranslation("screen.waiting"));
@@ -122,11 +130,17 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
 
         // the same interval drives the tour, so this line can't drift from what the server does
         long every = session.tourEvery().toMinutes();
-        var tourInfo = new Span();
-        tourInfo.addClassName("status");
-        tourInfo.bindText(session.lastTour().map(t -> t.isEmpty()
-                ? getTranslation("tour.every", every)
-                : getTranslation("tour.every-last", every, t)));
+        var lastRead = new Span();
+        lastRead.addClassName("last-read");
+        lastRead.bindText(session.lastTour());
+        var lastLabel = new Span(getTranslation("tour.last"));
+        var ago = new Span();
+        ago.addClassName("ago");
+        ago.bindText(session.minutesSinceRead().map(this::ago));
+        var last = new Span(lastLabel, lastRead, ago);
+        last.bindVisible(session.lastTour().map(t -> !t.isEmpty()));
+        var tourInfo = new Span(new Span(getTranslation("tour.every", every)), last);
+        tourInfo.addClassName("tour-info");
 
         var lang = new Button(getLocale().getLanguage().equals("en") ? "DE" : "EN", e -> {
             String next = getLocale().getLanguage().equals("en") ? "de" : "en";
@@ -137,23 +151,37 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         lang.setAriaLabel(getTranslation("header.language"));
         lang.setTooltipText(getTranslation("header.language"));
 
-        var theme = new Button(themeIcon());
+        theme = new Button(themeIcon());
+        var themeButton = theme; // the field is replaced when the view is rebuilt
         theme.addClickListener(e -> {
             dark = !dark;
             getElement().executeJs("localStorage.setItem('systa.theme', $0)", dark ? "dark" : "light");
             UI.getCurrent().getPage().setColorScheme(dark ? ColorScheme.Value.DARK : ColorScheme.Value.LIGHT);
-            theme.setIcon(themeIcon());
+            themeButton.setIcon(themeIcon());
         });
         theme.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
         theme.setAriaLabel(getTranslation("header.theme"));
         theme.setTooltipText(getTranslation("header.theme"));
 
-        var statusTexts = new Div(status, tourInfo);
-        statusTexts.addClassName("status-texts");
-        var switches = new Div(lang, theme);
-        switches.addClassName("switches");
-        var header = new Div(statusTexts, switches);
-        header.addClassName("header");
+        var readNow = new Button(VaadinIcon.REFRESH.create(), e -> {
+            if (!session.readNow()) {
+                Notification.show(getTranslation("notify.read-busy"));
+            }
+        });
+        readNow.addClassName("read-now");
+        readNow.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
+        readNow.setAriaLabel(getTranslation("header.read-now"));
+        readNow.setTooltipText(getTranslation("header.read-now"));
+        readNow.bindEnabled(holder.map(h -> h == null));
+        readNow.getElement().getClassList().bind("busy", holder.map(ControllerSession.TOUR::equals));
+        var tourRow = new Div(tourInfo, readNow);
+        tourRow.addClassName("tour-row");
+
+        var log = new Button(VaadinIcon.LIST.create(), e -> openLog());
+        log.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
+        log.setAriaLabel(getTranslation("header.log"));
+        log.setTooltipText(getTranslation("header.log"));
+
 
         var panes = new Div(frame, texts);
         panes.addClassName("panes");
@@ -181,18 +209,85 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
             }
         });
         toggle.addClassName("toggle");
+        toggle.addThemeVariants(ButtonVariant.PRIMARY);
         toggle.bindEnabled(holder.map(h -> h == null || me.equals(h)));
 
         // the live screen is only for operating: shown to the lock holder, everyone else sees the values
         panes.bindVisible(editing);
         valuesBox.bindVisible(editing.map(e -> !e));
-        lockInfo.bindVisible(editing.map(e -> !e));
-        // footnote to the idle status's asterisk
+        // only says why the button is disabled; the button, the reading overlay and the banner say the rest
+        lockInfo.bindVisible(holder.map(h -> h != null && !me.equals(h) && !ControllerSession.TOUR.equals(h)));
+        // what idle means for the official app, shown next to the idle status
         var appNote = new Span(getTranslation("status.app-note"));
         appNote.addClassName("app-note");
         appNote.bindVisible(session.status().map(s -> s == Status.DISCONNECTED));
 
-        add(header, danger, valuesBox, lockInfo, panes, toggle, appNote);
+        // at the top, next to the status: who has control and the button to take it
+        // the note follows the idle status on the same line, no footnote marker needed
+        var statusRow = new Div(status, appNote);
+        statusRow.addClassName("status-row");
+        var statusTexts = new Div(statusRow, tourRow);
+        statusTexts.addClassName("status-texts");
+        var control = new Div(lockInfo, toggle);
+        control.addClassName("control");
+        var switches = new Div(log, lang, theme);
+        switches.addClassName("switches");
+        // one card for everything around the values
+        var bar = new Div(statusTexts, control, switches);
+        bar.addClassName("bar");
+        bar.getElement().getClassList().bind("live", session.status().map(st -> st == Status.CONNECTED));
+        bar.getElement().getClassList().bind("warn",
+                session.status().map(st -> st == Status.BUSY || st == Status.UNREACHABLE));
+        var header = new Div(bar);
+        header.addClassName("header");
+
+        add(header, danger, valuesBox, panes);
+    }
+
+    /** A tap on the screen image, at a position in the controller's 320x240 coordinates; package-private for tests. */
+    void tap(int x, int y) {
+        if (!session.tap(me, x, y)) {
+            Notification.show(getTranslation(me.equals(lock.holder().peek()) ? "notify.not-connected" : "notify.take-control"));
+        }
+    }
+
+    /** Live list of the session's events, newest last, kept scrolled to the bottom. */
+    private void openLog() {
+        if (logDialog != null) {
+            return; // already open: a second click doesn't stack another one
+        }
+        var text = new Div();
+        text.addClassName("log-text");
+        text.bindText(session.events().map(lines -> String.join("\n", lines)));
+        // after each update the list sticks to its end
+        text.getElement().executeJs("""
+                const e = this;
+                new MutationObserver(() => e.scrollTop = e.scrollHeight)
+                        .observe(e, {childList: true, characterData: true, subtree: true});
+                requestAnimationFrame(() => e.scrollTop = e.scrollHeight)""");
+        var dialog = new Dialog(getTranslation("header.log"), text);
+        dialog.addClassName("log-dialog");
+        dialog.setModality(ModalityMode.MODELESS);
+        dialog.setDraggable(true);
+        dialog.setWidth("min(40rem, 94vw)");
+        dialog.setHeight("60vh");
+        dialog.getFooter().add(new Button(getTranslation("log.close"), e -> dialog.close()));
+        dialog.addOpenedChangeListener(e -> {
+            if (!e.isOpened()) {
+                dialog.removeFromParent();
+                logDialog = null;
+            }
+        });
+        logDialog = dialog;
+        dialog.open();
+    }
+
+    /** "(38 minutes ago)", "(1 hour 30 minutes ago)"; empty before the first reading. */
+    private String ago(long minutes) {
+        return minutes < 0 ? ""
+                : minutes == 0 ? getTranslation("tour.ago-now")
+                : minutes < 60 ? getTranslation("tour.ago-minutes", minutes)
+                : getTranslation("tour.ago-hours", minutes / 60, minutes % 60);
     }
 
     /** The icon shows the scheme a click switches to. */

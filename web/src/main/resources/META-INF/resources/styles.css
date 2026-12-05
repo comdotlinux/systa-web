@@ -36,7 +36,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
         max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 }
 
-/* status texts on the left, language and theme switches on the right */
+/* status bar (a slim card) on the left, language and theme switches on the right */
 .screen-view .header {
     display: flex;
     align-items: flex-start;
@@ -46,13 +46,35 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 }
 
 .screen-view .status-texts {
+    --accent: #64748b;
     display: flex;
     flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+    padding: 0.5rem 0.875rem;
+    border-radius: 1rem;
+    border-top: 3px solid var(--accent);
+    background: var(--vaadin-background-color, #fff);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
 }
+
+.screen-view .status-texts:has(.status.live) { --accent: #16a34a; }
+.screen-view .status-texts:has(.status.warn) { --accent: #eab308; }
 
 .screen-view .switches {
     display: flex;
     flex-shrink: 0;
+}
+
+/* clean icon/text buttons: no border or ring after a click, the ring only for the keyboard */
+.screen-view .switches vaadin-button {
+    --vaadin-button-border-width: 0;
+    --vaadin-button-shadow: none;
+}
+
+.screen-view .switches vaadin-button:not([focus-ring]),
+.screen-view .tour-row vaadin-button:not([focus-ring]) {
+    outline: none;
 }
 
 /* the controller isn't set to English, so labels can't be found */
@@ -72,13 +94,55 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 }
 
 .screen-view .status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     font-size: 0.875rem;
-    color: var(--vaadin-text-color-secondary);
+    font-weight: 600;
+}
+
+/* the dot's colour is the state: grey idle, green live, amber trouble */
+.screen-view .status::before {
+    content: "";
+    flex-shrink: 0;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    background: var(--accent);
 }
 
 .screen-view .status.live::before {
-    content: "● ";
-    color: #16a34a;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.screen-view .tour-row {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.screen-view .tour-row vaadin-button {
+    --vaadin-button-border-width: 0;
+    --vaadin-button-shadow: none;
+    --vaadin-button-padding: 0 0.25rem;
+    --vaadin-button-height: 1.5rem;
+    min-width: 0;
+}
+
+.screen-view .tour-info {
+    font-size: 0.75rem;
+    color: var(--vaadin-text-color-secondary);
+}
+
+.screen-view .tour-info .last-read {
+    margin-inline-start: 0.25em;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--vaadin-text-color, inherit);
+}
+
+.screen-view .tour-info > span:last-child::before {
+    content: " · ";
 }
 
 /* screen and its texts side by side when there is room, stacked on phones */
@@ -190,6 +254,18 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .toggle {
     width: 100%;
     min-height: 3rem;
+    border-radius: 1rem;
+    font-weight: 600;
+}
+
+.screen-view .lock-info {
+    --accent: #64748b;
+    display: block;
+    padding: 0.75rem 1rem;
+    border-radius: 1rem;
+    border-top: 4px solid var(--accent);
+    background: var(--vaadin-background-color, #fff);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
 }
 
 .screen-view .waiting[hidden] {
@@ -282,6 +358,12 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
 .screen-view .card h3 vaadin-icon {
     color: var(--accent);
+}
+
+.screen-view .card h3 .sun {
+    width: 1.5rem;
+    height: 1.5rem;
+    overflow: visible;
 }
 
 .screen-view .card-time {
@@ -465,8 +547,9 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
         animation: fill-in 1.6s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
-    .screen-view .card.solar .card-icon {
-        animation: radiate 2.5s ease-out infinite, spin 20s linear infinite;
+    .screen-view .sun-rays {
+        transform-origin: 12px 12px;
+        animation: rays 2.5s ease-out infinite;
     }
 
     .screen-view .card.heating .card-icon,
@@ -520,8 +603,20 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     to { background-position: -100% 0; }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+    .screen-view .read-now.busy vaadin-icon {
+        animation: spin 1.2s linear infinite;
+    }
+}
+
 @keyframes spin {
     to { rotate: 360deg; }
+}
+
+@keyframes rays {
+    0% { transform: scale(0.92); opacity: 1; }
+    70% { transform: scale(1.12); opacity: 0.35; }
+    100% { transform: scale(1.12); opacity: 0.35; }
 }
 
 @keyframes flicker {
@@ -542,9 +637,12 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 }
 
 .screen-view .app-note {
+    display: block;
+    padding: 0.625rem 1rem;
+    border-radius: 1rem;
+    background: var(--vaadin-background-container, transparent);
     font-size: var(--aura-font-size-s, 0.8125rem);
     color: var(--vaadin-text-color-secondary);
-    margin-top: 0.5rem;
 }
 
 /* reduced motion: fade only, no sliding */
@@ -555,5 +653,200 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     .screen-view .lock-info {
         transition: opacity 0.4s ease;
         translate: none;
+    }
+}
+
+/* event log dialog (the overlay lives outside .screen-view) */
+.log-dialog .log-text {
+    height: 100%;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+
+/* top row: status card, control card (who has control + take control), switches; wraps on phones */
+.screen-view .header {
+    flex-wrap: wrap;
+    align-items: stretch;
+}
+
+.screen-view .header .status-texts {
+    flex: 0 1 auto;
+}
+
+.screen-view .control {
+    --accent: #64748b;
+    display: flex;
+    flex: 1 1 22rem;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+    border-radius: 1rem;
+    border-top: 3px solid var(--accent);
+    background: var(--vaadin-background-color, #fff);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
+}
+
+.screen-view .control .lock-info {
+    flex: 1;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: var(--aura-font-size-s, 0.875rem);
+}
+
+.screen-view .control .toggle {
+    width: auto;
+    min-height: 2.5rem;
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    padding-inline: 1.25rem;
+}
+
+/* the footnote to the idle status's asterisk, inside the status card */
+.screen-view .status-texts .app-note {
+    max-width: 28rem;
+    padding: 0.25rem 0 0;
+    background: none;
+    font-size: var(--aura-font-size-xs, 0.75rem);
+}
+
+/* one card holds status, last read and control; its parts lose their own card look */
+.screen-view .bar {
+    --accent: #64748b;
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+    min-width: 0;
+    padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+    border-radius: 1rem;
+    border-top: 3px solid var(--accent);
+    background: var(--vaadin-background-color, #fff);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
+}
+
+.screen-view .bar.live { --accent: #16a34a; }
+.screen-view .bar.warn { --accent: #eab308; }
+
+.screen-view .bar .status-texts,
+.screen-view .bar .control {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+
+/* the switches sit at the card's right end, set off by a thin divider */
+.screen-view .bar .switches {
+    align-self: center;
+    align-items: center;
+    gap: 0.125rem;
+    padding-inline-start: 0.75rem;
+    border-inline-start: 1px solid var(--vaadin-border-color-secondary, rgb(128 128 128 / 0.25));
+}
+
+.screen-view .bar .control {
+    flex: 1 1 20rem;
+}
+
+/* a compact pill instead of a wide block */
+.screen-view .bar .toggle {
+    min-height: 2.25rem;
+    border-radius: 999px;
+    padding-inline: 1.25rem;
+}
+
+/* "(38 minutes ago)" after the last-read time */
+.screen-view .ago {
+    margin-inline-start: 0.25rem;
+    color: var(--vaadin-text-color-secondary);
+}
+
+/* roomier, larger text in the top card */
+.screen-view .bar {
+    padding: 0.75rem 0.75rem 0.75rem 1.125rem;
+}
+
+.screen-view .bar .status-texts {
+    gap: 0.375rem;
+}
+
+.screen-view .status-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.625rem;
+}
+
+.screen-view .status {
+    font-size: 1rem;
+}
+
+.screen-view .tour-info {
+    font-size: 0.875rem;
+}
+
+.screen-view .status-texts .status-row .app-note {
+    max-width: none;
+    padding: 0;
+    font-size: 0.875rem;
+}
+
+.screen-view .bar .lock-info {
+    font-size: 0.9375rem;
+}
+
+/* wide screens: one row, the texts take the room and wrap inside; switches never drop below */
+@media (min-width: 60rem) {
+    .screen-view .bar {
+        flex-wrap: nowrap;
+    }
+
+    .screen-view .bar .status-texts {
+        flex: 1 1 auto;
+    }
+
+    .screen-view .bar .control {
+        flex: 0 0 auto;
+    }
+
+    .screen-view .bar .switches {
+        flex: 0 0 auto;
+    }
+}
+
+/* phones: switches in the card's top right corner instead of a row of their own */
+@media (max-width: 59.99rem) {
+    .screen-view .bar {
+        position: relative;
+    }
+
+    .screen-view .bar .switches {
+        position: absolute;
+        top: 0.375rem;
+        right: 0.375rem;
+        padding: 0;
+        border: 0;
+    }
+
+    .screen-view .bar .status-row {
+        padding-inline-end: 6.5rem;
+    }
+
+    .screen-view .bar .control {
+        flex-basis: 100%;
+    }
+
+    .screen-view .bar .control .toggle {
+        flex: 1;
     }
 }

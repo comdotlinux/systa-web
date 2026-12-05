@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -39,6 +40,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -68,6 +70,7 @@ public class ControllerSession {
     private static final Duration SILENCE = Duration.ofSeconds(20);
     private static final Duration RETRY = Duration.ofSeconds(30);
     private static final Duration TOUR_RETRY = Duration.ofMinutes(1);
+    private static final Duration VIEWER_GRACE = Duration.ofSeconds(10);
 
     private final EditLock lock;
     private final SharedValueSignal<Status> status = new SharedValueSignal<>(Status.DISCONNECTED);
@@ -78,9 +81,17 @@ public class ControllerSession {
     // screens of the reading in progress; they replace the values only once the reading is complete
     private final Map<String, Screen> pending = new LinkedHashMap<>();
     private final SharedValueSignal<String> lastTour = new SharedValueSignal<>(""); // HH:mm, empty before the first
+    // whole minutes since the last complete reading, -1 before the first; the worker counts it up
+    private final SharedValueSignal<Long> minutesSinceRead = new SharedValueSignal<>(-1L);
+    private volatile Instant readAt;
     private final ScheduledExecutorService worker = Executors
             .newSingleThreadScheduledExecutor(Thread.ofPlatform().name("stouch-session").daemon().factory());
     private final AtomicInteger viewers = new AtomicInteger();
+    // a page reload drops the viewer for a moment: don't disconnect (and restart the font upload) for that
+    private volatile Instant lastViewerLeft = Instant.EPOCH;
+    // the last session events (connect, readings, failures) for the log dialog, newest last
+    private final SharedValueSignal<List<String>> events = new SharedValueSignal<>(List.of(), new TypeReference<>() {
+    });
     private final AtomicBoolean screenChanged = new AtomicBoolean();
 
     private volatile Station station;
@@ -139,6 +150,8 @@ public class ControllerSession {
                         .toString());
                 nextTour = saved.read().plus(tourEvery);
                 log.info("Loaded the values read at {}, next reading after {}", saved.read(), nextTour);
+                readAt = saved.read();
+                event("Loaded the values read at " + lastTour.peek());
             } catch (RuntimeException e) {
                 log.warn("Could not load the saved values from {}, reading them again", valuesFile, e);
             }
@@ -149,7 +162,10 @@ public class ControllerSession {
     /** Counts a viewer until the returned registration is removed. */
     public Registration addViewer() {
         viewers.incrementAndGet();
-        return viewers::decrementAndGet;
+        return () -> {
+            lastViewerLeft = Instant.now();
+            viewers.decrementAndGet();
+        };
     }
 
     public Signal<Status> status() {
@@ -166,6 +182,22 @@ public class ControllerSession {
         return texts.asReadonly();
     }
 
+    /** The last {@value #EVENTS} session events, "HH:mm:ss text", newest last. */
+    public Signal<List<String>> events() {
+        return events.asReadonly();
+    }
+
+    private static final int EVENTS = 100;
+
+    private void event(String text) {
+        String line = LocalTime.now().truncatedTo(ChronoUnit.SECONDS) + " " + text;
+        events.update(list -> {
+            var next = new ArrayList<>(list.size() < EVENTS ? list : list.subList(1, list.size()));
+            next.add(line);
+            return List.copyOf(next);
+        });
+    }
+
     /** How often the menu tour reads the values. */
     public Duration tourEvery() {
         return tourEvery;
@@ -176,9 +208,28 @@ public class ControllerSession {
         return lastTour.asReadonly();
     }
 
+    /** Whole minutes since the last complete reading, -1 before the first. */
+    public Signal<Long> minutesSinceRead() {
+        return minutesSinceRead.asReadonly();
+    }
+
     /** The value screens from the last menu tour, in tour order. */
     public SharedListSignal<Screen> values() {
         return values.asReadonly();
+    }
+
+    /**
+     * Makes a reading of the values due now instead of after {@link #tourEvery}. It starts on the next tick while
+     * someone views the page.
+     *
+     * @return {@code false} if a reading is running or someone has control
+     */
+    public boolean readNow() {
+        if (lock.holder().peek() != null) {
+            return false;
+        }
+        worker.execute(() -> nextTour = Instant.EPOCH); // nextTour belongs to the worker thread
+        return true;
     }
 
     /**
@@ -200,15 +251,21 @@ public class ControllerSession {
     private void tick() {
         try {
             Instant now = Instant.now();
+            long minutes = readAt == null ? -1 : Duration.between(readAt, now).toMinutes();
+            if (minutes != minutesSinceRead.peek()) {
+                minutesSinceRead.set(minutes);
+            }
             if (station == null) {
                 if (wanted(now) && !now.isBefore(nextAttempt)) {
                     connect();
                 }
             } else if (!wanted(now)) {
                 log.info("Nobody has control and no reading is due, disconnecting so the official app can connect");
+                event("Idle, disconnecting so the official app can connect");
                 disconnect(Status.DISCONNECTED);
             } else if (now.isAfter(lastPacket.plus(SILENCE))) {
                 log.warn("Controller silent for {}, reconnecting", SILENCE);
+                event("Controller silent for " + SILENCE.toSeconds() + " s, reconnecting");
                 disconnect(Status.CONNECTING);
             } else {
                 if (screenChanged.getAndSet(false)) {
@@ -238,7 +295,8 @@ public class ControllerSession {
     private boolean wanted(Instant now) {
         String holder = lock.holder().peek();
         boolean editing = holder != null && !TOUR.equals(holder);
-        return editing || tour != null || (holder == null && viewers.get() > 0 && !now.isBefore(nextTour));
+        boolean viewed = viewers.get() > 0 || now.isBefore(lastViewerLeft.plus(VIEWER_GRACE));
+        return editing || tour != null || (holder == null && viewed && !now.isBefore(nextTour));
     }
 
     /** Walks the value screens every {@link #tourEvery} while someone views and nobody holds the edit lock. */
@@ -248,6 +306,7 @@ public class ControllerSession {
             if (!now.isBefore(nextTour) && station.getDisplay().getCanvas().getResources().length > 0
                     && lock.acquire(TOUR)) {
                 log.info("Reading the values from the menus");
+                event("Reading the values from the menus");
                 tour = new MenuTour(now);
                 pending.clear();
             }
@@ -285,9 +344,13 @@ public class ControllerSession {
             pending.clear();
             nextTour = now.plus(tourEvery);
             lastTour.set(LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString());
+            readAt = now;
+            log.info("Read the values");
+            event("Read the values");
             save(now);
         } else {
             log.warn("Reading the values stopped: {}", failure);
+            event("Reading stopped: " + failure + ", retrying in " + TOUR_RETRY.toMinutes() + " min");
             pending.clear(); // the last complete reading stays on the dashboard
             nextTour = now.plus(TOUR_RETRY);
         }
@@ -342,6 +405,7 @@ public class ControllerSession {
         } catch (Exception e) {
             // FakeSTouch throws (NPE) when discovery finds nothing, and IOException when the network is down
             log.warn("Connecting to controller failed: {}", e.toString());
+            event("Connecting failed: " + e.getClass().getSimpleName());
             result = ConnectionStatus.NO_COMPATIBLE_DEVICE_FOUND;
         }
         if (result == ConnectionStatus.SUCCESS && stopping) {
@@ -353,10 +417,12 @@ public class ControllerSession {
             station = candidate;
             status.set(Status.CONNECTED);
             log.info("Connected to controller");
+            event("Connected to controller");
             return;
         }
         // never log candidate.getInfo(): its toString() contains the S-Touch UDP password
         log.warn("Connecting to controller failed: {}", result);
+        event("Connecting failed: " + result);
         nextAttempt = Instant.now().plus(RETRY);
         status.set(result == ConnectionStatus.DEVICE_ALREADY_IN_USE ? Status.BUSY : Status.UNREACHABLE);
     }
@@ -378,6 +444,7 @@ public class ControllerSession {
             try {
                 current.disconnect();
                 log.info("Disconnected from controller");
+                event("Disconnected from controller");
             } catch (Exception e) {
                 log.warn("Disconnect from controller failed", e);
             }

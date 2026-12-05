@@ -3,7 +3,9 @@ package io.github.comdotlinux;
 import com.vaadin.flow.component.dependency.StyleSheet;
 import com.vaadin.flow.component.page.AppShellConfigurator;
 import com.vaadin.flow.component.page.Push;
+import com.vaadin.flow.component.page.Inline;
 import com.vaadin.flow.component.page.Viewport;
+import com.vaadin.flow.server.AppShellSettings;
 import com.vaadin.flow.server.PWA;
 import com.vaadin.flow.theme.aura.Aura;
 import org.springframework.boot.SpringApplication;
@@ -21,6 +23,19 @@ public class Application implements AppShellConfigurator {
 
     public static void main(String[] args) {
         SpringApplication.run(Application.class, args);
+    }
+
+    /**
+     * Applies the stored dark scheme before the first paint; set later from the server, a reload flashes light.
+     * Mirrors what {@code Page.setColorScheme(DARK)} writes.
+     */
+    @Override
+    public void configurePage(AppShellSettings settings) {
+        settings.addInlineWithContents(Inline.Position.PREPEND, """
+                if (localStorage.getItem('systa.theme') === 'dark') {
+                    document.documentElement.setAttribute('theme', 'dark');
+                    document.documentElement.style.colorScheme = 'dark';
+                }""", Inline.Wrapping.JAVASCRIPT);
     }
 
 }

@@ -1,0 +1,47 @@
+package io.github.comdotlinux.stouch.ui;
+
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+
+import com.vaadin.flow.signals.shared.SharedListSignal;
+import com.vaadin.flow.signals.shared.SharedValueSignal;
+import io.github.comdotlinux.stouch.ControllerSession;
+import io.github.comdotlinux.stouch.ControllerSession.Screen;
+import io.github.comdotlinux.stouch.ControllerSession.Status;
+import java.time.Duration;
+import java.util.List;
+import tools.jackson.core.type.TypeReference;
+
+/**
+ * The heating controller as the views see it: the signals of a {@link ControllerSession}, set by the test. Wired into
+ * a Mockito mock of the session, so nothing here (or in any view test) ever opens a socket to the real controller.
+ */
+class FakeController {
+
+    final SharedValueSignal<Status> status = new SharedValueSignal<>(Status.DISCONNECTED);
+    final SharedValueSignal<String> screen = new SharedValueSignal<>("");
+    final SharedValueSignal<String> texts = new SharedValueSignal<>("");
+    final SharedValueSignal<String> lastTour = new SharedValueSignal<>("");
+    final SharedValueSignal<Long> minutesSinceRead = new SharedValueSignal<>(-1L);
+    final SharedValueSignal<List<String>> events = new SharedValueSignal<>(List.of(), new TypeReference<>() {
+    });
+    final SharedListSignal<Screen> values = new SharedListSignal<>(Screen.class);
+
+    /** Makes {@code session} answer with this controller's signals; taps and readings succeed until a test says not. */
+    FakeController wireInto(ControllerSession session) {
+        when(session.status()).thenReturn(status.asReadonly());
+        when(session.screen()).thenReturn(screen.asReadonly());
+        when(session.texts()).thenReturn(texts.asReadonly());
+        when(session.lastTour()).thenReturn(lastTour.asReadonly());
+        when(session.minutesSinceRead()).thenReturn(minutesSinceRead.asReadonly());
+        when(session.events()).thenReturn(events.asReadonly());
+        when(session.values()).thenReturn(values.asReadonly());
+        when(session.tourEvery()).thenReturn(Duration.ofMinutes(15));
+        when(session.addViewer()).thenReturn(() -> {
+        });
+        when(session.readNow()).thenReturn(true);
+        when(session.tap(anyString(), anyInt(), anyInt())).thenReturn(true);
+        return this;
+    }
+}
