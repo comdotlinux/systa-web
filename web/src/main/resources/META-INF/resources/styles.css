@@ -1,0 +1,431 @@
+/* Add your styles here */
+
+.app-logo {
+    border-radius: min(40%, var(--vaadin-radius-m));
+    margin-inline-start: var(--vaadin-padding-inline-container);
+}
+
+.app-name {
+    font-weight: var(--aura-font-weight-semibold);
+    font-size: var(--aura-font-size-l);
+}
+
+.app-footer {
+    color: var(--vaadin-text-color-secondary);
+    font-size: var(--aura-font-size-s);
+}
+
+/* TODO: This is only for demo purposes. You can delete it. */
+vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
+    display: block;
+    content: "More menu items will appear here when you add more views.";
+    font-size: var(--aura-font-size-s);
+    color: var(--vaadin-text-color-secondary);
+    box-sizing: border-box;
+    padding: 1em;
+    max-width: 14em;
+    min-width: 100%;
+    white-space: normal;
+}
+/* Heating screen view: phone first, fills the width up to a comfortable size on desktop */
+.screen-view {
+    box-sizing: border-box;
+    max-width: 72rem;
+    margin: 0 auto;
+    gap: 0.75rem;
+    padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+        max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+}
+
+/* status texts on the left, language and theme switches on the right */
+.screen-view .header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+.screen-view .status-texts {
+    display: flex;
+    flex-direction: column;
+}
+
+.screen-view .switches {
+    display: flex;
+    flex-shrink: 0;
+}
+
+/* the controller isn't set to English, so labels can't be found */
+.screen-view .notice {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-radius: 1rem;
+    background: color-mix(in srgb, #eab308 18%, transparent);
+}
+
+.screen-view .notice vaadin-icon {
+    flex-shrink: 0;
+    color: #ca8a04;
+}
+
+.screen-view .status {
+    font-size: 0.875rem;
+    color: var(--vaadin-text-color-secondary);
+}
+
+.screen-view .status.live::before {
+    content: "● ";
+    color: #16a34a;
+}
+
+/* screen and its texts side by side when there is room, stacked on phones */
+.screen-view .panes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    width: 100%;
+    align-items: flex-start;
+}
+
+.screen-view .frame {
+    position: relative;
+    flex: 2 1 22rem;
+    aspect-ratio: 4 / 3;
+    border: 1px solid var(--vaadin-border-color);
+    border-radius: 0.5rem;
+    overflow: hidden;
+    background: #fff; /* the device's own pixels, white in dark mode too */
+}
+
+/* green border while this tab's taps go to the controller */
+.screen-view .frame.editing {
+    outline: 3px solid #16a34a;
+    outline-offset: 2px;
+}
+
+.screen-view .screen {
+    display: block;
+    width: 100%;
+    height: 100%;
+    /* the controller's LCD pixels, scaled up sharp */
+    image-rendering: pixelated;
+    /* no double-tap zoom, no text selection when tapping quickly */
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.screen-view .texts {
+    flex: 1 1 14rem;
+    white-space: pre-line;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+}
+
+.screen-view .waiting {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--vaadin-text-color-secondary);
+}
+
+.screen-view .toggle {
+    width: 100%;
+    min-height: 3rem;
+}
+
+.screen-view .waiting[hidden] {
+    display: none;
+}
+
+/* dashboard: one card per part of the heating, values from the menu tour */
+.screen-view .dashboard {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+    width: 100%;
+}
+
+/* wide screens: hot water full height on the left, the other four in a 2x2 grid beside it */
+@media (min-width: 60rem) {
+    .screen-view .dashboard {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .screen-view .card.hot-water {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+    }
+
+    /* the notice takes the first row */
+    .screen-view .dashboard:has(.notice) .card.hot-water {
+        grid-row: 2 / span 2;
+    }
+}
+
+.screen-view .card {
+    --accent: #64748b;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem;
+    border-radius: 1rem;
+    background: var(--vaadin-background-color, #fff);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
+    border-top: 4px solid var(--accent);
+}
+
+.screen-view .card.heating { --accent: #ef4444; }
+.screen-view .card.hot-water { --accent: #0d9488; }
+.screen-view .card.solar { --accent: #eab308; }
+.screen-view .card.tank { --accent: #f97316; }
+.screen-view .card.boiler { --accent: #2563eb; }
+
+.screen-view .card h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.screen-view .card h3 vaadin-icon {
+    color: var(--accent);
+}
+
+.screen-view .card-time {
+    font-size: 0.75rem;
+    color: var(--vaadin-text-color-secondary);
+}
+
+/* 270° ring: --p is the filled share, --c its colour, --k the fill-in animation (0 to 1, overshoots) */
+@property --k {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 1;
+}
+
+@keyframes fill-in {
+    from {
+        --k: 0;
+    }
+}
+
+.screen-view .gauge {
+    position: relative;
+    align-self: center;
+    width: 9rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: conic-gradient(from 225deg, var(--c) calc(min(var(--p) * var(--k), 1) * 270deg), var(--vaadin-background-container-strong) 0 270deg, transparent 0);
+}
+
+.screen-view .gauge::before {
+    content: "";
+    position: absolute;
+    inset: 0.8rem;
+    border-radius: 50%;
+    background: var(--vaadin-background-color, #fff);
+}
+
+.screen-view .gauge span {
+    position: relative;
+    font-variant-numeric: tabular-nums;
+}
+
+.screen-view .gauge span:first-child {
+    font-size: 1.6rem;
+    font-weight: 600;
+}
+
+.screen-view .gauge span:last-child {
+    font-size: 0.8rem;
+    color: var(--vaadin-text-color-secondary);
+}
+
+.screen-view .value-row {
+    display: grid;
+    grid-template-columns: 1.25rem 1fr auto;
+    align-items: center;
+    gap: 0.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.screen-view .value-row vaadin-icon {
+    width: 1rem;
+    color: var(--accent);
+}
+
+.screen-view .value-row span:last-child {
+    font-weight: 600;
+}
+
+.screen-view .chip {
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    font-size: 0.875rem;
+}
+
+.screen-view .chip vaadin-icon {
+    width: 0.9rem;
+    color: var(--accent);
+}
+
+.screen-view .tank-row {
+    display: flex;
+    gap: 1rem;
+    align-items: stretch;
+    justify-content: center;
+}
+
+.screen-view .tank-graphic {
+    width: 4rem;
+    height: 9rem;
+    border-radius: 1.5rem / 0.75rem;
+    box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.1);
+}
+
+.screen-view .tank-layers {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.screen-view .timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.8rem;
+    color: var(--vaadin-text-color-secondary);
+}
+
+.screen-view .timeline-bar {
+    height: 0.75rem;
+    border-radius: 999px;
+    background: var(--vaadin-background-container-strong);
+}
+
+.screen-view .timeline-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.7rem;
+}
+
+.screen-view .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    font-size: 0.75rem;
+    color: var(--vaadin-text-color-secondary);
+}
+
+.screen-view .legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.screen-view .legend > span > span:first-child {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 0.2rem;
+}
+
+/* icon animations; none for people who asked their system for less motion */
+.screen-view .card-icon {
+    display: inline-flex;
+    border-radius: 50%;
+    color: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .screen-view .gauge {
+        animation: fill-in 1.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .screen-view .card.solar .card-icon {
+        animation: radiate 2.5s ease-out infinite, spin 20s linear infinite;
+    }
+
+    .screen-view .card.heating .card-icon,
+    .screen-view .card.boiler.on .card-icon {
+        animation: flicker 1.2s ease-in-out infinite alternate;
+        transform-origin: 50% 100%;
+    }
+
+    .screen-view .card.hot-water .card-icon {
+        animation: drip 2.4s ease-in-out infinite;
+    }
+
+    .screen-view .card.tank .card-icon {
+        animation: radiate 3s ease-out infinite;
+    }
+
+    .screen-view .tank-graphic::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+            radial-gradient(circle at 30% 50%, rgb(255 255 255 / 0.7) 0 3px, transparent 4px),
+            radial-gradient(circle at 65% 20%, rgb(255 255 255 / 0.6) 0 2px, transparent 3px),
+            radial-gradient(circle at 50% 80%, rgb(255 255 255 / 0.6) 0 4px, transparent 5px),
+            radial-gradient(circle at 75% 60%, rgb(255 255 255 / 0.5) 0 2px, transparent 3px);
+        background-size: 100% 50%;
+        animation: bubbles 4s linear infinite;
+    }
+}
+
+.screen-view .tank-graphic {
+    position: relative;
+    overflow: hidden;
+}
+
+@keyframes radiate {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+    100% { box-shadow: 0 0 0 0.9rem transparent; }
+}
+
+@keyframes spin {
+    to { rotate: 360deg; }
+}
+
+@keyframes flicker {
+    0% { transform: scale(1, 1) skewX(0deg); }
+    50% { transform: scale(0.94, 1.08) skewX(-3deg); }
+    100% { transform: scale(1.04, 0.95) skewX(3deg); }
+}
+
+@keyframes drip {
+    0%, 60%, 100% { transform: translateY(0); }
+    75% { transform: translateY(3px); }
+    85% { transform: translateY(-1px); }
+}
+
+@keyframes bubbles {
+    from { background-position: 0 100%; }
+    to { background-position: 0 -100%; }
+}
+
+.screen-view .app-note {
+    font-size: var(--aura-font-size-s, 0.8125rem);
+    color: var(--vaadin-text-color-secondary);
+    margin-top: 0.5rem;
+}

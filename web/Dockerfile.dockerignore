@@ -1,0 +1,11 @@
+# Used by "docker build -f web/Dockerfile ." (repository root as context)
+**
+!web
+!SystaRESTServer/src
+web/target
+web/build
+web/.gradle
+web/node_modules
+web/.idea
+web/.vscode
+**/.omc

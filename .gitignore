@@ -1,0 +1,26 @@
+# build output
+build/
+.gradle/
+target/
+SystaRESTServer/out-*/
+SystaRESTServer/bin/
+node_modules/
+web/src/main/frontend/generated/
+web/vite.generated.ts
+
+# local runtime data: last reading of the house's values, session logs
+web/dev-values.json
+*.log
+
+# never commit menu recordings: they hold the controller's screens drawn with Paradigma's bitmaps
+tour-record*/
+
+# tooling state
+.omc/
+.idea/
+.vscode/
+*.iml
+.settings/
+.classpath
+.project
+.DS_Store

@@ -1,0 +1,197 @@
+package io.github.comdotlinux.stouch;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.freaklamarsch.systarest.ScreenTexts.Area;
+import io.github.comdotlinux.stouch.MenuTour.Abort;
+import io.github.comdotlinux.stouch.MenuTour.Action;
+import io.github.comdotlinux.stouch.MenuTour.Done;
+import io.github.comdotlinux.stouch.MenuTour.Snapshot;
+import io.github.comdotlinux.stouch.MenuTour.Tap;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class MenuTourTest {
+
+    // touch areas as recorded from the controller's menus
+    static final Map<Integer, Area> HOME = Map.of(11, new Area(60, 67, 319, 95), 30, new Area(0, 0, 319, 239));
+    static final Map<Integer, Area> MENU = Map.of(39, new Area(0, 7, 319, 27), 33, new Area(8, 36, 78, 106), 32,
+            new Area(86, 36, 156, 106), 31, new Area(164, 36, 234, 106), 34, new Area(242, 36, 312, 106), 37,
+            new Area(86, 137, 156, 207));
+    // heating circuit: +/- and mode buttons that change the heating sit next to the menu button
+    static final Map<Integer, Area> HEATING = Map.of(8, new Area(248, 3, 289, 30), 4, new Area(20, 108, 61, 135), 3,
+            new Area(249, 108, 290, 135), 44, new Area(20, 167, 290, 195), 9, new Area(10, 210, 51, 237));
+    static final Map<Integer, Area> HOT_WATER = Map.of(8, new Area(248, 3, 289, 30), 51, new Area(20, 143, 150, 201),
+            52, new Area(160, 143, 290, 201), 9, new Area(10, 210, 51, 237));
+    static final Map<Integer, Area> PROGRAM = Map.of(8, new Area(248, 3, 289, 30), 25, new Area(268, 210, 309, 237),
+            20, new Area(170, 210, 211, 237), 1, new Area(10, 210, 51, 237));
+    static final Map<Integer, Area> DAYS = Map.of(8, new Area(248, 3, 289, 30), 25, new Area(268, 210, 309, 237), 1,
+            new Area(10, 210, 51, 237));
+    // switching times: 23 edits them and must never be tapped
+    static final Map<Integer, Area> TIMES = Map.of(8, new Area(248, 3, 289, 30), 23, new Area(268, 210, 309, 237),
+            20, new Area(170, 210, 211, 237), 1, new Area(10, 210, 51, 237));
+    static final Map<Integer, Area> VALUES = Map.of(8, new Area(248, 3, 289, 30), 1, new Area(10, 210, 51, 237));
+    static final Map<Integer, Area> WITH_MORE = Map.of(8, new Area(248, 3, 289, 30), 18, new Area(0, 35, 319, 184),
+            1, new Area(10, 210, 51, 237));
+    static final Map<Integer, Area> LIST = Map.of(8, new Area(248, 3, 289, 30), 22, new Area(268, 210, 309, 237), 1,
+            new Area(10, 210, 51, 237));
+
+    /** A fake controller: which screen each button leads to. */
+    static final class Controller {
+        String screen;
+        Map<Integer, Area> buttons;
+        final List<Integer> pressed = new ArrayList<>();
+
+        Controller(String screen, Map<Integer, Area> buttons) {
+            show(screen, buttons);
+        }
+
+        void show(String name, Map<Integer, Area> areas) {
+            screen = name;
+            buttons = areas;
+        }
+
+        void tap(int x, int y) {
+            int button = buttons.entrySet().stream()
+                    .filter(e -> e.getValue().xMin() <= x && x <= e.getValue().xMax() && e.getValue().yMin() <= y
+                            && y <= e.getValue().yMax())
+                    .mapToInt(Map.Entry::getKey).filter(id -> id != 30).findFirst().orElseThrow();
+            pressed.add(button);
+            switch (screen + ":" + button) {
+                case "home:11", "heating:8", "times:8", "solar:8", "tank values:8", "boiler meter:8" ->
+                    show("menu", MENU);
+                case "hot water:51" -> show("program", PROGRAM);
+                case "hot water:52" -> show("program", DAYS);
+                case "program:20" -> show("program 2", DAYS);
+                case "program:25", "program 2:25" -> show("days", DAYS);
+                case "days:25" -> show("times", TIMES);
+                case "menu:33" -> show("heating", HEATING);
+                case "menu:32" -> show("hot water", HOT_WATER);
+                case "menu:31" -> show("solar", VALUES);
+                case "menu:34" -> show("tank", WITH_MORE);
+                case "menu:37" -> show("boiler", WITH_MORE);
+                case "tank:18" -> show("tank list", LIST);
+                case "boiler:18" -> show("boiler list", LIST);
+                case "tank list:22" -> show("tank values", VALUES);
+                case "boiler list:22" -> show("boiler meter", VALUES);
+                default -> throw new AssertionError("unexpected tap on " + screen + ": " + button);
+            }
+        }
+    }
+
+    Instant now = Instant.parse("2026-12-05T20:00:00Z");
+    final List<String> snapshots = new ArrayList<>();
+
+    /** Runs the tour every 250 ms like the session worker; the controller redraws 500 ms after a tap. */
+    Action run(MenuTour tour, Controller controller) {
+        Instant redrawAt = null;
+        int[] pending = null;
+        for (int tick = 0; tick < 2000; tick++) {
+            now = now.plus(Duration.ofMillis(250));
+            if (pending != null && !now.isBefore(redrawAt)) {
+                controller.tap(pending[0], pending[1]);
+                pending = null;
+            }
+            Action action = tour.next(controller.buttons, controller.screen, now);
+            switch (action) {
+                case Tap tap -> {
+                    pending = new int[] { tap.x(), tap.y() };
+                    redrawAt = now.plus(Duration.ofMillis(500));
+                }
+                case Snapshot snapshot -> snapshots.add(snapshot.name() + "=" + controller.screen);
+                case Done _, Abort _ -> {
+                    return action;
+                }
+                default -> {
+                }
+            }
+        }
+        throw new AssertionError("tour never ended");
+    }
+
+    @Test
+    void walks_every_value_screen_with_navigation_taps_only() {
+        var controller = new Controller("home", HOME);
+
+        assertThat(run(new MenuTour(now), controller)).isInstanceOf(Done.class);
+
+        assertThat(controller.pressed).containsExactly(11, 33, 8, 32, 51, 25, 25, 8, 32, 51, 20, 25, 25, 8, 32, 52,
+                25, 25, 8, 31, 8, 34, 18, 22, 8, 37, 18, 22, 8);
+        assertThat(snapshots).containsExactly("Home=home", "Heating circuit=heating", "Hot water=hot water",
+                "Hot water program=program", "Hot water times 1=times", "Hot water times 2=times",
+                "Circulation program=program", "Circulation times=times", "Solar=solar",
+                "Tank=tank", "Tank measurement=tank values", "Boiler=boiler", "Boiler meter=boiler meter");
+        assertThat(controller.screen).isEqualTo("menu");
+    }
+
+    @Test
+    void starts_from_the_main_menu_without_a_tap() {
+        var controller = new Controller("menu", MENU);
+
+        assertThat(run(new MenuTour(now), controller)).isInstanceOf(Done.class);
+
+        assertThat(controller.pressed).startsWith(33, 8);
+    }
+
+    @Test
+    void stops_without_tapping_on_an_unknown_screen() {
+        var controller = new Controller("somewhere", VALUES);
+
+        assertThat(run(new MenuTour(now), controller)).isInstanceOf(Abort.class);
+
+        assertThat(controller.pressed).isEmpty();
+    }
+
+    @Test
+    void repeats_a_lost_tap_once() {
+        var tour = new MenuTour(now);
+        var taps = new ArrayList<Tap>();
+        Action action;
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            action = tour.next(HOME, "home", now); // the controller never reacts
+            if (action instanceof Tap tap) {
+                taps.add(tap);
+            }
+        } while (!(action instanceof Abort));
+
+        assertThat(taps).hasSize(2).allMatch(t -> t.equals(taps.getFirst()));
+    }
+
+    @Test
+    void never_repeats_a_tap_once_the_controller_answered() {
+        var tour = new MenuTour(now);
+        var taps = new ArrayList<Tap>();
+        Action action;
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            action = tour.next(HOME, "home", now, now); // packets keep coming, the screen stays the same
+            if (action instanceof Tap tap) {
+                taps.add(tap);
+            }
+        } while (!(action instanceof Abort));
+
+        assertThat(taps).hasSize(1);
+    }
+
+    @Test
+    void stops_when_a_tap_does_not_change_the_screen() {
+        var tour = new MenuTour(now);
+        Action action;
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            action = tour.next(HOME, "home", now);
+        } while (!(action instanceof Tap));
+
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            action = tour.next(HOME, "home", now); // the controller ignores the tap and its repeat
+        } while (action instanceof MenuTour.Wait || action instanceof Tap);
+
+        assertThat(action).isInstanceOf(Abort.class);
+    }
+}
