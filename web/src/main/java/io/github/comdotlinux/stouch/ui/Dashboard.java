@@ -11,6 +11,7 @@ import com.vaadin.flow.signals.shared.SharedValueSignal;
 import de.freaklamarsch.systarest.ScreenTexts.Text;
 import io.github.comdotlinux.stouch.ControllerSession.Screen;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,6 +34,7 @@ class Dashboard extends Div {
     private static final Pattern TIME = Pattern.compile("(\\d{1,2}):(\\d{2})");
     private static final Pattern PROGRAM = Pattern.compile("Heating program (\\d+)");
     /** The controller's own value words with a translation; anything else is shown as sent. */
+    private static final Set<String> DAYS = Set.of("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su");
     private static final Set<String> WORDS = Set.of("Comfort", "Normal", "Locked", "Unlocked", "On", "Off");
     /** Per screen a label every reading of it should contain: missing means the controller isn't set to English. */
     private static final Map<String, String> EXPECTED = Map.of("Heating circuit", "Room temperature",
@@ -94,7 +96,8 @@ class Dashboard extends Div {
         var modes = new LinkedHashSet<String>();
         for (String name : List.of("Hot water times 1", "Hot water times 2", "Circulation times")) {
             Optional.ofNullable(screens.get(name)).map(Dashboard::program).ifPresent(p -> {
-                card.add(timeline(getTranslation(name.startsWith("Circulation") ? "timeline.circulation" : "timeline.hot-water"), p));
+                card.add(timeline(getTranslation(name.startsWith("Circulation") ? "timeline.circulation" : "timeline.hot-water"),
+                        days(p.days()), p));
                 p.switches().forEach(s -> modes.add(s.mode()));
             });
         }
@@ -187,6 +190,13 @@ class Dashboard extends Div {
                 : WORDS.contains(raw) ? getTranslation("controller." + raw) : raw;
     }
 
+    /** The controller's day group, such as "Mo Tu We Th Fr", in the UI language. */
+    private String days(String raw) {
+        return Arrays.stream(raw.split(" +"))
+                .map(d -> DAYS.contains(d) ? getTranslation("controller.day." + d) : d)
+                .collect(Collectors.joining(" "));
+    }
+
     private static Div card(String title, VaadinIcon icon, String theme) {
         // the wrapper carries the icon's animation (sun waves, flame flicker, ...), see styles.css
         var symbol = new Span(icon.create());
@@ -241,7 +251,7 @@ class Dashboard extends Div {
     }
 
     /** A 24 h bar coloured by mode; before the first switching time the last mode of the day still applies. */
-    private static Component timeline(String what, Program program) {
+    private static Component timeline(String what, String days, Program program) {
         var bar = new Div();
         bar.addClassName("timeline-bar");
         List<Switch> s = program.switches();
@@ -260,7 +270,7 @@ class Dashboard extends Div {
         bar.getElement().setAttribute("title", s.stream()
                 .map(x -> String.format("%d:%02d %s", x.minute() / 60, x.minute() % 60, x.mode()))
                 .collect(Collectors.joining(", ")));
-        var label = new Span(what + " · " + program.days());
+        var label = new Span(what + " · " + days);
         var scale = new Div(new Span("0"), new Span("6"), new Span("12"), new Span("18"), new Span("24"));
         scale.addClassName("timeline-scale");
         var timeline = new Div(label, bar, scale);

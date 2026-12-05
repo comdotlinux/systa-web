@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 
 /**
  * One walk through the controller's value screens, with navigation taps only. Every tap goes to a button id recorded
@@ -100,6 +101,7 @@ final class MenuTour {
     private boolean retapped;
     private Instant changedAt;
     private Instant stepStarted;
+    private int changes; // screen changes since the step started, for the abort message
 
     MenuTour(Instant now) {
         changedAt = now;
@@ -120,20 +122,29 @@ final class MenuTour {
             lastScreen = screen;
             changedAt = now;
             tapped = false;
+            changes++;
         }
         if (tapped && !retapped && now.isAfter(tappedAt.plus(RETAP)) && lastPacket.isBefore(tappedAt)) {
             retapped = true; // silence since the tap: the controller never got it, the same button is still there
             return lastTap;
         }
         if (tapped || now.isBefore(changedAt.plus(SETTLE))) {
-            return now.isAfter(stepStarted.plus(STEP_TIMEOUT)) ? new Abort("the screen did not change or settle")
-                    : new Wait();
+            if (!now.isAfter(stepStarted.plus(STEP_TIMEOUT))) {
+                return new Wait();
+            }
+            // tells a lost tap (weak WiFi) from a screen that keeps changing (or a host too slow to keep up)
+            return new Abort(tapped
+                    ? "the screen did not change after the tap at step " + next + (retapped ? " (repeated)" : "")
+                            + ", last packet " + Duration.between(lastPacket, now).toMillis() + " ms ago"
+                    : "the screen did not settle at step " + next + ", " + changes + " changes in "
+                            + Duration.between(stepStarted, now).toSeconds() + " s");
         }
         if (next == ROUTE.size()) {
             return new Done();
         }
         Step step = ROUTE.get(next++);
         stepStarted = now;
+        changes = 0;
         return switch (step) {
             case Read read -> new Snapshot(read.name());
             case ReadHome _ when buttons.containsKey(HOME_SCREEN) && buttons.containsKey(HOME_MENU) ->
@@ -144,7 +155,8 @@ final class MenuTour {
                     tap(buttons.get(HOME_MENU), now);
             case ToMenu _ -> new Abort("not on the home screen or the main menu");
             case Press press when buttons.containsKey(press.button()) -> tap(buttons.get(press.button()), now);
-            case Press press -> new Abort("button " + press.button() + " is not on the screen");
+            case Press press -> new Abort("button " + press.button() + " is not on the screen, only "
+                    + new TreeSet<>(buttons.keySet()));
         };
     }
 

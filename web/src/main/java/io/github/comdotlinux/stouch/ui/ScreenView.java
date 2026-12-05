@@ -107,6 +107,14 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
 
         // the values read by the server's menu tour while nobody has control
         var values = new Dashboard(session.values());
+        // while the tour taps through the menus nobody can take control; say why the values are greyed out
+        var reading = new Div(new Span(getTranslation("tour.reading")));
+        reading.addClassName("reading");
+        reading.getElement().setAttribute("role", "status");
+        reading.bindVisible(holder.map(ControllerSession.TOUR::equals));
+        var valuesBox = new Div(values, reading);
+        valuesBox.addClassName("values");
+        valuesBox.getElement().getClassList().bind("busy", holder.map(ControllerSession.TOUR::equals));
 
         // the same interval drives the tour, so this line can't drift from what the server does
         long every = session.tourEvery().toMinutes();
@@ -169,6 +177,6 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         appNote.addClassName("app-note");
         appNote.bindVisible(session.status().map(s -> s == Status.DISCONNECTED));
 
-        add(header, values, lockInfo, panes, toggle, appNote);
+        add(header, valuesBox, lockInfo, panes, toggle, appNote);
     }
 }

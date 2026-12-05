@@ -242,7 +242,7 @@ public class FakeSTouch {
 					startListening();
 					return ConnectionStatus.SUCCESS;
 				} else if (responseBytes[6] == 0) {
-					printDebugInfo("Connect() failed, wrong UDP password sent. Password: " + new String(this.password));
+					printDebugInfo("Connect() failed, wrong UDP password sent");
 					return ConnectionStatus.WRONG_UDP_PASSWORD;
 				} else if (responseBytes[6] == -2) {
 					printDebugInfo("Connect() failed, device is already in use");
