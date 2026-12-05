@@ -27,7 +27,9 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -73,6 +75,8 @@ public class ControllerSession {
     private final SharedValueSignal<String> texts = new SharedValueSignal<>("");
     // kept across sessions: a new viewer sees the last values at once
     private final SharedListSignal<Screen> values = new SharedListSignal<>(Screen.class);
+    // screens of the reading in progress; they replace the values only once the reading is complete
+    private final Map<String, Screen> pending = new LinkedHashMap<>();
     private final SharedValueSignal<String> lastTour = new SharedValueSignal<>(""); // HH:mm, empty before the first
     private final ScheduledExecutorService worker = Executors
             .newSingleThreadScheduledExecutor(Thread.ofPlatform().name("stouch-session").daemon().factory());
@@ -245,6 +249,7 @@ public class ControllerSession {
                     && lock.acquire(TOUR)) {
                 log.info("Reading the values from the menus");
                 tour = new MenuTour(now);
+                pending.clear();
             }
             return;
         }
@@ -257,7 +262,7 @@ public class ControllerSession {
                     endTour(now, "lost the edit lock");
                 }
             }
-            case Snapshot snapshot -> keep(new Screen(snapshot.name(),
+            case Snapshot snapshot -> pending.put(snapshot.name(), new Screen(snapshot.name(),
                     LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString(), ScreenTexts.positioned(display)));
             case Done _ -> endTour(now, null);
             case Abort abort -> endTour(now, abort.reason());
@@ -276,11 +281,14 @@ public class ControllerSession {
         tour = null;
         lock.release(TOUR);
         if (failure == null) {
+            pending.values().forEach(this::keep);
+            pending.clear();
             nextTour = now.plus(tourEvery);
             lastTour.set(LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString());
             save(now);
         } else {
             log.warn("Reading the values stopped: {}", failure);
+            pending.clear(); // the last complete reading stays on the dashboard
             nextTour = now.plus(TOUR_RETRY);
         }
     }

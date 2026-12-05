@@ -27,10 +27,9 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     min-width: 100%;
     white-space: normal;
 }
-/* Heating screen view: phone first, fills the width up to a comfortable size on desktop */
+/* Heating screen view: phone first, uses the full width on desktop too */
 .screen-view {
     box-sizing: border-box;
-    max-width: 72rem;
     margin: 0 auto;
     gap: 0.75rem;
     padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
@@ -85,15 +84,14 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 /* screen and its texts side by side when there is room, stacked on phones */
 .screen-view .panes {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
+    justify-content: center;
     width: 100%;
-    align-items: flex-start;
 }
 
+/* as large as the window allows while the banner and the release button stay in view */
 .screen-view .frame {
     position: relative;
-    flex: 2 1 22rem;
+    width: min(100%, max(20rem, (100dvh - 22rem) * 4 / 3));
     aspect-ratio: 4 / 3;
     border: 1px solid var(--vaadin-border-color);
     border-radius: 0.5rem;
@@ -120,11 +118,64 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     -webkit-tap-highlight-color: transparent;
 }
 
+/* for screen readers only: the image alone says nothing to them */
 .screen-view .texts {
-    flex: 1 1 14rem;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
     white-space: pre-line;
-    line-height: 1.6;
-    font-variant-numeric: tabular-nums;
+}
+
+/* warning while this tab operates the real heating; the stripes move unless motion is reduced */
+.screen-view .danger {
+    --stripes: repeating-linear-gradient(-45deg, #facc15 0 0.75rem, #1c1917 0.75rem 1.5rem);
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    padding: 0.875rem 1.25rem;
+    border: 0.375rem solid transparent;
+    border-radius: 1rem;
+    background: linear-gradient(var(--vaadin-background-color, #fff), var(--vaadin-background-color, #fff)) padding-box,
+        var(--stripes) border-box;
+    background-size: auto, 2.12rem 2.12rem;
+}
+
+.screen-view .danger > vaadin-icon {
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 2.25rem;
+    color: #ca8a04;
+}
+
+.screen-view .danger h2 {
+    margin: 0;
+    font-size: var(--aura-font-size-l, 1.25rem);
+}
+
+.screen-view .danger p {
+    margin: 0.25rem 0 0;
+}
+
+/* switching between viewing and operating: what appears fades and slides in */
+.screen-view .danger,
+.screen-view .values,
+.screen-view .panes,
+.screen-view .lock-info {
+    transition: opacity 0.4s ease, translate 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@starting-style {
+    .screen-view .danger,
+    .screen-view .values,
+    .screen-view .panes,
+    .screen-view .lock-info {
+        opacity: 0;
+        translate: 0 0.75rem;
+    }
 }
 
 .screen-view .waiting {
@@ -390,6 +441,14 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    .screen-view .danger {
+        animation: march 1.2s linear infinite;
+    }
+
+    .screen-view .danger > vaadin-icon {
+        animation: pulse 1.2s ease-in-out infinite;
+    }
+
     /* the cards are being re-read by the menu tour */
     .screen-view .values.busy .card::after {
         content: "";
@@ -448,6 +507,14 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     100% { box-shadow: 0 0 0 0.9rem transparent; }
 }
 
+@keyframes march {
+    to { background-position: 0 0, 2.12rem 0; }
+}
+
+@keyframes pulse {
+    50% { scale: 1.15; }
+}
+
 @keyframes shimmer {
     from { background-position: 150% 0; }
     to { background-position: -100% 0; }
@@ -478,4 +545,15 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     font-size: var(--aura-font-size-s, 0.8125rem);
     color: var(--vaadin-text-color-secondary);
     margin-top: 0.5rem;
+}
+
+/* reduced motion: fade only, no sliding */
+@media (prefers-reduced-motion: reduce) {
+    .screen-view .danger,
+    .screen-view .values,
+    .screen-view .panes,
+    .screen-view .lock-info {
+        transition: opacity 0.4s ease;
+        translate: none;
+    }
 }

@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -92,6 +93,12 @@ final class MenuTour {
     static final Duration RETAP = Duration.ofSeconds(3);
     /** Longest wait for a screen to settle; the update screen after connecting never does. */
     static final Duration STEP_TIMEOUT = Duration.ofSeconds(15);
+    /**
+     * A tap can also get lost while the controller keeps sending (a clock redraw), which looks like a screen change.
+     * When the next button is missing but the screen still has exactly the buttons it had at the tap, the tap is
+     * repeated, at most this often, and the steps after it run again.
+     */
+    static final int LOST_TAP_REPEATS = 2;
 
     private int next;
     private String lastScreen = "";
@@ -102,6 +109,9 @@ final class MenuTour {
     private Instant changedAt;
     private Instant stepStarted;
     private int changes; // screen changes since the step started, for the abort message
+    private Set<Integer> buttonsAtTap = Set.of();
+    private int stepAfterTap;
+    private int lostTapRepeats;
 
     MenuTour(Instant now) {
         changedAt = now;
@@ -152,16 +162,35 @@ final class MenuTour {
             case ReadHome _ -> next(buttons, screen, now, lastPacket);
             case ToMenu _ when buttons.containsKey(MENU_HEATING) -> next(buttons, screen, now, lastPacket);
             case ToMenu _ when buttons.containsKey(HOME_SCREEN) && buttons.containsKey(HOME_MENU) ->
-                    tap(buttons.get(HOME_MENU), now);
+                    tap(buttons, buttons.get(HOME_MENU), now);
+            case ToMenu _ when tapLost(buttons) -> repeatTap(buttons, now);
             case ToMenu _ -> new Abort("not on the home screen or the main menu");
-            case Press press when buttons.containsKey(press.button()) -> tap(buttons.get(press.button()), now);
+            case Press press when buttons.containsKey(press.button()) -> tap(buttons, buttons.get(press.button()), now);
+            case Press _ when tapLost(buttons) -> repeatTap(buttons, now);
             case Press press -> new Abort("button " + press.button() + " is not on the screen, only "
                     + new TreeSet<>(buttons.keySet()));
         };
     }
 
+    /** The screen still has the same buttons as when the last tap went out: the controller never got it. */
+    private boolean tapLost(Map<Integer, Area> buttons) {
+        return lastTap != null && lostTapRepeats < LOST_TAP_REPEATS && buttons.keySet().equals(buttonsAtTap);
+    }
+
+    private Tap repeatTap(Map<Integer, Area> buttons, Instant now) {
+        lostTapRepeats++;
+        next = stepAfterTap; // the screens read since then were the old one: read them again
+        buttonsAtTap = Set.copyOf(buttons.keySet());
+        tapped = true;
+        tappedAt = now;
+        retapped = false;
+        return lastTap;
+    }
+
     /** Taps the middle of {@code area}, then waits for the screen to change and settle again. */
-    private Tap tap(Area area, Instant now) {
+    private Tap tap(Map<Integer, Area> buttons, Area area, Instant now) {
+        buttonsAtTap = Set.copyOf(buttons.keySet());
+        stepAfterTap = next;
         tapped = true;
         tappedAt = now;
         retapped = false;

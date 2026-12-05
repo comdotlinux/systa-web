@@ -6,6 +6,9 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.Paragraph;
+import com.vaadin.flow.component.icon.SvgIcon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -101,6 +104,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         frame.addClassName("frame");
         frame.getElement().getClassList().bind("editing", editing);
 
+        // the screen's texts in reading order: what screen readers get instead of the pixels
         var texts = new Div();
         texts.addClassName("texts");
         texts.bindText(session.texts());
@@ -131,16 +135,18 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         });
         lang.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
         lang.setAriaLabel(getTranslation("header.language"));
+        lang.setTooltipText(getTranslation("header.language"));
 
-        var theme = new Button(dark ? VaadinIcon.SUN_O.create() : VaadinIcon.MOON_O.create());
+        var theme = new Button(themeIcon());
         theme.addClickListener(e -> {
             dark = !dark;
             getElement().executeJs("localStorage.setItem('systa.theme', $0)", dark ? "dark" : "light");
             UI.getCurrent().getPage().setColorScheme(dark ? ColorScheme.Value.DARK : ColorScheme.Value.LIGHT);
-            theme.setIcon(dark ? VaadinIcon.SUN_O.create() : VaadinIcon.MOON_O.create());
+            theme.setIcon(themeIcon());
         });
         theme.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
         theme.setAriaLabel(getTranslation("header.theme"));
+        theme.setTooltipText(getTranslation("header.theme"));
 
         var statusTexts = new Div(status, tourInfo);
         statusTexts.addClassName("status-texts");
@@ -151,6 +157,13 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
 
         var panes = new Div(frame, texts);
         panes.addClassName("panes");
+
+        // shown instead of the values while this tab has control: it operates the real heating
+        var danger = new Div(VaadinIcon.WARNING.create(),
+                new Div(new H2(getTranslation("danger.title")), new Paragraph(getTranslation("danger.text"))));
+        danger.addClassName("danger");
+        danger.getElement().setAttribute("role", "alert");
+        danger.bindVisible(editing);
 
         var lockInfo = new Span();
         lockInfo.addClassName("lock-info");
@@ -172,11 +185,18 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
 
         // the live screen is only for operating: shown to the lock holder, everyone else sees the values
         panes.bindVisible(editing);
+        valuesBox.bindVisible(editing.map(e -> !e));
+        lockInfo.bindVisible(editing.map(e -> !e));
         // footnote to the idle status's asterisk
         var appNote = new Span(getTranslation("status.app-note"));
         appNote.addClassName("app-note");
         appNote.bindVisible(session.status().map(s -> s == Status.DISCONNECTED));
 
-        add(header, valuesBox, lockInfo, panes, toggle, appNote);
+        add(header, danger, valuesBox, lockInfo, panes, toggle, appNote);
+    }
+
+    /** The icon shows the scheme a click switches to. */
+    private SvgIcon themeIcon() {
+        return new SvgIcon(dark ? "icons/sun.svg" : "icons/moon.svg");
     }
 }

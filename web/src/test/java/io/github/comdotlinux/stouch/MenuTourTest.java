@@ -194,4 +194,61 @@ class MenuTourTest {
 
         assertThat(action).isInstanceOf(Abort.class);
     }
+
+    @Test
+    void repeats_a_tap_hidden_by_a_clock_redraw_and_reads_the_screens_after_it_again() {
+        var controller = new Controller("home", HOME);
+        var tour = new MenuTour(now);
+        boolean dropped = false;
+        int clock = 0;
+        Instant redrawAt = null;
+        int[] pending = null;
+        Action action = null;
+        for (int tick = 0; tick < 2000 && !(action instanceof Done || action instanceof Abort); tick++) {
+            now = now.plus(Duration.ofMillis(250));
+            if (pending != null && !now.isBefore(redrawAt)) {
+                if (!dropped && controller.screen.equals("menu") && controller.pressed.size() == 3) {
+                    dropped = true; // the tap on hot water (32) gets lost, only the clock changes
+                    clock++;
+                } else {
+                    controller.tap(pending[0], pending[1]);
+                }
+                pending = null;
+            }
+            action = tour.next(controller.buttons, controller.screen + " " + clock, now, now);
+            if (action instanceof Tap tap) {
+                pending = new int[] { tap.x(), tap.y() };
+                redrawAt = now.plus(Duration.ofMillis(500));
+            } else if (action instanceof Snapshot snapshot) {
+                snapshots.add(snapshot.name() + "=" + controller.screen);
+            }
+        }
+
+        assertThat(action).isInstanceOf(Done.class);
+        assertThat(dropped).isTrue();
+        assertThat(controller.pressed).startsWith(11, 33, 8, 32, 51);
+        // the menu was first kept as "Hot water"; read again after the repeated tap
+        assertThat(snapshots).contains("Hot water=menu", "Hot water=hot water");
+        assertThat(snapshots.getLast()).isEqualTo("Boiler meter=boiler meter");
+    }
+
+    @Test
+    void gives_up_after_two_repeats_of_a_lost_tap() {
+        var tour = new MenuTour(now);
+        var taps = new ArrayList<Tap>();
+        Action action;
+        int clock = 0;
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            if (!taps.isEmpty() && now.getNano() == 0 && now.getEpochSecond() % 2 == 0) {
+                clock++; // the controller redraws its clock but never reacts to the tap
+            }
+            action = tour.next(HOME, "home " + clock, now, now);
+            if (action instanceof Tap tap) {
+                taps.add(tap);
+            }
+        } while (!(action instanceof Abort));
+
+        assertThat(taps).hasSize(1 + MenuTour.LOST_TAP_REPEATS);
+    }
 }
