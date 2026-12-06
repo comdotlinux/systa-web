@@ -24,3 +24,6 @@ tour-record*/
 .classpath
 .project
 .DS_Store
+
+# private local notes for Claude (real WiFi names etc.)
+CLAUDE.local.md
