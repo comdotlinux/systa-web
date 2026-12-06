@@ -449,9 +449,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         return new SvgIcon(dark ? "images/sun.svg" : "images/moon.svg");
     }
 
-    /** "3 h" or "45 min" */
-    private static String span(Duration d) {
-        return d.toMinutes() % 60 == 0 ? d.toHours() + " h" : d.toMinutes() + " min";
+    /** "3 hours", "1 hour" or "45 minutes" */
+    private String span(Duration d) {
+        return d.toMinutes() % 60 == 0 ? getTranslation("duration.hours", d.toHours())
+                : getTranslation("duration.minutes", d.toMinutes());
     }
 
 }
