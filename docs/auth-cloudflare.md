@@ -39,7 +39,7 @@ home LAN 192.168.0.0/24 ----------^  (no Cloudflare, no header)
 
 ## `/elevate` flow
 
-1. A viewer clicks Take control. `ScreenView` sees no ADMIN and sends the browser to `/elevate`.
+1. A viewer clicks Take control (its tooltip says only admins can change settings). `ScreenView` sees no ADMIN and first explains the admin login in a dialog; "Log in as admin" sends the browser to `/elevate`.
 2. Cloudflare's admin app checks the group and the login (15 min), then forwards the request with the admin app's JWT.
 3. The filter handles `GET /elevate` itself, not through a Vaadin route:
    - it requires a valid JWT whose `aud` contains the admin AUD (otherwise 403, no flag)
@@ -47,6 +47,8 @@ home LAN 192.168.0.0/24 ----------^  (no Cloudflare, no header)
    - it stores `Elevation(email, min(JWT exp, now + 15 min))` in the session
    - it answers 302 to `/`
 4. Later requests carry the viewer JWT. ADMIN counts only while the email matches and the elevation hasn't expired. Otherwise the filter drops it.
+
+A login that isn't in the admins group goes back to the viewer page: the admin app (renamed "Heating: admin login (admins only / nur Admins)", the name shows on its login page) has the deny URL `https://wds3331.munich-tech.de/?admin=denied`, and `ScreenView` then shows "Not an admin yet: ask the admin to promote you". Its deny message (used only without the URL) allows at most 75 ASCII characters, none of `,.!:@?-`.
 
 No `Sec-Fetch-Site` check on `/elevate`. Per the Fetch Metadata spec ("To set the Sec-Fetch-Site header"), the value turns `cross-site` as soon as any URL in the request's redirect chain is not same-site with the request's origin. The chain passes through `kulkarni.cloudflareaccess.com`, and a login there starts a new navigation from that origin. So the legitimate final request to `/elevate` is `cross-site`. The check would block the real flow and protects little: `/elevate` only marks the caller's own session, and only with an admin JWT.
 

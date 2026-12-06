@@ -111,6 +111,42 @@ class HeatingPage {
                 .findFirst().orElse(null);
     }
 
+    /** The toggle's tooltip text, or null without one. */
+    String toggleTooltip() {
+        var tooltip = window.findButton().withClassName("toggle").component().getTooltip();
+        return tooltip == null ? null : tooltip.getText();
+    }
+
+    /** Opens the page the way Cloudflare's admin app does after refusing the login (its deny URL). */
+    void openAfterRefusedAdminLogin() {
+        window.getUI().navigate("", com.vaadin.flow.router.QueryParameters.of("admin", "denied"));
+        refresh();
+    }
+
+    /** The "not an admin yet" note's text, or "" when it isn't open. */
+    String adminDeniedNote() {
+        return window.findDialog().withClassName("denied-dialog").exists()
+                ? window.findParagraph().component().getText() : "";
+    }
+
+    void closeAdminDeniedNote() {
+        window.findButton().withText("OK").click();
+    }
+
+    /** The admin login hint's text, or "" when it isn't open. */
+    String elevateHint() {
+        return window.findDialog().withClassName("elevate-dialog").exists()
+                ? window.findParagraph().component().getText() : "";
+    }
+
+    void cancelElevate() {
+        window.findButton().withText("Cancel").click();
+    }
+
+    void continueToAdminLogin() {
+        window.findButton().withText("Log in as admin").click();
+    }
+
     String toggleText() {
         return window.findButton().withClassName("toggle").component().getText();
     }

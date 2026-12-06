@@ -17,6 +17,8 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.page.ColorScheme;
 import com.vaadin.flow.i18n.LocaleChangeEvent;
 import com.vaadin.flow.i18n.LocaleChangeObserver;
+import com.vaadin.flow.router.BeforeEnterEvent;
+import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.signals.Signal;
@@ -38,7 +40,7 @@ import tools.jackson.databind.JsonNode;
 @Route(value = "", autoLayout = false)
 @PermitAll
 @PageTitle("Heizung")
-public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
+public class ScreenView extends VerticalLayout implements LocaleChangeObserver, BeforeEnterObserver {
 
     // tap position in the controller's 320x240 coordinates, whatever size the screen is drawn at
     private static final String TAP_X = "Math.min(319, Math.max(0, Math.floor("
@@ -67,6 +69,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
     private Dialog logDialog;
     /** The current build's theme button; the stored scheme arrives after the first build. */
     private Button theme;
+    /** Set while the "not an admin yet" note is to be shown, after Cloudflare refused an admin login. */
+    private boolean adminDenied;
+    private Dialog deniedDialog;
     /** From {@link #PLATFORM}; the install button and hint show only where installing works. */
     private String platform = "";
     private Button install;
@@ -103,11 +108,30 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         });
     }
 
+    /** Cloudflare's admin app sends a refused admin login back here (its deny URL), so the viewer learns why. */
+    @Override
+    public void beforeEnter(BeforeEnterEvent event) {
+        if (event.getLocation().getQueryParameters().getSingleParameter("admin").filter("denied"::equals).isPresent()) {
+            adminDenied = true;
+            event.getUI().getPage().getHistory().replaceState(null, ""); // a reload doesn't say it again
+            if (isAttached() && deniedDialog == null) {
+                openAdminDenied(); // the view is reused, so no localeChange follows to open it
+            }
+        }
+    }
+
     /** Called after navigation and on every language switch: the whole view is rebuilt in the new language. */
     @Override
     public void localeChange(LocaleChangeEvent event) {
         removeAll();
         build();
+        if (deniedDialog != null) {
+            deniedDialog.close();
+            adminDenied = true; // still open: shown again below in the new language
+        }
+        if (adminDenied) {
+            openAdminDenied();
+        }
     }
 
     private void build() {
@@ -233,8 +257,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
             if (me.equals(holder.peek())) {
                 lock.release(me);
             } else if (!EditLock.callerIsAdmin()) {
-                // Cloudflare asks for the admin login there and sends the browser back elevated
-                UI.getCurrent().getPage().setLocation("/elevate");
+                openElevateHint();
             } else if (!lock.acquire(me)) {
                 Notification.show(getTranslation("notify.taken"));
             }
@@ -243,6 +266,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         toggle.addThemeVariants(ButtonVariant.PRIMARY);
         toggle.bindEnabled(holder.map(h -> h == null || me.equals(h)));
         toggle.setVisible(!lan);
+        if (!EditLock.callerIsAdmin()) {
+            toggle.setTooltipText(getTranslation("lock.admin-tip"));
+        }
         var lanNote = new Span(getTranslation("lock.lan"));
         lanNote.addClassName("lan-note");
         lanNote.setVisible(lan);
@@ -350,9 +376,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         if (installDialog != null) {
             return;
         }
-        var dialog = new Dialog(getTranslation("install.title"), new Paragraph(getTranslation("install." + platform)));
-        dialog.addClassName("install-dialog");
-        dialog.setWidth("min(26rem, 94vw)");
+        var dialog = hint("install-dialog", "install.title", getTranslation("install." + platform));
         var now = new Button(getTranslation("install.now"), e -> dialog.close());
         now.addThemeVariants(ButtonVariant.PRIMARY);
         now.setVisible(false);
@@ -364,12 +388,48 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         dialog.getFooter().add(now, new Button(getTranslation("install.close"), e -> dialog.close()));
         dialog.addOpenedChangeListener(e -> {
             if (!e.isOpened()) {
-                dialog.removeFromParent();
                 installDialog = null;
             }
         });
         installDialog = dialog;
         dialog.open();
+    }
+
+    /** Says what the admin login is for before Cloudflare's login page, which can't explain it. */
+    private void openElevateHint() {
+        var dialog = hint("elevate-dialog", "elevate.title", getTranslation("elevate.text"));
+        // Cloudflare asks for the admin login there and sends the browser back elevated
+        var go = new Button(getTranslation("elevate.go"), e -> UI.getCurrent().getPage().setLocation("/elevate"));
+        go.addThemeVariants(ButtonVariant.PRIMARY);
+        dialog.getFooter().add(new Button(getTranslation("elevate.cancel"), e -> dialog.close()), go);
+        dialog.open();
+    }
+
+    /** After a refused admin login: this account only views until the admin promotes it. */
+    private void openAdminDenied() {
+        var dialog = hint("denied-dialog", "admin-denied.title", getTranslation("admin-denied.text"));
+        dialog.getFooter().add(new Button(getTranslation("install.close"), e -> dialog.close()));
+        dialog.addOpenedChangeListener(e -> {
+            if (!e.isOpened()) {
+                adminDenied = false;
+                deniedDialog = null;
+            }
+        });
+        deniedDialog = dialog;
+        dialog.open();
+    }
+
+    /** A short note with a title and one paragraph, removed from the page when closed; buttons go in its footer. */
+    private Dialog hint(String className, String titleKey, String text) {
+        var dialog = new Dialog(getTranslation(titleKey), new Paragraph(text));
+        dialog.addClassName(className);
+        dialog.setWidth("min(26rem, 94vw)");
+        dialog.addOpenedChangeListener(e -> {
+            if (!e.isOpened()) {
+                dialog.removeFromParent();
+            }
+        });
+        return dialog;
     }
 
     /** "(38 minutes ago)", "(1 hour 30 minutes ago)"; empty before the first reading. */
@@ -382,6 +442,6 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
 
     /** The icon shows the scheme a click switches to. */
     private SvgIcon themeIcon() {
-        return new SvgIcon(dark ? "icons/sun.svg" : "icons/moon.svg");
+        return new SvgIcon(dark ? "images/sun.svg" : "images/moon.svg");
     }
 }

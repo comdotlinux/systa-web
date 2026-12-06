@@ -13,6 +13,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import io.github.comdotlinux.CloudflareAccessFilter.Elevation;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -273,5 +276,15 @@ class CloudflareAccessFilterTest {
                 new Elevation("alice@example.com", Instant.now().plusSeconds(600)));
 
         assertThat(roles(send(request("/", "192.168.0.50", null)))).containsExactly("ROLE_USER");
+    }
+
+    @Test
+    void the_public_icons_folder_holds_only_pwa_icons() throws IOException {
+        // Cloudflare bypasses login for all of /icons/*: an app asset there would reach the app without a JWT and fail
+        try (var files = Files.list(Path.of("src/main/resources/META-INF/resources/icons"))) {
+            assertThat(files.map(f -> "/icons/" + f.getFileName()))
+                    .isNotEmpty()
+                    .allMatch(f -> CloudflareAccessFilter.PWA_FILES.matcher(f).matches());
+        }
     }
 }

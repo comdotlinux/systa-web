@@ -428,7 +428,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
     @Test
     void shows_the_moon_while_the_page_is_light() {
-        assertThat(resident().page.themeIcon()).isEqualTo("icons/moon.svg");
+        assertThat(resident().page.themeIcon()).isEqualTo("images/moon.svg");
     }
 
     @Test
@@ -437,7 +437,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         alice.togglesTheme();
 
-        assertThat(alice.page.themeIcon()).isEqualTo("icons/sun.svg");
+        assertThat(alice.page.themeIcon()).isEqualTo("images/sun.svg");
     }
 
     @Test
@@ -447,7 +447,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         alice.togglesTheme();
         alice.togglesTheme();
 
-        assertThat(alice.page.themeIcon()).isEqualTo("icons/moon.svg");
+        assertThat(alice.page.themeIcon()).isEqualTo("images/moon.svg");
     }
 
     @Test
@@ -457,7 +457,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         alice.switchesLanguage();
 
-        assertThat(alice.page.themeIcon()).isEqualTo("icons/sun.svg");
+        assertThat(alice.page.themeIcon()).isEqualTo("images/sun.svg");
     }
 
     // log

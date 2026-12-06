@@ -19,6 +19,7 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
         assertThat(alice.page.showsToggle()).isTrue();
         assertThat(alice.page.showsReadNow()).isTrue();
         assertThat(alice.page.showsLanNote()).isFalse();
+        assertThat(alice.page.toggleTooltip()).isNull();
     }
 
     @Test
@@ -30,10 +31,36 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
         assertThat(bob.page.showsLanNote()).isFalse();
         bob.page.requestedLocation(); // drop what the page ran on opening
 
+        assertThat(bob.page.toggleTooltip()).startsWith("Only admins can change settings");
+
         bob.takesControl();
+
+        assertThat(bob.page.elevateHint()).contains("Ask the admin to promote you");
+        assertThat(bob.page.requestedLocation()).isNull(); // nothing happens until they choose
+        bob.page.cancelElevate();
+        assertThat(bob.page.elevateHint()).isEmpty();
+        assertThat(bob.page.requestedLocation()).isNull();
+
+        bob.takesControl();
+        bob.page.continueToAdminLogin();
 
         assertThat(bob.page.requestedLocation()).isEqualTo("/elevate");
         assertThat(lock.holder().peek()).isNull();
+    }
+
+    @Test
+    void a_refused_admin_login_lands_back_on_the_values_with_a_note() {
+        var bob = viewer();
+        assertThat(bob.page.adminDeniedNote()).isEmpty();
+
+        bob.page.openAfterRefusedAdminLogin();
+
+        assertThat(bob.page.adminDeniedNote()).contains("Ask the admin to promote you");
+        assertThat(bob.page.showsValues()).isTrue();
+        bob.page.switchLanguage(); // still open, now in German
+        assertThat(bob.page.adminDeniedNote()).contains("Bitte den Admin, dich freizuschalten");
+        bob.page.closeAdminDeniedNote();
+        assertThat(bob.page.adminDeniedNote()).isEmpty();
     }
 
     @Test
