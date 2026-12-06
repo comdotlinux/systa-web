@@ -98,9 +98,21 @@ class SecurityHttpTest {
     void other_networks_get_403_for_pages_framework_requests_and_static_files() throws Exception {
         for (String from : List.of("10.0.0.1", "192.168.10.20", PI, "127.0.0.1")) {
             for (String uri : List.of("/", "/?v-r=init", "/?v-r=uidl", "/VAADIN/build/index.js", "/styles.css",
-                    "/sw.js", "/manifest.webmanifest", "/icons/icon.png", "/elevate")) {
+                    "/sw.js", "/offline.html", "/elevate", "/icons/../sw.js", "/icons/icon.png/../../sw.js",
+                    "/manifest.webmanifest/x", "/icons/sub/icon.png", "/icons/icon.svg", "/xicons/icon.png")) {
                 assertThat(get(uri, from, null).getStatus()).as(from + " " + uri).isEqualTo(403);
                 assertThat(caller).as(from + " " + uri).isNull();
+            }
+        }
+    }
+
+    @Test
+    void the_pwa_manifest_and_icons_are_public_without_an_identity() throws Exception {
+        for (String from : List.of("10.0.0.1", "192.168.0.50", PI, "127.0.0.1")) {
+            for (String uri : List.of("/manifest.webmanifest", "/icons/icon.png", "/icons/icon-192x192.png")) {
+                assertThat(get(uri, from, null).getStatus()).as(from + " " + uri).isEqualTo(200);
+                assertThat(caller == null || !caller.isAuthenticated() || "anonymousUser".equals(caller.getName()))
+                        .as(from + " " + uri + " " + caller).isTrue();
             }
         }
     }

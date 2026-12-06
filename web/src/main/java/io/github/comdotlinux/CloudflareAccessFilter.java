@@ -11,6 +11,7 @@ import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.GrantedAuthority;
@@ -31,6 +32,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <li>a valid Cloudflare Access JWT: its {@code email}, USER, plus ADMIN while the HTTP session holds an elevation for
  * the same email ({@code GET /elevate} sets it, only with the admin app's JWT)</li>
  * <li>no JWT, from the home LAN: {@code lan}, USER only; never admin</li>
+ * <li>no JWT, the PWA manifest or an icon ({@link #PWA_FILES}): no identity; Spring Security lets only these through</li>
  * <li>a JWT not sent by cloudflared on this host: 403; an invalid JWT: 401, never the LAN rule; anything else: 403</li>
  * </ul>
  * The identity lives in a request attribute only, never in the HTTP session: push websocket frames carry none, so the
@@ -42,6 +44,8 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
     static final String ELEVATE = "/elevate";
     static final String ELEVATION = CloudflareAccessFilter.class.getName() + ".elevation";
     static final Duration ELEVATION_MAX = Duration.ofMinutes(15); // the Cloudflare admin app's session, too
+    /** The PWA manifest and its icons: public, no identity. Strict, so no {@code ..} or other path can match. */
+    static final Pattern PWA_FILES = Pattern.compile("/manifest\\.webmanifest|/icons/[A-Za-z0-9-]+\\.png");
     public static final String LAN_USER = "lan";
     static final String DEV_USER = "dev";
     /** Where the filter leaves the identity for Spring Security's chain; also set as that chain's repository. */
@@ -92,6 +96,13 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
         String email = jwt == null ? null : jwt.getClaimAsString("email");
         if (request.getRequestURI().equals(request.getContextPath() + ELEVATE)) {
             elevate(request, response, jwt, email);
+            return;
+        }
+
+        if (jwt == null && PWA_FILES.matcher(request.getRequestURI().substring(request.getContextPath().length()))
+                .matches()) {
+            // browsers fetch these without cookies when installing the app; Cloudflare bypasses Access for them too
+            chain.doFilter(request, response);
             return;
         }
 

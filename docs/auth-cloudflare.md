@@ -60,6 +60,16 @@ No `Sec-Fetch-Site` check on `/elevate`. Per the Fetch Metadata spec ("To set th
   - LAN: neither button, the note `lock.lan` instead
 - The native screen still shows only for the lock holder.
 
+## PWA files are public (2026-12-06)
+
+Browsers fetch the manifest and its icons without cookies when installing the app, so these two paths skip login everywhere. Everything else stays behind Access.
+
+- **Access:** app `systa-web PWA files (public)` for `/manifest.webmanifest` and `/icons/*`, with the reusable policy `systa-web PWA files (bypass)` (bypass, everyone).
+- **Tunnel:** the first ingress rule, path `^/(manifest\.webmanifest|icons/[A-Za-z0-9-]+\.png)$`, has no `access` block. The next rule (the rest of the host) keeps `access.required`.
+- **App:** `CloudflareAccessFilter.PWA_FILES`: with no JWT, these paths pass with no identity. Vaadin's security config permits them, and nothing else gets through this way.
+- **Edge protection:** a transform rule drops the query string on these paths, so `?random` can't skip the cache. A cache rule keeps them at the edge for 1 day (4xx for 1 h). The zone's single rate-limit rule (Free plan) covers them together with the Apple bridge: 30 req per 10 s per IP, then 10 s blocked.
+- The icon source is `web/src/icon/icon.svg`. `icons/icon.png` (512 px) is rendered from it with `rsvg-convert`, and Vaadin makes every size from that.
+
 ## Config (`application.properties`, env overrides, e.g. `SYSTA_ACCESS_AUD`)
 
 | Property | Default |

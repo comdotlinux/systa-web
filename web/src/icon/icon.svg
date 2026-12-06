@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Source of icons/icon.png (Vaadin @PWA makes every size from it): home, heating, control -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#334155"/>
+      <stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde047"/>
+      <stop offset="0.55" stop-color="#f97316"/>
+      <stop offset="1" stop-color="#dc2626"/>
+    </linearGradient>
+    <linearGradient id="dial" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#f59e0b"/>
+      <stop offset="1" stop-color="#ef4444"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- house -->
+  <path d="M76 258 L256 102 L436 258 M134 214 V418 H378 V214" fill="none" stroke="#f8fafc"
+        stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- thermostat dial: faint track, warm active part, knob -->
+  <g transform="translate(256 310) scale(1.1)">
+    <path d="M-49.5 49.5 A70 70 0 1 1 49.5 49.5" fill="none" stroke="#f8fafc" stroke-opacity="0.22"
+          stroke-width="18" stroke-linecap="round"/>
+    <path d="M-49.5 49.5 A70 70 0 1 1 67.6 -18.1" fill="none" stroke="url(#dial)"
+          stroke-width="18" stroke-linecap="round"/>
+    <circle cx="67.6" cy="-18.1" r="15" fill="#f8fafc"/>
+    <!-- flame -->
+    <path d="M2 -50 C20 -26 36 -10 36 14 A36 36 0 0 1 -36 14 C-36 -6 -24 -18 -16 -32
+             C-12 -18 -6 -10 2 -6 C-2 -22 -4 -36 2 -50 Z" fill="url(#flame)"/>
+  </g>
+</svg>
