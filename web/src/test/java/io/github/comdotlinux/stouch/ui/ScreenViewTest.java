@@ -499,4 +499,39 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.logText()).endsWith("21:10:00 Idle, disconnecting");
     }
+
+    // install hint
+
+    @Test
+    void shows_the_install_hint_once_with_the_steps_for_the_phone() {
+        var page = viewer().page;
+        page.browserIs("ios", false);
+
+        assertThat(page.installHint()).contains("Add to Home Screen");
+        assertThat(page.hasInstallButton()).isTrue();
+    }
+
+    @Test
+    void after_the_first_time_only_the_button_shows_the_hint_again() {
+        var page = resident(Locale.GERMAN).page;
+        page.browserIs("android", true);
+        assertThat(page.installHint()).isEmpty();
+
+        page.clickInstall();
+        assertThat(page.installHint()).contains("App installieren");
+        page.closeInstallHint();
+        assertThat(page.installHint()).isEmpty();
+    }
+
+    @Test
+    void no_install_button_or_hint_inside_the_installed_app_or_where_installing_does_not_work() {
+        var page = lanViewer().page;
+        assertThat(page.hasInstallButton()).isFalse(); // until the browser says what it is
+
+        for (String platform : List.of("installed", "")) {
+            page.browserIs(platform, false);
+            assertThat(page.hasInstallButton()).as(platform).isFalse();
+            assertThat(page.installHint()).as(platform).isEmpty();
+        }
+    }
 }

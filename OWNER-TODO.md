@@ -19,9 +19,16 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
 
 1. They open `https://wds3331.munich-tech.de` and log in (Apple, Google or email PIN). Cloudflare shows them the deny page.
 2. Find their attempt under Zero Trust → Logs → Access. It shows the exact email they used, including Apple relay addresses (`@privaterelay.appleid.com`).
-3. **View only:** Zero Trust → Access → Groups → **Heating viewers** → add the email.
-4. **Admin (may operate):** also add the email to **Heating admins**. It takes effect the next time they press Take control.
-5. **Take admin away:** remove the email from Heating admins. Their admin rights end within 15 min. To block someone completely, remove them from both groups.
+3. From the repo root:
+   ```
+   cloudflare/heating-people.sh view    someone@example.com   # let them in, view only
+   cloudflare/heating-people.sh admin   someone@example.com   # promote: may operate (Take control)
+   cloudflare/heating-people.sh unadmin someone@example.com   # back to view only
+   cloudflare/heating-people.sh remove  someone@example.com   # out completely
+   cloudflare/heating-people.sh list                          # who is in which group
+   ```
+   Admin takes effect the next time they press Take control. Taking it away ends their admin rights within 15 min.
+4. In the dashboard instead: Zero Trust → Access controls → Rule groups → **Heating viewers** / **Heating admins** → Edit → add or remove an "Emails" value.
 
 Never use an "Everyone" rule, and enable Apple Heating and Google Heating only on the two heating apps. Your other Access apps stay on one-time PIN with their own email lists.
 

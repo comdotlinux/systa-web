@@ -29,7 +29,8 @@ public class Application implements AppShellConfigurator {
 
     /**
      * Applies the stored dark scheme before the first paint; set later from the server, a reload flashes light.
-     * Mirrors what {@code Page.setColorScheme(DARK)} writes.
+     * Mirrors what {@code Page.setColorScheme(DARK)} writes. Also keeps Chromium's install prompt event, which fires
+     * once and early, for the install hint's button (ScreenView).
      */
     @Override
     public void configurePage(AppShellSettings settings) {
@@ -37,7 +38,9 @@ public class Application implements AppShellConfigurator {
                 if (localStorage.getItem('systa.theme') === 'dark') {
                     document.documentElement.setAttribute('theme', 'dark');
                     document.documentElement.style.colorScheme = 'dark';
-                }""", Inline.Wrapping.JAVASCRIPT);
+                }
+                addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.systaInstall = e; });
+                addEventListener('appinstalled', () => window.systaInstall = null);""", Inline.Wrapping.JAVASCRIPT);
     }
 
 }

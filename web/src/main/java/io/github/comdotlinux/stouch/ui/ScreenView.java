@@ -45,6 +45,16 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
             + "(event.clientX - element.getBoundingClientRect().left) * 320 / element.getBoundingClientRect().width)))";
     private static final String TAP_Y = "Math.min(239, Math.max(0, Math.floor("
             + "(event.clientY - element.getBoundingClientRect().top) * 240 / element.getBoundingClientRect().height)))";
+    /** Which install hint fits this browser: installed, ios, android, desktop (Chromium), mac (Safari), or "". */
+    private static final String PLATFORM = """
+            const ua = navigator.userAgent;
+            const platform = matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'installed'
+                : /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'ios'
+                : /Android/.test(ua) ? 'android'
+                : /Chrome\\/|Edg\\//.test(ua) ? 'desktop'
+                : /Macintosh/.test(ua) && /Safari\\//.test(ua) ? 'mac'
+                : '';
+            """;
 
     /** This tab's edit-lock token. Stays on the server. */
     private final String me = UUID.randomUUID().toString();
@@ -57,6 +67,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
     private Dialog logDialog;
     /** The current build's theme button; the stored scheme arrives after the first build. */
     private Button theme;
+    /** From {@link #PLATFORM}; the install button and hint show only where installing works. */
+    private String platform = "";
+    private Button install;
+    private Dialog installDialog;
 
     ScreenView(ControllerSession session, EditLock lock, AuthenticationContext auth) {
         this.session = session;
@@ -69,8 +83,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
 
         whenAttached(ui -> {
             Registration viewer = session.addViewer();
-            // the browser remembers language and theme; German and light until chosen otherwise
-            getElement().executeJs("return [localStorage.getItem('systa.lang'), localStorage.getItem('systa.theme')]")
+            // the browser remembers language, theme and whether the install hint was shown; German and light until
+            // chosen otherwise
+            getElement().executeJs(PLATFORM + "return [localStorage.getItem('systa.lang'), "
+                    + "localStorage.getItem('systa.theme'), localStorage.getItem('systa.install'), platform]")
                     .then(String[].class, stored -> {
                         dark = "dark".equals(stored[1]);
                         if (theme != null) {
@@ -78,6 +94,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
                         }
                         ui.getPage().setColorScheme(dark ? ColorScheme.Value.DARK : ColorScheme.Value.LIGHT);
                         ui.setLocale("en".equals(stored[0]) ? Locale.ENGLISH : Locale.GERMAN);
+                        installHint(stored[3], stored[2] != null);
                     });
             return () -> {
                 viewer.remove();
@@ -248,7 +265,14 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         statusTexts.addClassName("status-texts");
         var control = new Div(lockInfo, toggle, lanNote);
         control.addClassName("control");
-        var switches = new Div(log, lang, theme);
+        install = new Button(VaadinIcon.DOWNLOAD_ALT.create(), e -> openInstallHint());
+        install.addClassName("install");
+        install.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
+        install.setAriaLabel(getTranslation("header.install"));
+        install.setTooltipText(getTranslation("header.install"));
+        install.setVisible(installable());
+
+        var switches = new Div(install, log, lang, theme);
         switches.addClassName("switches");
         // one card for everything around the values
         var bar = new Div(statusTexts, control, switches);
@@ -299,6 +323,52 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
             }
         });
         logDialog = dialog;
+        dialog.open();
+    }
+
+    /**
+     * The browser's platform arrived: show the install button where installing works, and the hint itself once per
+     * browser. Package-private for tests, which have no browser to ask.
+     */
+    void installHint(String platform, boolean shownBefore) {
+        this.platform = platform == null ? "" : platform;
+        if (install != null) {
+            install.setVisible(installable());
+        }
+        if (installable() && !shownBefore) {
+            openInstallHint();
+            getElement().executeJs("localStorage.setItem('systa.install', 'shown')");
+        }
+    }
+
+    private boolean installable() {
+        return !platform.isEmpty() && !platform.equals("installed");
+    }
+
+    /** How to install on this platform; Chromium browsers also get their own install prompt behind one button. */
+    private void openInstallHint() {
+        if (installDialog != null) {
+            return;
+        }
+        var dialog = new Dialog(getTranslation("install.title"), new Paragraph(getTranslation("install." + platform)));
+        dialog.addClassName("install-dialog");
+        dialog.setWidth("min(26rem, 94vw)");
+        var now = new Button(getTranslation("install.now"), e -> dialog.close());
+        now.addThemeVariants(ButtonVariant.PRIMARY);
+        now.setVisible(false);
+        // the prompt needs the click itself (user activation), so it is called in the browser, not after a round trip
+        now.getElement().executeJs(
+                "this.addEventListener('click', () => window.systaInstall && window.systaInstall.prompt())");
+        // Application keeps Chromium's beforeinstallprompt event; without it (iOS, Safari, installed) only the text helps
+        getElement().executeJs("return !!window.systaInstall").then(Boolean.class, now::setVisible);
+        dialog.getFooter().add(now, new Button(getTranslation("install.close"), e -> dialog.close()));
+        dialog.addOpenedChangeListener(e -> {
+            if (!e.isOpened()) {
+                dialog.removeFromParent();
+                installDialog = null;
+            }
+        });
+        installDialog = dialog;
         dialog.open();
     }
 

@@ -175,6 +175,31 @@ class HeatingPage {
         return window.findButton().withCondition(b -> b.getIcon() instanceof SvgIcon);
     }
 
+    // install hint
+
+    /** What the browser tells the page on load: its platform and whether this browser saw the hint before. */
+    void browserIs(String platform, boolean hintShownBefore) {
+        ((ScreenView) window.getCurrentView()).installHint(platform, hintShownBefore);
+    }
+
+    boolean hasInstallButton() {
+        return window.findButton().withClassName("install").exists(); // finds visible buttons only
+    }
+
+    void clickInstall() {
+        window.findButton().withClassName("install").click();
+    }
+
+    /** The hint's text, or "" when it isn't open. */
+    String installHint() {
+        return window.findDialog().withClassName("install-dialog").exists()
+                ? window.findParagraph().component().getText() : "";
+    }
+
+    void closeInstallHint() {
+        window.findButton().withText("OK").click();
+    }
+
     // log
 
     void openLog() {
