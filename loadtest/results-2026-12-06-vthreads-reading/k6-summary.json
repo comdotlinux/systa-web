@@ -1,0 +1,132 @@
+{
+    "metrics": {
+        "browser_web_vital_ttfb": {
+            "avg": 536.8950000107288,
+            "min": 31.300000071525574,
+            "med": 58.94999998807907,
+            "max": 5884.5,
+            "p(90)": 1854.5599999547005,
+            "p(95)": 2143.779999977353
+        },
+        "browser_http_req_duration": {
+            "max": 5887.519001,
+            "p(90)": 418.99040070000007,
+            "p(95)": 840.0244493499955,
+            "avg": 256.50663789568335,
+            "min": 8.671,
+            "med": 112.0300005
+        },
+        "browser_data_sent": {
+            "count": 365939,
+            "rate": 1521.1393412583918
+        },
+        "data_sent": {
+            "count": 0,
+            "rate": 0
+        },
+        "page_ready": {
+            "avg": 5271.2,
+            "min": 1577,
+            "med": 3298.5,
+            "max": 11110,
+            "p(90)": 10477.6,
+            "p(95)": 11087.2,
+            "thresholds": {
+                "p(95)<15000": false
+            }
+        },
+        "browser_data_received": {
+            "count": 47704227,
+            "rate": 198297.46606407294
+        },
+        "browser_web_vital_cls": {
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0
+        },
+        "vus": {
+            "min": 20,
+            "max": 20,
+            "value": 20
+        },
+        "checks": {
+            "passes": 20,
+            "fails": 0,
+            "thresholds": {
+                "rate>0.99": false
+            },
+            "value": 1
+        },
+        "vus_max": {
+            "value": 20,
+            "min": 20,
+            "max": 20
+        },
+        "data_received": {
+            "count": 0,
+            "rate": 0
+        },
+        "iteration_duration": {
+            "med": 118292.85411400002,
+            "max": 236672.316781,
+            "p(90)": 235979.1463944,
+            "p(95)": 235998.69370565,
+            "avg": 118378.43196225,
+            "min": 1000.15313
+        },
+        "browser_http_req_failed": {
+            "passes": 0,
+            "fails": 834,
+            "value": 0
+        },
+        "browser_web_vital_fcp": {
+            "avg": 5393.8,
+            "min": 1632,
+            "med": 3450,
+            "max": 11268,
+            "p(90)": 10564.400000000001,
+            "p(95)": 11218.6
+        },
+        "iterations": {
+            "count": 40,
+            "rate": 0.16627244882435507
+        },
+        "page_ready{scenario:viewers_20}": {
+            "min": 1577,
+            "med": 3298.5,
+            "max": 11110,
+            "p(90)": 10477.6,
+            "p(95)": 11087.2,
+            "avg": 5271.2,
+            "thresholds": {
+                "p(95)<60000": false
+            }
+        },
+        "browser_web_vital_lcp": {
+            "avg": 10484.2,
+            "min": 2004,
+            "med": 4882,
+            "max": 23112,
+            "p(90)": 21805.600000000002,
+            "p(95)": 22602.8
+        }
+    },
+    "root_group": {
+        "groups": {},
+        "checks": {
+            "heating page shown": {
+                "passes": 20,
+                "fails": 0,
+                "name": "heating page shown",
+                "path": "::heating page shown",
+                "id": "726397d102be296afbea64d8983f75b4"
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e"
+    }
+}
