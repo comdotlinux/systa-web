@@ -341,7 +341,8 @@ public class ControllerSession {
         tour = null;
         lock.release(TOUR);
         if (failure == null) {
-            pending.values().forEach(this::keep);
+            // one change for every viewer's dashboard instead of one per screen
+            Signal.runInTransaction(() -> pending.values().forEach(this::keep));
             pending.clear();
             nextTour = now.plus(tourEvery);
             lastTour.set(LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString());

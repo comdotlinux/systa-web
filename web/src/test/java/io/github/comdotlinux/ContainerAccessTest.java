@@ -2,12 +2,15 @@ package io.github.comdotlinux;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.vaadin.flow.spring.SpringServlet;
 import io.github.comdotlinux.stouch.ControllerSession;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import jakarta.servlet.ServletContext;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -24,6 +27,8 @@ class ContainerAccessTest {
     int port;
     @MockitoBean
     ControllerSession session; // never the real one: no test reaches the controller
+    @Autowired
+    ServletContext container;
 
     int get(String jwt) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/"));
@@ -33,6 +38,15 @@ class ContainerAccessTest {
         try (var client = HttpClient.newHttpClient()) {
             return client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
         }
+    }
+
+    @Test
+    void push_threads_are_capped_where_atmosphere_reads_them() {
+        var vaadin = container.getServletRegistrations().values().stream()
+                .filter(r -> SpringServlet.class.getName().equals(r.getClassName())).findFirst().orElseThrow();
+
+        assertThat(vaadin.getInitParameter("org.atmosphere.cpr.broadcaster.maxProcessingThreads")).isEqualTo("10");
+        assertThat(vaadin.getInitParameter("org.atmosphere.cpr.broadcaster.maxAsyncWriteThreads")).isEqualTo("10");
     }
 
     @Test

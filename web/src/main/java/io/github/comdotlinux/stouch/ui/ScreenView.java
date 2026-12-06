@@ -137,6 +137,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     private void build() {
         Signal<String> holder = lock.holder();
         Signal<Boolean> editing = holder.map(me::equals);
+        // only the lock holder sees the live screen: everyone else gets no push per screen change (a font upload
+        // changes it many times a second, and pushing that PNG to every viewer starved the Pi of threads)
+        Signal<String> liveScreen = Signal.computed(() -> editing.get() ? session.screen().get() : "");
+        Signal<String> liveTexts = Signal.computed(() -> editing.get() ? session.texts().get() : "");
 
         var status = new Span();
         status.addClassName("status");
@@ -149,7 +153,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         var screen = new Image();
         screen.setAlt(getTranslation("screen.alt"));
         screen.addClassName("screen");
-        screen.getElement().bindProperty("src", session.screen(), null);
+        screen.getElement().bindProperty("src", liveScreen, null);
         screen.getElement().addEventListener("click", event -> {
             JsonNode tap = event.getEventData();
             tap(tap.path(TAP_X).asInt(-1), tap.path(TAP_Y).asInt(-1));
@@ -157,7 +161,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         var waiting = new Span(getTranslation("screen.waiting"));
         waiting.addClassName("waiting");
-        waiting.bindVisible(session.screen().map(String::isEmpty));
+        waiting.bindVisible(liveScreen.map(String::isEmpty));
 
         var frame = new Div(screen, waiting);
         frame.addClassName("frame");
@@ -166,7 +170,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         // the screen's texts in reading order: what screen readers get instead of the pixels
         var texts = new Div();
         texts.addClassName("texts");
-        texts.bindText(session.texts());
+        texts.bindText(liveTexts);
 
         // the values read by the server's menu tour while nobody has control
         var values = new Dashboard(session.values());

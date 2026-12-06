@@ -296,6 +296,21 @@ class ScreenViewTest extends BrowserlessStoryTest {
     }
 
     @Test
+    void only_the_resident_in_control_is_sent_the_live_screen() {
+        var alice = resident();
+        var bob = resident();
+        alice.takesControl();
+
+        controller.screen.set("data:image/png;base64,AAAA");
+        alice.looksAgain();
+        bob.looksAgain();
+
+        assertThat(alice.page.nativeScreenSource()).isEqualTo("data:image/png;base64,AAAA");
+        // a font upload changes the screen many times a second: pushing it to every viewer starved the Pi of threads
+        assertThat(bob.page.nativeScreenSource()).isEmpty();
+    }
+
+    @Test
     void another_resident_sees_that_someone_else_has_control_and_cannot_take_it() {
         var alice = resident();
         var bob = resident();

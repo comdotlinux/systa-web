@@ -1,8 +1,11 @@
 package io.github.comdotlinux.stouch.ui;
 
 import com.vaadin.browserless.BrowserlessUIContext;
+import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.icon.SvgIcon;
 import java.util.Locale;
+import java.util.stream.Stream;
 
 /** Where things are on {@link ScreenView}. Returns what a resident sees, never components. */
 class HeatingPage {
@@ -169,6 +172,16 @@ class HeatingPage {
 
     boolean showsNativeScreen() {
         return window.findImage().withClassName("screen").exists();
+    }
+
+    /** What the server sent this page as the live screen, also while it is hidden (an empty image costs no push). */
+    String nativeScreenSource() {
+        return all(window.getUI()).filter(c -> c instanceof Image && c.getElement().getClassList().contains("screen"))
+                .findFirst().orElseThrow().getElement().getProperty("src", "");
+    }
+
+    private static Stream<Component> all(Component c) {
+        return Stream.concat(Stream.of(c), c.getChildren().flatMap(HeatingPage::all));
     }
 
     /**
