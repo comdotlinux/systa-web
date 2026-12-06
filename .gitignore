@@ -25,3 +25,17 @@ tour-record*/
 
 # private local notes for Claude (real WiFi names etc.)
 CLAUDE.local.md
+
+# Gortex (`gortex init`): agent instructions and MCP configs for this machine's code graph, regenerated on every
+# index; useless without a local Gortex daemon. CLAUDE.local.md imports AGENTS.md instead of CLAUDE.md.
+AGENTS.md
+GEMINI.md
+opencode.json
+.agents/
+.claude/
+.gemini/
+.kimi-code/
+.opencode/
+.pi/
+.github/copilot-instructions.md
+.github/skills/

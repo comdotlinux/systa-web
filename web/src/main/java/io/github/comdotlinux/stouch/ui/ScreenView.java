@@ -29,6 +29,7 @@ import io.github.comdotlinux.stouch.ControllerSession;
 import io.github.comdotlinux.stouch.ControllerSession.Status;
 import io.github.comdotlinux.stouch.EditLock;
 import jakarta.annotation.security.PermitAll;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
@@ -137,6 +138,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     private void build() {
         Signal<String> holder = lock.holder();
         Signal<Boolean> editing = holder.map(me::equals);
+        // only the lock holder sees the live screen: everyone else gets no push per screen change (a font upload
+        // changes it many times a second, and pushing that PNG to every viewer starved the Pi of threads)
+        Signal<String> liveScreen = Signal.computed(() -> editing.get() ? session.screen().get() : "");
+        Signal<String> liveTexts = Signal.computed(() -> editing.get() ? session.texts().get() : "");
 
         var status = new Span();
         status.addClassName("status");
@@ -149,7 +154,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         var screen = new Image();
         screen.setAlt(getTranslation("screen.alt"));
         screen.addClassName("screen");
-        screen.getElement().bindProperty("src", session.screen(), null);
+        screen.getElement().bindProperty("src", liveScreen, null);
         screen.getElement().addEventListener("click", event -> {
             JsonNode tap = event.getEventData();
             tap(tap.path(TAP_X).asInt(-1), tap.path(TAP_Y).asInt(-1));
@@ -157,7 +162,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         var waiting = new Span(getTranslation("screen.waiting"));
         waiting.addClassName("waiting");
-        waiting.bindVisible(session.screen().map(String::isEmpty));
+        waiting.bindVisible(liveScreen.map(String::isEmpty));
 
         var frame = new Div(screen, waiting);
         frame.addClassName("frame");
@@ -166,11 +171,11 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         // the screen's texts in reading order: what screen readers get instead of the pixels
         var texts = new Div();
         texts.addClassName("texts");
-        texts.bindText(session.texts());
+        texts.bindText(liveTexts);
 
         // the values read by the server's menu tour while nobody has control
         var values = new Dashboard(session.values());
-        // while the tour taps through the menus nobody can take control; say why the values are greyed out
+        // while the tour reads nobody can take control; screen readers hear why, the screen shows arrows round the icons
         var reading = new Div(new Span(getTranslation("tour.reading")));
         reading.addClassName("reading");
         reading.getElement().setAttribute("role", "status");
@@ -180,7 +185,6 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         valuesBox.getElement().getClassList().bind("busy", holder.map(ControllerSession.TOUR::equals));
 
         // the same interval drives the tour, so this line can't drift from what the server does
-        long every = session.tourEvery().toMinutes();
         var lastRead = new Span();
         lastRead.addClassName("last-read");
         lastRead.bindText(session.lastTour());
@@ -190,7 +194,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         ago.bindText(session.minutesSinceRead().map(this::ago));
         var last = new Span(lastLabel, lastRead, ago);
         last.bindVisible(session.lastTour().map(t -> !t.isEmpty()));
-        var tourInfo = new Span(new Span(getTranslation("tour.every", every)), last);
+        var tourInfo = new Span(new Span(getTranslation("tour.every", span(session.tourEvery()), span(session.freshFor()))), last);
         tourInfo.addClassName("tour-info");
 
         var lang = new Button(getLocale().getLanguage().equals("en") ? "DE" : "EN", e -> {
@@ -444,4 +448,11 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     private SvgIcon themeIcon() {
         return new SvgIcon(dark ? "images/sun.svg" : "images/moon.svg");
     }
+
+    /** "3 hours", "1 hour" or "45 minutes" */
+    private String span(Duration d) {
+        return d.toMinutes() % 60 == 0 ? getTranslation("duration.hours", d.toHours())
+                : getTranslation("duration.minutes", d.toMinutes());
+    }
+
 }

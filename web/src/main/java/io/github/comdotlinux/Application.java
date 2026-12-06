@@ -8,9 +8,13 @@ import com.vaadin.flow.component.page.Viewport;
 import com.vaadin.flow.server.AppShellSettings;
 import com.vaadin.flow.server.PWA;
 import com.vaadin.flow.shared.ui.Transport;
+import com.vaadin.flow.spring.SpringServlet;
 import com.vaadin.flow.theme.aura.Aura;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.web.servlet.ServletRegistrationBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
@@ -25,6 +29,25 @@ public class Application implements AppShellConfigurator {
 
     public static void main(String[] args) {
         SpringApplication.run(Application.class, args);
+    }
+
+    /**
+     * Caps Atmosphere's push threads, unbounded by default: a burst of pushes to 20 viewers started a thread per send
+     * and hit the Pi's thread limit (TasksMax=218, loadtest/README.md); with a cap the sends queue. Atmosphere reads
+     * these only from the Vaadin servlet's init parameters, not from application properties or the servlet context.
+     */
+    @Bean
+    static BeanPostProcessor atmosphereThreadLimits() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessBeforeInitialization(Object bean, String beanName) {
+                if (bean instanceof ServletRegistrationBean<?> servlet && servlet.getServlet() instanceof SpringServlet) {
+                    servlet.addInitParameter("org.atmosphere.cpr.broadcaster.maxProcessingThreads", "10");
+                    servlet.addInitParameter("org.atmosphere.cpr.broadcaster.maxAsyncWriteThreads", "10");
+                }
+                return bean;
+            }
+        };
     }
 
     /**

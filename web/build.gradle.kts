@@ -60,3 +60,9 @@ tasks.jar {
 tasks.test {
     useJUnitPlatform()
 }
+
+// The production build writes styles.css.br/.gz next to styles.css, which browsers get instead of it; without this
+// input a CSS-only change left the compressed copies stale (2026-12-06)
+tasks.named("vaadinBuildFrontend") {
+    inputs.dir("src/main/resources/META-INF/resources")
+}

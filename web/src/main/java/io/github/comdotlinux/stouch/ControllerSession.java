@@ -103,8 +103,12 @@ public class ControllerSession {
     private byte[] resources = new byte[0];
     private int resourcesChecksum;
     private final Duration tourEvery;
+    private final Duration freshFor;
     private MenuTour tour;
-    private Instant nextTour = Instant.EPOCH;
+    // when the last reading ended, complete or not, and whether it failed; worker thread only
+    private Instant tourEnded = Instant.EPOCH;
+    private boolean tourFailed;
+    private boolean readNowAsked;
 
     /** Optional: every new screen (PNG + texts + touch areas) and every tap is saved here, to map the menus. */
     private final Path recordDir;
@@ -115,9 +119,11 @@ public class ControllerSession {
     private final JsonMapper json = new JsonMapper();
 
     public ControllerSession(EditLock lock, @Value("${stouch.record-dir:}") String recordDir,
-            @Value("${stouch.tour-every:15m}") Duration tourEvery, @Value("${stouch.values-file:}") String valuesFile) {
+            @Value("${stouch.tour-every:3h}") Duration tourEvery, @Value("${stouch.fresh-for:1h}") Duration freshFor,
+            @Value("${stouch.values-file:}") String valuesFile) {
         this.lock = lock;
         this.tourEvery = tourEvery;
+        this.freshFor = freshFor;
         this.recordDir = recordDir.isBlank() ? null : Path.of(recordDir);
         this.valuesFile = valuesFile.isBlank() ? null : Path.of(valuesFile);
     }
@@ -148,9 +154,9 @@ public class ControllerSession {
                 saved.screens().forEach(values::insertLast);
                 lastTour.set(LocalTime.ofInstant(saved.read(), ZoneId.systemDefault()).truncatedTo(ChronoUnit.MINUTES)
                         .toString());
-                nextTour = saved.read().plus(tourEvery);
-                log.info("Loaded the values read at {}, next reading after {}", saved.read(), nextTour);
+                log.info("Loaded the values read at {}", saved.read());
                 readAt = saved.read();
+                tourEnded = saved.read();
                 event("Loaded the values read at " + lastTour.peek());
             } catch (RuntimeException e) {
                 log.warn("Could not load the saved values from {}, reading them again", valuesFile, e);
@@ -198,9 +204,14 @@ public class ControllerSession {
         });
     }
 
-    /** How often the menu tour reads the values. */
+    /** How often the menu tour reads the values, also while nobody views the page. */
     public Duration tourEvery() {
         return tourEvery;
+    }
+
+    /** Values younger than this are not read again when someone opens the page. */
+    public Duration freshFor() {
+        return freshFor;
     }
 
     /** When the last menu tour finished, as HH:mm; empty before the first. */
@@ -219,8 +230,7 @@ public class ControllerSession {
     }
 
     /**
-     * Makes a reading of the values due now instead of after {@link #tourEvery}. It starts on the next tick while
-     * someone views the page.
+     * Makes a reading of the values due now instead of after {@link #tourEvery}. It starts on the next tick.
      *
      * @return {@code false} if the caller is not admin, a reading is running or someone has control
      */
@@ -229,7 +239,7 @@ public class ControllerSession {
         if (!EditLock.callerIsAdmin() || lock.holder().peek() != null) {
             return false;
         }
-        worker.execute(() -> nextTour = Instant.EPOCH); // nextTour belongs to the worker thread
+        worker.execute(() -> readNowAsked = true); // the reading's state belongs to the worker thread
         return true;
     }
 
@@ -291,20 +301,38 @@ public class ControllerSession {
 
     /**
      * The controller accepts one S-Touch client, so the session is held only while someone has control or a reading
-     * of the values is due (every {@link #tourEvery} while someone views the page).
+     * of the values is due.
      */
     private boolean wanted(Instant now) {
         String holder = lock.holder().peek();
         boolean editing = holder != null && !TOUR.equals(holder);
-        boolean viewed = viewers.get() > 0 || now.isBefore(lastViewerLeft.plus(VIEWER_GRACE));
-        return editing || tour != null || (holder == null && viewed && !now.isBefore(nextTour));
+        return editing || tour != null || (holder == null && readingDue(now));
     }
 
-    /** Walks the value screens every {@link #tourEvery} while someone views and nobody holds the edit lock. */
+    private boolean readingDue(Instant now) {
+        boolean viewed = viewers.get() > 0 || now.isBefore(lastViewerLeft.plus(VIEWER_GRACE));
+        return readNowAsked || readingDue(now, viewed, readAt, tourEnded, tourFailed, tourEvery, freshFor);
+    }
+
+    /**
+     * Every reading locks the official app out for a minute or two, so: every {@code every} while nobody watches;
+     * for someone who opens the page as soon as the values are older than {@code freshFor}. A failed reading is
+     * repeated after a minute only while someone watches, so a reading that keeps failing doesn't connect all day.
+     */
+    static boolean readingDue(Instant now, boolean viewed, Instant readAt, Instant tourEnded, boolean tourFailed,
+            Duration every, Duration freshFor) {
+        if (!viewed) {
+            return !now.isBefore(tourEnded.plus(every));
+        }
+        boolean stale = readAt == null || !now.isBefore(readAt.plus(freshFor));
+        return stale && (!tourFailed || !now.isBefore(tourEnded.plus(TOUR_RETRY)));
+    }
+
+    /** Walks the value screens when a reading is due and nobody holds the edit lock. */
     private void tour(Instant now) {
         if (tour == null) {
             // not while the controller still uploads its fonts: that screen never settles
-            if (!now.isBefore(nextTour) && station.getDisplay().getCanvas().getResources().length > 0
+            if (readingDue(now) && station.getDisplay().getCanvas().getResources().length > 0
                     && lock.acquire(TOUR)) {
                 log.info("Reading the values from the menus");
                 event("Reading the values from the menus");
@@ -340,10 +368,13 @@ public class ControllerSession {
         }
         tour = null;
         lock.release(TOUR);
+        tourEnded = now;
+        tourFailed = failure != null;
+        readNowAsked = false;
         if (failure == null) {
-            pending.values().forEach(this::keep);
+            // one change for every viewer's dashboard instead of one per screen
+            Signal.runInTransaction(() -> pending.values().forEach(this::keep));
             pending.clear();
-            nextTour = now.plus(tourEvery);
             lastTour.set(LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString());
             readAt = now;
             log.info("Read the values");
@@ -351,9 +382,9 @@ public class ControllerSession {
             save(now);
         } else {
             log.warn("Reading the values stopped: {}", failure);
-            event("Reading stopped: " + failure + ", retrying in " + TOUR_RETRY.toMinutes() + " min");
+            event("Reading stopped: " + failure + "; tried again in " + TOUR_RETRY.toMinutes()
+                    + " min while someone watches");
             pending.clear(); // the last complete reading stays on the dashboard
-            nextTour = now.plus(TOUR_RETRY);
         }
     }
 

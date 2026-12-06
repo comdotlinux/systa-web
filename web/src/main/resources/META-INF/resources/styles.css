@@ -279,24 +279,14 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     min-height: 6rem;
 }
 
+/* for screen readers only: on screen an arrow circles each card icon (.values.busy) */
 .screen-view .reading {
     position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-    text-align: center;
-    border-radius: 1rem;
-    background: color-mix(in srgb, var(--aura-background-color, Canvas) 35%, transparent);
-}
-
-.screen-view .reading > span {
-    padding: 0.5rem 1rem;
-    border-radius: 999px;
-    font-weight: var(--aura-font-weight-semibold);
-    background: var(--vaadin-background-color, #fff);
-    box-shadow: 0 2px 12px rgb(0 0 0 / 0.15);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .screen-view .reading[hidden] {
@@ -534,9 +524,26 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
 /* icon animations; none for people who asked their system for less motion */
 .screen-view .card-icon {
+    position: relative;
     display: inline-flex;
     border-radius: 50%;
     color: var(--accent);
+}
+
+/* the menu tour is re-reading the values: a small arrow circles each card icon, the card itself stays as it is */
+.screen-view .values.busy .card-icon::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2.2rem;
+    height: 2.2rem;
+    translate: -50% -50%;
+    pointer-events: none;
+    background: var(--accent);
+    opacity: 0.55;
+    /* a thin 270° arc ending in a small arrowhead */
+    mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 26 26'><path d='M12 1A11 11 0 1 1 1 12M-.8 14L1 12L2.8 14' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/></svg>") center / contain no-repeat;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -548,16 +555,13 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
         animation: pulse 1.2s ease-in-out infinite;
     }
 
-    /* the cards are being re-read by the menu tour */
-    .screen-view .values.busy .card::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        background: linear-gradient(100deg, transparent 30%,
-            color-mix(in srgb, var(--accent) 22%, transparent) 50%, transparent 70%);
-        background-size: 250% 100%;
-        animation: shimmer 1.8s linear infinite;
+    .screen-view .values.busy .card-icon::after {
+        animation: spin 3s linear infinite;
+    }
+
+    /* the icon holds still meanwhile, so the arrow doesn't flicker or drip with it */
+    .screen-view .values.busy .card .card-icon {
+        animation: none;
     }
 
     .screen-view .gauge {
@@ -613,11 +617,6 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
 @keyframes pulse {
     50% { scale: 1.15; }
-}
-
-@keyframes shimmer {
-    from { background-position: 150% 0; }
-    to { background-position: -100% 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

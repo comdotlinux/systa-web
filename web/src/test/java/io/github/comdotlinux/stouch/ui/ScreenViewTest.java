@@ -93,7 +93,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void shows_how_often_the_values_are_read_and_no_last_read_before_the_first_reading() {
         var alice = resident();
 
-        assertThat(alice.page.showsText("Values are read every 15 min")).isTrue();
+        assertThat(alice.page.showsText("Values are read every 3 hours, and refreshed when the page opens and they are more than 1 hour old")).isTrue();
         assertThat(alice.page.showsLastRead()).isFalse();
     }
 
@@ -145,7 +145,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsLastRead()).isTrue();
         assertThat(alice.page.lastRead()).isEqualTo("21:09");
-        assertThat(alice.page.showsText("Values are read every 15 min")).isTrue();
+        assertThat(alice.page.showsText("Values are read every 3 hours, and refreshed when the page opens and they are more than 1 hour old")).isTrue();
     }
 
     // read now
@@ -208,7 +208,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void shows_the_reading_overlay_and_greys_the_values_while_the_menu_tour_holds_the_lock() {
+    void announces_the_reading_and_marks_the_values_busy_while_the_menu_tour_holds_the_lock() {
         var alice = resident();
 
         lock.acquire(ControllerSession.TOUR);
@@ -216,7 +216,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsReadingOverlay()).isTrue();
         assertThat(alice.page.valuesAreBusy()).isTrue();
-        assertThat(alice.page.showsLockInfo()).isFalse(); // the overlay explains it
+        assertThat(alice.page.showsLockInfo()).isFalse(); // the reading status explains it
     }
 
     @Test
@@ -293,6 +293,21 @@ class ScreenViewTest extends BrowserlessStoryTest {
         assertThat(alice.page.showsValues()).isTrue();
         assertThat(alice.page.showsDangerBanner()).isFalse();
         assertThat(alice.page.showsNativeScreen()).isFalse();
+    }
+
+    @Test
+    void only_the_resident_in_control_is_sent_the_live_screen() {
+        var alice = resident();
+        var bob = resident();
+        alice.takesControl();
+
+        controller.screen.set("data:image/png;base64,AAAA");
+        alice.looksAgain();
+        bob.looksAgain();
+
+        assertThat(alice.page.nativeScreenSource()).isEqualTo("data:image/png;base64,AAAA");
+        // a font upload changes the screen many times a second: pushing it to every viewer starved the Pi of threads
+        assertThat(bob.page.nativeScreenSource()).isEmpty();
     }
 
     @Test
