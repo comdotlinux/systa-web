@@ -1,6 +1,6 @@
 # systa: shared web UI for the house's Paradigma heating
 
-Standalone repo (fresh history since 2026-12-05, not a GitHub fork) built on [beep-projects/SystaPi](https://github.com/beep-projects/SystaPi), GPL-3.0. SystaPi's server code sits in `SystaRESTServer/` with small changes; its README is `SYSTAPI.md`. The old fork checkout at `/home/guru/other-repos/systa` (branch `web`, remote `upstream`) is only kept to send patches upstream.
+Standalone repo (fresh history since 2026-12-05, not a GitHub fork) built on [beep-projects/SystaPi](https://github.com/beep-projects/SystaPi), GPL-3.0. SystaPi's server code sits in `SystaRESTServer/` with small changes; its README is `SYSTAPI.md`. Changes are not sent upstream.
 
 ## Goal
 
@@ -64,7 +64,7 @@ Code map (`web/`): `CloudflareAccessFilter` + `SecurityConfig` (who is viewer or
 - **Every tap changes the real heating for the whole house.** Ask before sending any touch. Read-only work (connect, screen, objecttree, disconnect) is fine.
 - **While connected, the official app is locked out.** Disconnect when done testing.
 - **Don't run upstream `build.sh`:** it does `rm -rf ./bin/*`. Compile into a fresh `out-N/` instead. File deletion is off-limits on this machine; build output dirs are gitignored.
-- Keep changes to SystaPi's files small and focused, so they can go back upstream as PRs (the `STOUCH_TARGET_IP` patch is a candidate).
+- Keep changes to SystaPi's files small. Each changed upstream file carries a dated "Modified … for systa-web" notice under its header (GPL-3.0 §5a): add or update it when changing one, and keep the README's list of modified files current. New files get `// SPDX-License-Identifier: GPL-3.0-or-later`.
 - Never commit captured controller resources or menu recordings (`tour-record*/`): they are Paradigma's bitmaps.
 - Commits carry no Claude session links or attribution lines.
 
@@ -74,7 +74,7 @@ Code map (`web/`): `CloudflareAccessFilter` + `SecurityConfig` (who is viewer or
 - [x] Vaadin starter scaffolded in `web/`.
 - [x] Embed SystaPi core in `web/` (build-helper extra source root, compiler `<includes>` keep REST classes out, jakarta.json-api only).
 - [x] Session service, lock service, screen view (shared signals + `@Push`), `@PWA`, mobile layout. Verified read-only against the controller.
-- [x] Style→alignment: bits `0x30` of the style (upstream `FakeSTouchDisplay`, PR candidate).
+- [x] Style→alignment: bits `0x30` of the style (upstream `FakeSTouchDisplay`).
 - [x] Pixel-true 320x240 screen, verified live 2026-12-05 (PNG data URL + text list beside it). Decided 2026-12-05: make FakeSTouch report an outdated resource checksum (`SYSTEM_GETRESOURCEINFO`) so the controller uploads its fonts and symbols (`SYSTEM_ERASERESOURCE` / `FLASHRESOURCE` / `ACTIVATERESOURCE`), capture them, then render `DRAWSYMBOL` / `SETFONTTYPE` with the real bitmaps. Unknown whether V2.16.1 uploads; read-only, no taps.
 - [x] Dashboard of all measurements, verified live 2026-12-05. The portal redirect (UDP 22460) was dropped: the wavlink has no DNS override, and its static WAN form rejects any IP ending in `.1`. Instead `stouch/MenuTour` walks the value screens with navigation taps only (every 15 min `stouch.tour-every`, only while connected and nobody holds the edit lock; the tour holds the lock as `ControllerSession.TOUR`). It starts only once the font upload is done, taps only recorded button ids, only once the screen has settled and shows that button, and stops on anything unexpected. A lost tap is repeated once, and only if the controller sent nothing at all for 3 s after it (so a repeat never lands on the next screen). A failed tour retries after 1 min. Layout: Hot water full height on the left, the other four cards 2x2 on the right; icon animations off under `prefers-reduced-motion`. `ui/Dashboard` turns the texts into cards with gauges. The live controller screen is shown only to the lock holder. The tour ends on the main menu.
 - [x] Docker: `./gradlew -Pnative bootBuildImage` (Paketo, GraalVM) builds (2026-12-05; the Maven equivalent was verified live, the Gradle image not started yet); `-H:+AddAllCharsets` sits in `META-INF/native-image/io.github.comdotlinux/systa-web-charsets/` because Spring AOT overwrites `.../systa-web/native-image.properties`. JVM fallback: `docker build -f web/Dockerfile .` from the repo root. Run with `--network host -e STOUCH_TARGET_IP=192.168.10.100` (+ `-e SERVER_ADDRESS=0.0.0.0` only behind the auth proxy).
@@ -82,7 +82,7 @@ Code map (`web/`): `CloudflareAccessFilter` + `SecurityConfig` (who is viewer or
 - [x] Gradle 9.9.3 with version catalog replaces Maven; 29 tests passed under both before the switch.
 - [x] Values file for development (`stouch.values-file`), idle status footnote (official app needs its own access and the controller's WiFi).
 - [x] Day names in timelines translated (`controller.day.*`, Mo Di Mi Do Fr Sa So), verified live 2026-12-05. Light and dark mode seen in the browser; the gauge fill-in animation not checked.
-- [x] While the tour reads, Take control is disabled (the tour holds the lock), the values get an overlay ("Werte werden aktualisiert…") and the cards a shimmer (off under `prefers-reduced-motion`); verified live 2026-12-05. Upstream `FakeSTouch` no longer prints the UDP password in its debug line (PR candidate).
+- [x] While the tour reads, Take control is disabled (the tour holds the lock), the values get an overlay ("Werte werden aktualisiert…") and the cards a shimmer (off under `prefers-reduced-motion`); verified live 2026-12-05. Upstream `FakeSTouch` no longer prints the UDP password in its debug line.
 - [x] Running on the Pi (`rpi0h`) as an extracted jar with systemd; full reading verified there 2026-12-05 (79 s).
 - [ ] First real tap through the web UI (ask first).
 - [x] Auth proxy in front of the Pi: Cloudflare Access + tunnel at `https://wds3331.munich-tech.de` (2026-12-06). HA later.
