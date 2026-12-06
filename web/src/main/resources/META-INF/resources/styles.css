@@ -534,10 +534,16 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .values.busy .card-icon::after {
     content: "";
     position: absolute;
-    inset: -0.4rem;
+    top: 50%;
+    left: 50%;
+    width: 2.2rem;
+    height: 2.2rem;
+    translate: -50% -50%;
     pointer-events: none;
     background: var(--accent);
-    mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-2 -2 28 28'><path d='M12 2A10 10 0 1 1 2 12M-.8 13.8L2 11l2.8 2.8' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") center / contain no-repeat;
+    opacity: 0.55;
+    /* a thin 270° arc ending in a small arrowhead */
+    mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 26 26'><path d='M12 1A11 11 0 1 1 1 12M-.8 14L1 12L2.8 14' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/></svg>") center / contain no-repeat;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -550,7 +556,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     }
 
     .screen-view .values.busy .card-icon::after {
-        animation: spin 1.2s linear infinite;
+        animation: spin 3s linear infinite;
     }
 
     /* the icon holds still meanwhile, so the arrow doesn't flicker or drip with it */
