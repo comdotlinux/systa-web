@@ -18,8 +18,11 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
 ## How to let people in
 
 1. They open `https://wds3331.munich-tech.de` and log in (Apple, Google or email PIN). Cloudflare shows them the deny page.
-2. Find their attempt under Zero Trust → Logs → Access. It shows the exact email they used, including Apple relay addresses (`@privaterelay.appleid.com`).
-3. From the repo root:
+2. From the repo root, see who tried (heating page only, last 7 days, people already in a group left out). It shows the exact email they used, including Apple relay addresses (`@privaterelay.appleid.com`). The dashboard has the same under Zero Trust → Logs → Access.
+   ```
+   cloudflare/manage-access.sh awaiting-approvals       # or: awaiting-approvals 30  (days)
+   ```
+3. Let them in:
    ```
    cloudflare/manage-access.sh view    someone@example.com   # let them in, view only
    cloudflare/manage-access.sh admin   someone@example.com   # promote: may operate (Take control)
