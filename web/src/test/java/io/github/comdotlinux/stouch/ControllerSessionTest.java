@@ -1,17 +1,35 @@
 package io.github.comdotlinux.stouch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
+import de.freaklamarsch.systarest.ScreenTexts.Text;
+import io.github.comdotlinux.stouch.ControllerSession.Meter;
+import io.github.comdotlinux.stouch.ControllerSession.Phase;
+import io.github.comdotlinux.stouch.ControllerSession.Screen;
+import io.github.comdotlinux.stouch.ControllerSession.SentTap;
+import io.github.comdotlinux.stouch.ControllerSession.Stop;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /** Only the parts that need no controller: the session is constructed, never started, so it never connects. */
 class ControllerSessionTest {
 
-    final ControllerSession session = new ControllerSession(new EditLock(), "", Duration.ofHours(3), Duration.ofHours(1), "");
+    final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    final EditLock lock = new EditLock();
+    final ControllerSession session = new ControllerSession(lock, "", Duration.ofHours(3), Duration.ofHours(1), "",
+            registry);
 
     @AfterEach
     void noCaller() {
@@ -64,4 +82,171 @@ class ControllerSessionTest {
         assertThat(due("2026-12-06T13:30:00Z", false, READ, failedAt, true)).isTrue();
     }
 
+    // how far a reading is, for every viewer, and the stop they are told about
+
+    @Test
+    void a_due_reading_is_connecting_until_the_session_connects_and_none_while_someone_has_control() {
+        assertThat(session.phaseAt(READ)).isEqualTo(Phase.CONNECTING); // never read yet: due at once
+
+        EditLockTest.callerHasRoles("ROLE_ADMIN");
+        lock.acquire("alice");
+
+        assertThat(session.phaseAt(READ)).isEqualTo(Phase.IDLE);
+    }
+
+    @Test
+    void a_stopped_reading_tells_its_step_and_the_values_that_stay_and_frees_the_controller() {
+        session.startTour(READ);
+        session.endTour(READ, null, null); // a complete reading first: its values stay
+        String lastRead = session.lastTour().peek();
+        assertThat(session.stopped().peek()).isNull();
+
+        session.startTour(READ.plusSeconds(60));
+        assertThat(lock.holder().peek()).isEqualTo(ControllerSession.TOUR);
+        Instant stop = READ.plusSeconds(96);
+        session.endTour(stop, "the screen did not change after the tap at step 15", 15);
+
+        assertThat(session.stopped().peek()).isEqualTo(new Stop(stop, 15, lastRead));
+        assertThat(lastRead).isNotEmpty();
+        assertThat(lock.holder().peek()).isNull();
+        assertThat(session.phaseAt(stop.plusSeconds(1))).isEqualTo(Phase.IDLE); // nobody watches: next in 3 h
+        assertThat(session.events().peek().getLast()).contains("Reading stopped: the screen did not change");
+    }
+
+    @Test
+    void a_reading_stopped_by_a_disconnect_has_no_step() {
+        session.startTour(READ);
+        session.endTour(READ, "disconnected", null);
+
+        assertThat(session.stopped().peek()).isEqualTo(new Stop(READ, null, ""));
+    }
+
+    @Test
+    void a_tap_log_line_has_the_step_the_button_the_screen_before_and_what_the_screen_did_after() {
+        var tap = new SentTap(15, 51, ControllerSession.brief("Hot water\n47 °C", Set.of(52, 8, 51, 9)), 180, READ, "");
+
+        assertThat(tap.line(READ.plusMillis(500), ControllerSession.brief("Hot water program", Set.of(25, 1, 20, 8))))
+                .isEqualTo("step 15 tap 51 on \"Hot water\" [8, 9, 51, 52], last packet 180 ms before"
+                        + " -> changed after 500 ms: \"Hot water program\" [1, 8, 20, 25]");
+        assertThat(tap.line(null, "")).endsWith("last packet 180 ms before -> no change");
+    }
+
+    // the boiler meter history, for the starts in the last 24 h and 7 days
+
+    static Meter meter(Instant read) {
+        return new Meter(read, new Screen("Boiler meter", "10:00",
+                List.of(new Text(20, 134, "starts"), new Text(300, 133, "21445"))));
+    }
+
+    @Test
+    void the_meter_history_drops_readings_older_than_8_days_when_one_is_added() {
+        session.addMeter(meter(READ.minus(Duration.ofDays(9))));
+        session.addMeter(meter(READ.minus(Duration.ofDays(7))));
+        session.addMeter(meter(READ));
+
+        assertThat(session.meters().peek()).containsExactly(meter(READ.minus(Duration.ofDays(7))), meter(READ));
+    }
+
+    @Test
+    void a_complete_reading_with_the_boiler_meter_reaches_the_dashboard_and_the_meter_history() {
+        var latest = meter(READ);
+        var read = new LinkedHashMap<String, Screen>();
+        read.put("Boiler meter", latest.screen());
+
+        assertThatCode(() -> session.keepReading(READ, read)).doesNotThrowAnyException();
+
+        assertThat(session.values().peek()).extracting(s -> s.peek()).containsExactly(latest.screen());
+        assertThat(session.meters().peek()).containsExactly(latest);
+    }
+
+    @Test
+    void the_meter_history_is_saved_next_to_the_values_file_and_loaded_on_start(@TempDir Path dir) {
+        String values = dir.resolve("values.json").toString();
+        var before = new ControllerSession(new EditLock(), "", EVERY, FRESH, values, new SimpleMeterRegistry());
+        before.addMeter(meter(READ.minus(Duration.ofDays(1))));
+        before.addMeter(meter(READ));
+        before.saveMeters();
+
+        assertThat(dir.resolve("boiler-meter.json")).exists();
+        var restarted = new ControllerSession(new EditLock(), "", EVERY, FRESH, values, new SimpleMeterRegistry());
+        restarted.loadMeters(READ);
+        assertThat(restarted.meters().peek()).containsExactly(meter(READ.minus(Duration.ofDays(1))), meter(READ));
+        // a week later the older one is past the 8 days
+        var aWeekLater = new ControllerSession(new EditLock(), "", EVERY, FRESH, values, new SimpleMeterRegistry());
+        aWeekLater.loadMeters(READ.plus(Duration.ofDays(7).plusHours(1)));
+        assertThat(aWeekLater.meters().peek()).containsExactly(meter(READ));
+    }
+
+    @Test
+    void without_a_values_file_the_meter_history_stays_in_memory() {
+        session.addMeter(meter(READ));
+        session.saveMeters();
+        session.loadMeters(READ);
+
+        assertThat(session.meters().peek()).containsExactly(meter(READ));
+    }
+
+    // the values of complete readings as metrics (pushed over OTLP when enabled) and in readings.jsonl
+
+    double gauge(String name, String sensor) {
+        return registry.get(name).tag("sensor", sensor).gauge().value();
+    }
+
+    @Test
+    void a_complete_reading_shows_on_the_gauges_grouped_by_unit_with_a_sensor_tag() {
+        assertThat(registry.find("systa.temperature").gauges()).isEmpty(); // nothing before the first reading
+        assertThat(registry.get("systa.reading.last").gauge().value()).isNaN();
+
+        session.gauges(HeatingValues.from(HeatingValuesTest.READING));
+
+        assertThat(registry.get("systa.temperature").gauges()).hasSize(17)
+                .allMatch(g -> "celsius".equals(g.getId().getBaseUnit()));
+        assertThat(gauge("systa.temperature", "room")).isEqualTo(21.5);
+        assertThat(gauge("systa.temperature", "outside")).isEqualTo(-1.6);
+        assertThat(gauge("systa.temperature", "buffer_bottom")).isEqualTo(54.6);
+        assertThat(gauge("systa.flow", "drinking_water_max")).isEqualTo(17.4);
+        assertThat(registry.get("systa.flow").gauge().getId().getBaseUnit()).isEqualTo("liters_per_minute");
+        assertThat(gauge("systa.energy", "solar_total")).isEqualTo(28508);
+        assertThat(gauge("systa.pressure", "boiler")).isEqualTo(1.9);
+        assertThat(registry.get("systa.boiler.on").gauge().value()).isEqualTo(1);
+        assertThat(registry.get("systa.boiler.operating.hours").gauge().value()).isEqualTo(15931);
+        assertThat(registry.get("systa.boiler.starts").gauge().value()).isEqualTo(21445);
+        assertThat(registry.getMeters()).hasSize(27); // 26 values and the time of the reading
+    }
+
+    @Test
+    void the_gauges_keep_a_reading_until_the_next_and_a_value_missing_from_it_reads_nan_not_0() {
+        session.gauges(HeatingValues.from(HeatingValuesTest.READING));
+        assertThat(gauge("systa.temperature", "collector")).isEqualTo(54.0);
+
+        var nextWithoutSolar = HeatingValuesTest.READING.stream().filter(s -> s != HeatingValuesTest.SOLAR).toList();
+        session.gauges(HeatingValues.from(nextWithoutSolar));
+
+        assertThat(gauge("systa.temperature", "collector")).isNaN();
+        assertThat(gauge("systa.energy", "solar_today")).isNaN();
+        assertThat(gauge("systa.temperature", "room")).isEqualTo(21.5);
+        assertThat(registry.getMeters()).hasSize(27); // the same gauges, none twice
+    }
+
+    @Test
+    void every_complete_reading_is_one_json_line_in_readings_jsonl_next_to_the_values_file(@TempDir Path dir)
+            throws Exception {
+        var withFile = new ControllerSession(new EditLock(), "", EVERY, FRESH, dir.resolve("values.json").toString(),
+                new SimpleMeterRegistry());
+        var second = new LinkedHashMap<String, Double>();
+        second.put("temperature.room", 21.0);
+        second.put("boiler.on", 0.0);
+
+        withFile.append(READ, Map.of("temperature.room", 21.5));
+        withFile.append(READ.plus(EVERY), second);
+
+        assertThat(Files.readAllLines(dir.resolve("readings.jsonl"))).containsExactly(
+                "{\"at\":\"2026-12-06T09:00:00Z\",\"values\":{\"temperature.room\":21.5}}",
+                "{\"at\":\"2026-12-06T12:00:00Z\",\"values\":{\"temperature.room\":21.0,\"boiler.on\":0.0}}");
+    }
+
+    @Test
+    void without_a_values_file_there_is_no_readings_file_and_appending_does_nothing() {
+        assertThatCode(() -> session.append(READ, Map.of("temperature.room", 21.5))).doesNotThrowAnyException();
+    }
 }

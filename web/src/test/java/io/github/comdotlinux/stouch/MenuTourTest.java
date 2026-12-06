@@ -37,6 +37,11 @@ class MenuTourTest {
     static final Map<Integer, Area> VALUES = Map.of(8, new Area(248, 3, 289, 30), 1, new Area(10, 210, 51, 237));
     static final Map<Integer, Area> WITH_MORE = Map.of(8, new Area(248, 3, 289, 30), 18, new Area(0, 35, 319, 184),
             1, new Area(10, 210, 51, 237));
+    // tank values: 5 turns to the next page, 2 back; the last page has no 5
+    static final Map<Integer, Area> PAGE = Map.of(8, new Area(248, 3, 289, 30), 2, new Area(102, 210, 143, 237), 5,
+            new Area(170, 210, 211, 237), 1, new Area(10, 210, 51, 237));
+    static final Map<Integer, Area> LAST_PAGE = Map.of(8, new Area(248, 3, 289, 30), 2, new Area(102, 210, 143, 237),
+            1, new Area(10, 210, 51, 237));
     static final Map<Integer, Area> LIST = Map.of(8, new Area(248, 3, 289, 30), 22, new Area(268, 210, 309, 237), 1,
             new Area(10, 210, 51, 237));
 
@@ -62,7 +67,7 @@ class MenuTourTest {
                     .mapToInt(Map.Entry::getKey).filter(id -> id != 30).findFirst().orElseThrow();
             pressed.add(button);
             switch (screen + ":" + button) {
-                case "home:11", "heating:8", "times:8", "solar:8", "tank values:8", "boiler meter:8" ->
+                case "home:11", "heating:8", "times:8", "solar:8", "tank page 4:8", "boiler meter:8" ->
                     show("menu", MENU);
                 case "hot water:51" -> show("program", PROGRAM);
                 case "hot water:52" -> show("program", DAYS);
@@ -76,7 +81,10 @@ class MenuTourTest {
                 case "menu:37" -> show("boiler", WITH_MORE);
                 case "tank:18" -> show("tank list", LIST);
                 case "boiler:18" -> show("boiler list", LIST);
-                case "tank list:22" -> show("tank values", VALUES);
+                case "tank list:22" -> show("tank values", PAGE);
+                case "tank values:5" -> show("tank page 2", PAGE);
+                case "tank page 2:5" -> show("tank page 3", PAGE);
+                case "tank page 3:5" -> show("tank page 4", LAST_PAGE);
                 case "boiler list:22" -> show("boiler meter", VALUES);
                 default -> throw new AssertionError("unexpected tap on " + screen + ": " + button);
             }
@@ -85,6 +93,7 @@ class MenuTourTest {
 
     Instant now = Instant.parse("2026-12-05T20:00:00Z");
     final List<String> snapshots = new ArrayList<>();
+    final List<Integer> tapped = new ArrayList<>(); // the button ids the taps name, for the tap log
 
     /** Runs the tour every 250 ms like the session worker; the controller redraws 500 ms after a tap. */
     Action run(MenuTour tour, Controller controller) {
@@ -101,6 +110,7 @@ class MenuTourTest {
                 case Tap tap -> {
                     pending = new int[] { tap.x(), tap.y() };
                     redrawAt = now.plus(Duration.ofMillis(500));
+                    tapped.add(tap.button());
                 }
                 case Snapshot snapshot -> snapshots.add(snapshot.name() + "=" + controller.screen);
                 case Done _, Abort _ -> {
@@ -120,11 +130,14 @@ class MenuTourTest {
         assertThat(run(new MenuTour(now), controller)).isInstanceOf(Done.class);
 
         assertThat(controller.pressed).containsExactly(11, 33, 8, 32, 51, 25, 25, 8, 32, 51, 20, 25, 25, 8, 32, 52,
-                25, 25, 8, 31, 8, 34, 18, 22, 8, 37, 18, 22, 8);
+                25, 25, 8, 31, 8, 34, 18, 22, 5, 5, 5, 8, 37, 18, 22, 8);
+        assertThat(tapped).isEqualTo(controller.pressed);
         assertThat(snapshots).containsExactly("Home=home", "Heating circuit=heating", "Hot water=hot water",
                 "Hot water program=program", "Hot water times 1=times", "Hot water times 2=times",
                 "Circulation program=program", "Circulation times=times", "Solar=solar",
-                "Tank=tank", "Tank measurement=tank values", "Boiler=boiler", "Boiler meter=boiler meter");
+                "Tank=tank", "Tank measurement=tank values", "Tank measurement 2=tank page 2",
+                "Tank measurement 3=tank page 3", "Tank measurement 4=tank page 4", "Boiler=boiler",
+                "Boiler meter=boiler meter");
         assertThat(controller.screen).isEqualTo("menu");
     }
 

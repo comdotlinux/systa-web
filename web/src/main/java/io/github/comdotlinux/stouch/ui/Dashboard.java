@@ -1,7 +1,18 @@
 package io.github.comdotlinux.stouch.ui;
 
+import static io.github.comdotlinux.stouch.HeatingValues.below;
+import static io.github.comdotlinux.stouch.HeatingValues.beside;
+import static io.github.comdotlinux.stouch.HeatingValues.byPosition;
+import static io.github.comdotlinux.stouch.HeatingValues.count;
+import static io.github.comdotlinux.stouch.HeatingValues.find;
+import static io.github.comdotlinux.stouch.HeatingValues.number;
+import static io.github.comdotlinux.stouch.HeatingValues.numbers;
+import static io.github.comdotlinux.stouch.HeatingValues.under;
+
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Html;
+import com.vaadin.flow.component.html.Anchor;
+import com.vaadin.flow.component.html.AnchorTarget;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Span;
@@ -10,7 +21,13 @@ import com.vaadin.flow.signals.Signal;
 import com.vaadin.flow.signals.shared.SharedListSignal;
 import com.vaadin.flow.signals.shared.SharedValueSignal;
 import de.freaklamarsch.systarest.ScreenTexts.Text;
+import io.github.comdotlinux.stouch.ControllerSession.Meter;
 import io.github.comdotlinux.stouch.ControllerSession.Screen;
+import io.github.comdotlinux.stouch.HeatingValues;
+import io.github.comdotlinux.stouch.Weather;
+import java.text.NumberFormat;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -20,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,9 +49,10 @@ import java.util.stream.Collectors;
  */
 class Dashboard extends Div {
 
-    private static final Pattern NUMBER = Pattern.compile("-?\\d+(?:,\\d+)?");
     private static final Pattern TIME = Pattern.compile("(\\d{1,2}):(\\d{2})");
     private static final Pattern PROGRAM = Pattern.compile("Heating program (\\d+)");
+    /** The home screen's date, such as "Su   6.12.2026". */
+    private static final Pattern DATE = Pattern.compile("([A-Z][a-z])\\s+(\\d{1,2}\\.\\d{1,2}\\.\\d{4})");
     /** The controller's own value words with a translation; anything else is shown as sent. */
     private static final Set<String> DAYS = Set.of("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su");
     private static final Set<String> WORDS = Set.of("Comfort", "Normal", "Locked", "Unlocked", "On", "Off");
@@ -41,24 +60,59 @@ class Dashboard extends Div {
     private static final Map<String, String> EXPECTED = Map.of("Heating circuit", "Room temperature",
             "Hot water", "Hot water temp.", "Solar", "Collector", "Tank measurement", "Target temp. buffer",
             "Boiler meter", "boilers");
+    /** The icon of each {@link #weatherKey}; a cloud for the rest. */
+    private static final Map<String, VaadinIcon> WEATHER_ICONS = Map.of("weather.clear", VaadinIcon.SUN_O,
+            "weather.clear-night", VaadinIcon.MOON_O, "weather.partly-cloudy", VaadinIcon.CLOUD_O,
+            "weather.drizzle", VaadinIcon.UMBRELLA, "weather.rain", VaadinIcon.UMBRELLA,
+            "weather.snow", VaadinIcon.ASTERISK, "weather.thunderstorm", VaadinIcon.BOLT);
 
-    Dashboard(SharedListSignal<Screen> values) {
+    private final Signal<Weather.Now> weather;
+
+    /**
+     * {@code meters} is the boiler meter history, for the starts in the last 24 h and 7 days. {@code facts} sits in the
+     * page's top card and gets the controller's own date, clock and temperatures from the same reading.
+     * {@code weather} is Munich's weather for the Solar card, null while there is none.
+     */
+    Dashboard(SharedListSignal<Screen> values, Signal<List<Meter>> meters, Div facts, Signal<Weather.Now> weather) {
+        this.weather = weather;
         addClassName("dashboard");
         Signal.effect(this, () -> {
             Map<String, Screen> screens = values.get().stream().map(SharedValueSignal::get)
                     .collect(Collectors.toMap(Screen::name, Function.identity(), (a, b) -> b));
+            List<Meter> history = meters.get();
             removeAll();
             if (labelsMissing(screens)) {
                 var notice = new Div(VaadinIcon.WARNING.create(), new Span(getTranslation("dashboard.english-labels")));
                 notice.addClassName("notice");
                 add(notice);
             }
+            facts.removeAll();
+            controllerFacts(screens).forEach(facts::add);
             heating(screens).ifPresent(this::add);
             hotWater(screens).ifPresent(this::add);
             solar(screens).ifPresent(this::add);
             tank(screens).ifPresent(this::add);
-            boiler(screens).ifPresent(this::add);
+            boiler(screens, history).ifPresent(this::add);
         });
+    }
+
+    /** The controller's own home screen: its date and clock show that the values come from the controller. */
+    private List<Component> controllerFacts(Map<String, Screen> screens) {
+        Screen home = screens.get("Home");
+        if (home == null) {
+            return List.of();
+        }
+        var facts = new ArrayList<Component>();
+        home.texts().stream().map(t -> DATE.matcher(t.text())).filter(Matcher::matches).findFirst()
+                .ifPresent(d -> facts.add(fact(VaadinIcon.CALENDAR, "", days(d.group(1)) + " " + d.group(2))));
+        home.texts().stream().filter(t -> TIME.matcher(t.text()).matches()).findFirst()
+                .ifPresent(t -> facts.add(fact(VaadinIcon.CLOCK, "", t.text())));
+        var temperatures = numbers(home, "°C"); // the room above, outside below
+        if (temperatures.size() == 2) {
+            facts.add(fact(VaadinIcon.HOME, getTranslation("row.room"), temperatures.get(0).text()));
+            facts.add(fact(VaadinIcon.CLOUD, getTranslation("row.outside"), temperatures.get(1).text()));
+        }
+        return facts;
     }
 
     private Optional<Component> heating(Map<String, Screen> screens) {
@@ -94,6 +148,12 @@ class Dashboard extends Div {
         var target = beside(water, "Hot water target");
         temperature.ifPresent(t -> card.add(gauge(t, number(t), 20, 80,
                 target.map(v -> getTranslation("gauge.target", v)).orElse(""), "#0d9488")));
+        // the fresh water side of the tank: the flows are what runs at the moment of the reading, mostly 0
+        tankRow(card, screens, "Tank measurement 4", "Temperature hot water", VaadinIcon.LEVEL_DOWN, "row.hot-water-outlet");
+        tankRow(card, screens, "Tank measurement 3", "Temperature drinking water", VaadinIcon.DROP, "row.drinking-water");
+        tankRow(card, screens, "Tank measurement 3", "Drinking water flow", VaadinIcon.ARROWS_LONG_RIGHT,
+                "row.drinking-water-flow");
+        tankRow(card, screens, "Tank measurement 4", "Maximum water flow", VaadinIcon.TRENDING_UP, "row.max-flow");
         var modes = new LinkedHashSet<String>();
         for (String name : List.of("Hot water times 1", "Hot water times 2", "Circulation times")) {
             Optional.ofNullable(screens.get(name)).map(Dashboard::program).ifPresent(p -> {
@@ -124,7 +184,47 @@ class Dashboard extends Div {
         beside(solar, "Collector").ifPresent(c -> card.add(gauge(c, number(c), -20, 120, getTranslation("gauge.collector"), "#eab308")));
         beside(solar, "Today").ifPresent(v -> card.add(row(VaadinIcon.FLASH, getTranslation("row.today"), v)));
         beside(solar, "Total").ifPresent(v -> card.add(row(VaadinIcon.BAR_CHART, getTranslation("row.total"), v)));
+        // the weather has its own hourly fetch: only its rows follow it, so the gauges don't fill in again
+        var weatherRows = new ArrayList<Component>();
+        Signal.effect(card, () -> {
+            Weather.Now now = weather.get();
+            weatherRows.forEach(card::remove);
+            weatherRows.clear();
+            if (now != null) {
+                String key = weatherKey(now.code(), now.day());
+                weatherRows.add(row(weatherIcon(now.code(), now.day()), getTranslation(key),
+                        Math.round(now.temperature()) + " °C"));
+                weatherRows.add(row(VaadinIcon.SUN_RISE, getTranslation("row.sun"),
+                        "↑ " + now.sunrise() + " ↓ " + now.sunset()));
+                // CC BY 4.0 asks for the source
+                var source = new Anchor("https://open-meteo.com/", getTranslation("weather.source"));
+                source.setTarget(AnchorTarget.BLANK);
+                source.getElement().setAttribute("rel", "noopener");
+                source.addClassName("attribution");
+                weatherRows.add(source);
+                weatherRows.forEach(card::add);
+            }
+        });
         return Optional.of(card);
+    }
+
+    /** The translation key of a WMO weather code as Open-Meteo sends it, grouped as on the owner's desktop panel. */
+    static String weatherKey(int code, boolean day) {
+        return switch (code) {
+            case 0 -> day ? "weather.clear" : "weather.clear-night";
+            case 1, 2 -> "weather.partly-cloudy";
+            case 3 -> "weather.overcast";
+            case 45, 48 -> "weather.fog";
+            case 51, 52, 53, 54, 55, 56, 57, 61 -> "weather.drizzle";
+            case 63, 64, 65, 66, 67, 80, 81, 82 -> "weather.rain";
+            case 71, 72, 73, 74, 75, 76, 77, 85, 86 -> "weather.snow";
+            case 95, 96, 97, 98, 99 -> "weather.thunderstorm";
+            default -> "weather.cloudy";
+        };
+    }
+
+    static VaadinIcon weatherIcon(int code, boolean day) {
+        return WEATHER_ICONS.getOrDefault(weatherKey(code, day), VaadinIcon.CLOUD);
     }
 
     private Optional<Component> tank(Map<String, Screen> screens) {
@@ -132,7 +232,7 @@ class Dashboard extends Div {
         if (tank == null) {
             return Optional.empty();
         }
-        var card = card(getTranslation("card.tank"), VaadinIcon.OFFICE, "tank");
+        var card = card(getTranslation("card.tank"), tankIcon(), "tank");
         List<Text> layers = numbers(tank, "°C"); // top, middle, bottom
         if (!layers.isEmpty()) {
             var graphic = new Div();
@@ -150,10 +250,19 @@ class Dashboard extends Div {
         }
         Optional.ofNullable(screens.get("Tank measurement")).flatMap(m -> beside(m, "Target temp. buffer"))
                 .ifPresent(v -> card.add(row(VaadinIcon.DASHBOARD, getTranslation("row.buffer-target"), v)));
+        tankRow(card, screens, "Tank measurement 2", "Temperature heating water", VaadinIcon.FIRE, "row.heating-water");
+        tankRow(card, screens, "Tank measurement 2", "Heating water flow", VaadinIcon.ARROWS_LONG_RIGHT,
+                "row.heating-water-flow");
         return Optional.of(card);
     }
 
-    private Optional<Component> boiler(Map<String, Screen> screens) {
+    /** A value from the tank pages; their labels take two lines, see {@link #under}. */
+    private void tankRow(Div card, Map<String, Screen> screens, String page, String label, VaadinIcon icon, String key) {
+        Optional.ofNullable(screens.get(page)).flatMap(s -> under(s, label))
+                .ifPresent(v -> card.add(row(icon, getTranslation(key), v)));
+    }
+
+    private Optional<Component> boiler(Map<String, Screen> screens, List<Meter> history) {
         Screen boiler = screens.get("Boiler");
         if (boiler == null) {
             return Optional.empty();
@@ -172,10 +281,81 @@ class Dashboard extends Div {
         }
         Screen meter = screens.get("Boiler meter");
         if (meter != null) {
-            beside(meter, "boilers").ifPresent(v -> card.add(row(VaadinIcon.HOURGLASS, getTranslation("row.operating-hours"), v)));
-            beside(meter, "starts").ifPresent(v -> card.add(row(VaadinIcon.RECYCLE, getTranslation("row.starts"), v)));
+            var hours = beside(meter, "boilers");
+            var starts = beside(meter, "starts");
+            hours.ifPresent(v -> {
+                var row = row(VaadinIcon.HOURGLASS, getTranslation("row.operating-hours"), grouped(v));
+                count(v).map(h -> duration(h, (key, n) -> getTranslation(key, n))).filter(d -> !d.isEmpty())
+                        .ifPresent(d -> {
+                            var hint = new Span(d);
+                            hint.addClassName("hint");
+                            row.add(hint);
+                        });
+                card.add(row);
+            });
+            starts.ifPresent(v -> card.add(row(VaadinIcon.RECYCLE, getTranslation("row.starts"), grouped(v))));
+            hours.flatMap(HeatingValues::count).ifPresent(h -> starts.flatMap(HeatingValues::count).filter(s -> s > 0)
+                    .ifPresent(s -> card.add(row(VaadinIcon.TIMER, getTranslation("row.per-start"),
+                            perStart(h, s, getLocale())))));
+            startsWithin(history, Duration.ofDays(1)).ifPresent(n -> card.add(
+                    row(VaadinIcon.CALENDAR_CLOCK, getTranslation("row.starts-day"), grouped(Long.toString(n)))));
+            startsWithin(history, Duration.ofDays(7)).ifPresent(n -> card.add(
+                    row(VaadinIcon.CALENDAR, getTranslation("row.starts-week"), grouped(Long.toString(n)))));
         }
         return Optional.of(card);
+    }
+
+    /**
+     * How often the boiler started in the {@code window} up to the newest meter reading: its starts minus those of the
+     * newest reading at least {@code window} older. Empty while the history is shorter than the window, when a
+     * counter can't be read, and after a counter reset.
+     */
+    static Optional<Long> startsWithin(List<Meter> history, Duration window) {
+        Optional<Meter> latest = history.stream().max(Comparator.comparing(Meter::read));
+        if (latest.isEmpty()) {
+            return Optional.empty();
+        }
+        Instant cutoff = latest.get().read().minus(window);
+        return history.stream().filter(m -> !m.read().isAfter(cutoff)).max(Comparator.comparing(Meter::read))
+                .flatMap(base -> starts(latest.get()).flatMap(now -> starts(base).map(then -> now - then)))
+                .filter(n -> n >= 0);
+    }
+
+    private static Optional<Long> starts(Meter meter) {
+        return beside(meter.screen(), "starts").flatMap(HeatingValues::count);
+    }
+
+    /** "15931 h" as "15.931 h" in German, "15,931 h" in English; anything but a counter as the controller sent it. */
+    private String grouped(String text) {
+        Matcher m = HeatingValues.COUNT.matcher(text);
+        return m.matches() ? NumberFormat.getIntegerInstance(getLocale()).format(Long.parseLong(m.group(1))) + m.group(2)
+                : text;
+    }
+
+    /**
+     * Hours as "≈ 1 Jahr 10 Monate" (a month is 730.5 h on average), under a month as days; "" under half a day.
+     * {@code say} is {@code getTranslation}.
+     */
+    static String duration(long hours, BiFunction<String, Long, String> say) {
+        if (hours < 730.5) {
+            long days = Math.round(hours / 24.0);
+            return days == 0 ? "" : "≈ " + say.apply("duration.days", days);
+        }
+        long months = Math.round(hours / 730.5);
+        var parts = new ArrayList<String>();
+        if (months >= 12) {
+            parts.add(say.apply("duration.years", months / 12));
+        }
+        if (months % 12 > 0) {
+            parts.add(say.apply("duration.months", months % 12));
+        }
+        return "≈ " + String.join(" ", parts);
+    }
+
+    /** How long the burner runs per start on average: "45 min" under 90 minutes, else hours such as "2,1 h". */
+    static String perStart(long hours, long starts, Locale locale) {
+        double minutes = hours * 60.0 / starts;
+        return minutes < 90 ? Math.round(minutes) + " min" : String.format(locale, "%.1f h", minutes / 60);
     }
 
     /** A screen was read, but a label it always shows is not there: the controller speaks another language. */
@@ -200,6 +380,15 @@ class Dashboard extends Div {
 
     private static Div card(String title, VaadinIcon icon, String theme) {
         return card(title, icon.create(), theme);
+    }
+
+    /** The tank graphic in small: a capsule that fills up from empty, see styles.css. */
+    private static Html tankIcon() {
+        return new Html("""
+                <svg class="tank-icon" viewBox="0 0 24 24" aria-hidden="true">\
+                <rect class="tank-fill" x="8.5" y="3.5" width="7" height="17" rx="3.5"/>\
+                <rect x="7" y="2" width="10" height="20" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>\
+                </svg>""");
     }
 
     /** A plain sun; only the rays move, see styles.css. */
@@ -242,10 +431,19 @@ class Dashboard extends Div {
         return end;
     }
 
-    private static Component row(VaadinIcon icon, String label, String value) {
+    private static Div row(VaadinIcon icon, String label, String value) {
         var row = new Div(icon.create(), new Span(label), new Span(value));
         row.addClassName("value-row");
         return row;
+    }
+
+    /** A value side by side with others on one line; the label may be empty. */
+    private static Component fact(VaadinIcon icon, String label, String value) {
+        var text = new Span(value);
+        text.addClassName("value");
+        var fact = label.isEmpty() ? new Span(icon.create(), text) : new Span(icon.create(), new Span(label), text);
+        fact.addClassName("fact");
+        return fact;
     }
 
     private static Component chip(VaadinIcon icon, String text) {
@@ -317,43 +515,9 @@ class Dashboard extends Div {
         return String.format(Locale.ROOT, "%.2f%%", minute * 100.0 / (24 * 60));
     }
 
-    /** The number on the same row as {@code label}, to its right. */
-    static Optional<String> beside(Screen screen, String label) {
-        return find(screen, label).flatMap(l -> screen.texts().stream()
-                .filter(t -> t.x() > l.x() && Math.abs(t.y() - l.y()) <= 4 && NUMBER.matcher(t.text()).find())
-                .findFirst().map(Text::text));
-    }
-
-    /** The text just below {@code label}, such as the operating mode under "Operating mode". */
-    static Optional<String> below(Screen screen, String label) {
-        return find(screen, label).flatMap(l -> screen.texts().stream()
-                .filter(t -> t.y() > l.y() && t.y() <= l.y() + 40 && Math.abs(t.x() - l.x()) <= 20)
-                .min(Comparator.comparingInt(Text::y)).map(Text::text));
-    }
-
     private static Optional<Text> sameRow(Screen screen, Text value) {
         return screen.texts().stream().filter(t -> t != value && Math.abs(t.y() - value.y()) <= 4 && t.x() > value.x())
                 .min(Comparator.comparingInt(Text::x));
-    }
-
-    /** Texts with {@code unit}, top to bottom. */
-    static List<Text> numbers(Screen screen, String unit) {
-        return byPosition(screen).stream().filter(t -> t.text().endsWith(unit) && NUMBER.matcher(t.text()).find())
-                .toList();
-    }
-
-    private static List<Text> byPosition(Screen screen) {
-        return screen.texts().stream().sorted(Comparator.comparingInt(Text::y).thenComparingInt(Text::x)).toList();
-    }
-
-    private static Optional<Text> find(Screen screen, String label) {
-        return screen.texts().stream().filter(t -> t.text().equals(label)).findFirst();
-    }
-
-    /** "21,9 °C" → 21.9 */
-    static double number(String text) {
-        Matcher m = NUMBER.matcher(text);
-        return m.find() ? Double.parseDouble(m.group().replace(',', '.')) : Double.NaN;
     }
 
     private static double clamp(double v) {

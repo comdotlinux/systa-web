@@ -69,12 +69,17 @@ class STouchCanvasTest {
     @Test
     void an_upload_in_chunks_becomes_active_on_activate_and_garbage_is_rejected() {
         byte[] data = resources();
+        assertThat(canvas.uploaded()).isEqualTo(-1);
         canvas.eraseResources();
         canvas.flashResources(64, Arrays.copyOfRange(data, 64, data.length));
+        assertThat(canvas.uploaded()).isEqualTo(data.length); // the furthest byte so far; the controller sends in order
         canvas.flashResources(0, Arrays.copyOf(data, 64));
+        assertThat(canvas.hasResources()).isFalse();
 
         assertThat(canvas.activateResources()).isTrue();
         assertThat(canvas.getResources()).isEqualTo(data);
+        assertThat(canvas.hasResources()).isTrue();
+        assertThat(canvas.uploaded()).isEqualTo(-1);
         assertThat(canvas.setResources(new byte[] { 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
                 9, 9, 9, 9, 9, 9 })).isFalse();
         assertThat(canvas.getResources()).isEqualTo(data);

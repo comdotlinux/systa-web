@@ -9,27 +9,36 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.icon.SvgIcon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.page.ColorScheme;
+import com.vaadin.flow.component.progressbar.ProgressBar;
 import com.vaadin.flow.i18n.LocaleChangeEvent;
 import com.vaadin.flow.i18n.LocaleChangeObserver;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.flow.signals.Signal;
 import com.vaadin.flow.shared.Registration;
 import com.vaadin.flow.spring.security.AuthenticationContext;
 import io.github.comdotlinux.CloudflareAccessFilter;
 import io.github.comdotlinux.stouch.ControllerSession;
+import io.github.comdotlinux.stouch.ControllerSession.Phase;
 import io.github.comdotlinux.stouch.ControllerSession.Status;
+import io.github.comdotlinux.stouch.ControllerSession.Stop;
 import io.github.comdotlinux.stouch.EditLock;
+import io.github.comdotlinux.stouch.Weather;
 import jakarta.annotation.security.PermitAll;
+import java.io.Serializable;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
@@ -58,11 +67,23 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                 : /Macintosh/.test(ua) && /Safari\\//.test(ua) ? 'mac'
                 : '';
             """;
+    /** What Read now or Take control asked for when it sent a viewer to the admin login. */
+    enum Wish { READ, CONTROL }
+    /** The wish and when it was made; back as admin, the page does it without a second click. */
+    record AfterLogin(Wish wish, Instant asked) implements Serializable {
+    }
+    /** Holds an {@link AfterLogin} while a viewer is away at the admin login. */
+    static final String AFTER_LOGIN = ScreenView.class.getName() + ".afterLogin";
+    /** Set when Cloudflare refused this browser's admin login: Read now and Take control stay disabled for the session. */
+    static final String ADMIN_REFUSED = ScreenView.class.getName() + ".adminRefused";
+    /** Longer than any admin login takes; an older wish is dropped rather than acting by surprise. */
+    private static final Duration LOGIN_WAIT = Duration.ofMinutes(5);
 
     /** This tab's edit-lock token. Stays on the server. */
     private final String me = UUID.randomUUID().toString();
     private final ControllerSession session;
     private final EditLock lock;
+    private final Signal<Weather.Now> weather;
     /** Who opened the page, from CloudflareAccessFilter; the edit lock checks again on every click. */
     private final boolean admin;
     private final boolean lan;
@@ -78,9 +99,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     private Button install;
     private Dialog installDialog;
 
-    ScreenView(ControllerSession session, EditLock lock, AuthenticationContext auth) {
+    ScreenView(ControllerSession session, EditLock lock, Weather weather, AuthenticationContext auth) {
         this.session = session;
         this.lock = lock;
+        this.weather = weather.now();
         this.admin = auth.hasRole("ADMIN");
         this.lan = !admin && auth.getPrincipalName().filter(CloudflareAccessFilter.LAN_USER::equals).isPresent();
         addClassName("screen-view");
@@ -112,11 +134,29 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     /** Cloudflare's admin app sends a refused admin login back here (its deny URL), so the viewer learns why. */
     @Override
     public void beforeEnter(BeforeEnterEvent event) {
+        // back from the admin login that Read now or Take control started: do it without a second click
+        VaadinSession browser = event.getUI().getSession();
+        if (browser.getAttribute(AFTER_LOGIN) instanceof AfterLogin(Wish wish, Instant asked)) {
+            browser.setAttribute(AFTER_LOGIN, null); // only once, also when the login was refused
+            if (admin && asked.isAfter(Instant.now().minus(LOGIN_WAIT))) {
+                if (wish == Wish.READ) {
+                    startReading();
+                } else if (!lock.acquire(me)) {
+                    Notification.show(getTranslation("notify.taken"));
+                }
+            }
+        }
         if (event.getLocation().getQueryParameters().getSingleParameter("admin").filter("denied"::equals).isPresent()) {
             adminDenied = true;
+            browser.setAttribute(ADMIN_REFUSED, true); // see build
             event.getUI().getPage().getHistory().replaceState(null, ""); // a reload doesn't say it again
-            if (isAttached() && deniedDialog == null) {
-                openAdminDenied(); // the view is reused, so no localeChange follows to open it
+            if (isAttached()) {
+                // the view is reused, so no localeChange follows: rebuilt here with both buttons disabled
+                removeAll();
+                build();
+                if (deniedDialog == null) {
+                    openAdminDenied();
+                }
             }
         }
     }
@@ -142,10 +182,24 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         // changes it many times a second, and pushing that PNG to every viewer starved the Pi of threads)
         Signal<String> liveScreen = Signal.computed(() -> editing.get() ? session.screen().get() : "");
         Signal<String> liveTexts = Signal.computed(() -> editing.get() ? session.texts().get() : "");
+        Signal<Integer> upload = Signal.computed(() -> editing.get() ? session.upload().get() : -1);
+        // from the moment a reading is due or asked for until it completes or stops
+        Signal<Boolean> reading = session.phase().map(p -> p != Phase.IDLE);
 
         var status = new Span();
         status.addClassName("status");
-        status.bindText(session.status().map(s -> getTranslation("status." + s)));
+        // while a reading is wanted the line says where it is; a busy or unreachable controller says so instead
+        status.bindText(Signal.computed(() -> {
+            Status s = session.status().get();
+            return switch (session.phase().get()) {
+                // 5 % steps: every viewer gets this text pushed, the exact percent changed ~2x a second on the Pi Zero
+                case LOADING -> getTranslation("reading.loading", Math.max(0, session.upload().get()) / 5 * 5);
+                case READING -> getTranslation("reading.reading");
+                case CONNECTING -> getTranslation(
+                        "status." + (s == Status.BUSY || s == Status.UNREACHABLE ? s : Status.CONNECTING));
+                case IDLE -> getTranslation("status." + s);
+            };
+        }));
         status.getElement().getClassList().bind("live", session.status().map(s -> s == Status.CONNECTED));
         status.getElement().getClassList().bind("warn",
                 session.status().map(s -> s == Status.BUSY || s == Status.UNREACHABLE));
@@ -160,7 +214,16 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
             tap(tap.path(TAP_X).asInt(-1), tap.path(TAP_Y).asInt(-1));
         }).addEventData(TAP_X).addEventData(TAP_Y);
 
-        var waiting = new Span(getTranslation("screen.waiting"));
+        // no picture yet: a spinner while connecting, the real progress while the controller sends its fonts
+        var spinner = new Span();
+        spinner.addClassName("spinner");
+        spinner.bindVisible(upload.map(p -> p < 0));
+        var progress = new ProgressBar(0, 100);
+        progress.bindVisible(upload.map(p -> p >= 0));
+        progress.bindValue(upload.map(p -> (double) Math.max(0, p)));
+        var waitingText = new Span();
+        waitingText.bindText(upload.map(p -> p < 0 ? getTranslation("screen.waiting") : getTranslation("screen.loading", p)));
+        var waiting = new Div(spinner, progress, waitingText);
         waiting.addClassName("waiting");
         waiting.bindVisible(liveScreen.map(String::isEmpty));
 
@@ -173,16 +236,19 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         texts.addClassName("texts");
         texts.bindText(liveTexts);
 
+        // the controller's own date, clock and temperatures, in the top card; the dashboard fills them from the same reading
+        var facts = new Div();
+        facts.addClassName("facts");
         // the values read by the server's menu tour while nobody has control
-        var values = new Dashboard(session.values());
-        // while the tour reads nobody can take control; screen readers hear why, the screen shows arrows round the icons
-        var reading = new Div(new Span(getTranslation("tour.reading")));
-        reading.addClassName("reading");
-        reading.getElement().setAttribute("role", "status");
-        reading.bindVisible(holder.map(ControllerSession.TOUR::equals));
-        var valuesBox = new Div(values, reading);
+        var values = new Dashboard(session.values(), session.meters(), facts, weather);
+        // while a reading is wanted screen readers hear it, the screen shows arrows round the icons
+        var readingNote = new Div(new Span(getTranslation("tour.reading")));
+        readingNote.addClassName("reading");
+        readingNote.getElement().setAttribute("role", "status");
+        readingNote.bindVisible(reading);
+        var valuesBox = new Div(values, readingNote);
         valuesBox.addClassName("values");
-        valuesBox.getElement().getClassList().bind("busy", holder.map(ControllerSession.TOUR::equals));
+        valuesBox.getElement().getClassList().bind("busy", reading);
 
         // the same interval drives the tour, so this line can't drift from what the server does
         var lastRead = new Span();
@@ -218,20 +284,26 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         theme.setAriaLabel(getTranslation("header.theme"));
         theme.setTooltipText(getTranslation("header.theme"));
 
+        // Read now and Take control show for everyone; the home LAN can't log in, and a refused admin login stays
+        // refused for this session: then both are disabled and their tooltip says why
+        boolean refused = !admin && VaadinSession.getCurrent().getAttribute(ADMIN_REFUSED) != null;
+        String blocked = lan ? getTranslation("lock.lan") : refused ? getTranslation("lock.admins-only") : null;
+
         var readNow = new Button(VaadinIcon.REFRESH.create(), e -> {
-            if (!session.readNow()) {
-                Notification.show(getTranslation("notify.read-busy"));
+            if (EditLock.callerIsAdmin()) {
+                startReading();
+            } else {
+                openElevateHint(Wish.READ);
             }
         });
         readNow.addClassName("read-now");
         readNow.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
         readNow.setAriaLabel(getTranslation("header.read-now"));
-        readNow.setTooltipText(getTranslation("header.read-now"));
-        readNow.bindEnabled(holder.map(h -> h == null));
-        readNow.getElement().getClassList().bind("busy", holder.map(ControllerSession.TOUR::equals));
-        readNow.setVisible(admin);
-        var tourRow = new Div(tourInfo, readNow);
-        tourRow.addClassName("tour-row");
+        // accessibleDisabledButtons shows the tooltip on the disabled button too
+        Signal.effect(readNow, () -> readNow.setTooltipText(reading.get() ? getTranslation("reading.busy")
+                : blocked != null ? blocked : getTranslation("header.read-now")));
+        readNow.bindEnabled(Signal.computed(() -> holder.get() == null && !reading.get() && blocked == null));
+        readNow.getElement().getClassList().bind("busy", reading);
 
         var log = new Button(VaadinIcon.LIST.create(), e -> openLog());
         log.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
@@ -261,16 +333,17 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
             if (me.equals(holder.peek())) {
                 lock.release(me);
             } else if (!EditLock.callerIsAdmin()) {
-                openElevateHint();
+                openElevateHint(Wish.CONTROL);
             } else if (!lock.acquire(me)) {
                 Notification.show(getTranslation("notify.taken"));
             }
         });
         toggle.addClassName("toggle");
         toggle.addThemeVariants(ButtonVariant.PRIMARY);
-        toggle.bindEnabled(holder.map(h -> h == null || me.equals(h)));
-        toggle.setVisible(!lan);
-        if (!EditLock.callerIsAdmin()) {
+        toggle.bindEnabled(holder.map(h -> blocked == null && (h == null || me.equals(h))));
+        if (blocked != null) {
+            toggle.setTooltipText(blocked);
+        } else if (!EditLock.callerIsAdmin()) {
             toggle.setTooltipText(getTranslation("lock.admin-tip"));
         }
         var lanNote = new Span(getTranslation("lock.lan"));
@@ -287,12 +360,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         appNote.addClassName("app-note");
         appNote.bindVisible(session.status().map(s -> s == Status.DISCONNECTED));
 
-        // at the top, next to the status: who has control and the button to take it
-        // the note follows the idle status on the same line, no footnote marker needed
+        // line 1: the note follows the idle status on the same line, no footnote marker needed
         var statusRow = new Div(status, appNote);
         statusRow.addClassName("status-row");
-        var statusTexts = new Div(statusRow, tourRow);
-        statusTexts.addClassName("status-texts");
+        // who has control and the button to take it, at the end of line 2
         var control = new Div(lockInfo, toggle, lanNote);
         control.addClassName("control");
         install = new Button(VaadinIcon.DOWNLOAD_ALT.create(), e -> openInstallHint());
@@ -304,8 +375,12 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         var switches = new Div(install, log, lang, theme);
         switches.addClassName("switches");
-        // one card for everything around the values
-        var bar = new Div(statusTexts, control, switches);
+        // line 2: the controller with Read now and its own facts; control and switches pushed to the end
+        var controllerRow = new Div(new H3(VaadinIcon.TABLET.create(), new Span(getTranslation("card.controller"))),
+                readNow, facts, control, switches);
+        controllerRow.addClassName("controller-row");
+        // one card for everything around the values; line 3 says how often they are read and when they last were
+        var bar = new Div(statusRow, controllerRow, tourInfo);
         bar.addClassName("bar");
         bar.getElement().getClassList().bind("live", session.status().map(st -> st == Status.CONNECTED));
         bar.getElement().getClassList().bind("warn",
@@ -313,7 +388,24 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         var header = new Div(bar);
         header.addClassName("header");
 
+        // a reading that stops: every page open at that moment says so once, a page opened or rebuilt later doesn't
+        Stop seen = session.stopped().peek();
+        Signal.effect(bar, () -> {
+            Stop stop = session.stopped().get();
+            if (stop != null && !stop.equals(seen)) {
+                readingStopped(stop);
+            }
+        });
+
         add(header, danger, valuesBox, panes);
+    }
+
+    /** "Reading stopped (step 15). The values from 16:26 stay.", without the parts it has no value for. */
+    private void readingStopped(Stop stop) {
+        String text = (stop.step() == null ? getTranslation("reading.stopped")
+                : getTranslation("reading.stopped-at", stop.step()))
+                + (stop.valuesFrom().isEmpty() ? "" : " " + getTranslation("reading.values-stay", stop.valuesFrom()));
+        Notification.show(text, 8000, Notification.Position.BOTTOM_START).addThemeVariants(NotificationVariant.WARNING);
     }
 
     /** A tap on the screen image, at a position in the controller's 320x240 coordinates; package-private for tests. */
@@ -399,11 +491,21 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         dialog.open();
     }
 
+    /** Starts a reading now; says so when one is running or someone has control. */
+    private void startReading() {
+        if (!session.readNow()) {
+            Notification.show(getTranslation("notify.read-busy"));
+        }
+    }
+
     /** Says what the admin login is for before Cloudflare's login page, which can't explain it. */
-    private void openElevateHint() {
+    private void openElevateHint(Wish wish) {
         var dialog = hint("elevate-dialog", "elevate.title", getTranslation("elevate.text"));
         // Cloudflare asks for the admin login there and sends the browser back elevated
-        var go = new Button(getTranslation("elevate.go"), e -> UI.getCurrent().getPage().setLocation("/elevate"));
+        var go = new Button(getTranslation("elevate.go"), e -> {
+            VaadinSession.getCurrent().setAttribute(AFTER_LOGIN, new AfterLogin(wish, Instant.now())); // see beforeEnter
+            UI.getCurrent().getPage().setLocation("/elevate");
+        });
         go.addThemeVariants(ButtonVariant.PRIMARY);
         dialog.getFooter().add(new Button(getTranslation("elevate.cancel"), e -> dialog.close()), go);
         dialog.open();

@@ -8,6 +8,8 @@ web/vite.generated.ts
 
 # local runtime data: last reading of the house's values, session logs
 web/dev-values.json
+web/boiler-meter.json
+web/readings.jsonl
 *.log
 
 # never commit menu recordings: they hold the controller's screens drawn with Paradigma's bitmaps

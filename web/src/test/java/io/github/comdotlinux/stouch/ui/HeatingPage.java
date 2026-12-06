@@ -4,6 +4,10 @@ import com.vaadin.browserless.BrowserlessUIContext;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.icon.SvgIcon;
+import com.vaadin.flow.component.notification.NotificationLocator;
+import com.vaadin.flow.component.notification.NotificationVariant;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.stream.Stream;
 
@@ -59,6 +63,20 @@ class HeatingPage {
 
     boolean showsText(String text) {
         return window.findSpan().withTextContaining(text).exists();
+    }
+
+    /** The controller's title on the top card's second line. */
+    String controllerTitle() {
+        return window.findDiv().withClassName("controller-row").component().getChildren().findFirst().orElseThrow()
+                .getElement().getTextRecursively();
+    }
+
+    /** The controller's own facts in the top card, each as "label value" or just the value, such as "Room 21,5 °C". */
+    java.util.List<String> controllerFacts() {
+        return window.findSpan().withClassName("fact").components().stream()
+                .map(fact -> fact.getChildren().map(c -> c.getElement().getTextRecursively())
+                        .filter(t -> !t.isEmpty()).collect(java.util.stream.Collectors.joining(" ")))
+                .toList();
     }
 
     // reading the values
@@ -120,10 +138,43 @@ class HeatingPage {
         return tooltip == null ? null : tooltip.getText();
     }
 
+    /** Read now's tooltip text, or null without one. */
+    String readNowTooltip() {
+        var tooltip = window.findButton().withClassName("read-now").component().getTooltip();
+        return tooltip == null ? null : tooltip.getText();
+    }
+
     /** Opens the page the way Cloudflare's admin app does after refusing the login (its deny URL). */
     void openAfterRefusedAdminLogin() {
         window.getUI().navigate("", com.vaadin.flow.router.QueryParameters.of("admin", "denied"));
         refresh();
+    }
+
+    /**
+     * Opens the page the way Cloudflare's admin app does after the admin login that Take control started {@code ago}:
+     * the wish "Log in as admin" left in the browser's session, then the page again.
+     */
+    void openAfterAdminLogin(Duration ago) {
+        openAfterAdminLogin(ScreenView.Wish.CONTROL, ago);
+    }
+
+    /** The same after the admin login that Read now ({@code READ}) or Take control ({@code CONTROL}) started. */
+    void openAfterAdminLogin(ScreenView.Wish wish, Duration ago) {
+        window.getUI().getSession().setAttribute(ScreenView.AFTER_LOGIN,
+                new ScreenView.AfterLogin(wish, Instant.now().minus(ago)));
+        window.getUI().navigate("");
+        refresh();
+    }
+
+    /** True while the browser's session still remembers that Take control sent it to the admin login. */
+    boolean remembersTheWishForControl() {
+        return remembersTheWish(ScreenView.Wish.CONTROL);
+    }
+
+    /** True while the browser's session still remembers that this button sent it to the admin login. */
+    boolean remembersTheWish(ScreenView.Wish wish) {
+        return window.getUI().getSession().getAttribute(ScreenView.AFTER_LOGIN) instanceof ScreenView.AfterLogin a
+                && a.wish() == wish;
     }
 
     /** The "not an admin yet" note's text, or "" when it isn't open. */
@@ -198,6 +249,12 @@ class HeatingPage {
 
     boolean showsNotification() {
         return window.findNotification().exists();
+    }
+
+    /** The texts of the open warnings, such as the one for a stopped reading. */
+    java.util.List<String> warnings() {
+        return window.findNotification().withTheme(NotificationVariant.WARNING).components().stream()
+                .map(n -> new NotificationLocator(n).getText()).toList();
     }
 
     // language and theme
@@ -283,6 +340,19 @@ class HeatingPage {
             }
             return texts.get(0) + " " + texts.get(1) + ".." + texts.get(2);
         }).toList();
+    }
+
+    /** The weather source's link text, or "" without it; checks where it leads. */
+    String weatherSource() {
+        var link = window.findAnchor().withClassName("attribution");
+        if (!link.exists()) {
+            return "";
+        }
+        var a = link.component();
+        if (!"https://open-meteo.com/".equals(a.getHref()) || !"noopener".equals(a.getElement().getAttribute("rel"))) {
+            throw new AssertionError("the weather source links to " + a.getHref());
+        }
+        return a.getText();
     }
 
     boolean showsEnglishLabelsNotice() {
