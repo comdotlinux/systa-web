@@ -260,6 +260,18 @@ class HeatingPage {
         return window.findSpan().withText(title).exists();
     }
 
+    /** Each gauge as "value min..max", from its scale labels, checked against what it tells screen readers. */
+    java.util.List<String> gauges() {
+        return window.findDiv().withClassName("gauge").components().stream().map(gauge -> {
+            var texts = gauge.getChildren().map(c -> c.getElement().getText()).toList();
+            var e = gauge.getElement();
+            if (!"meter".equals(e.getAttribute("role")) || !texts.get(0).equals(e.getAttribute("aria-valuetext"))) {
+                throw new AssertionError("the gauge for " + texts.get(0) + " tells screen readers something else");
+            }
+            return texts.get(0) + " " + texts.get(1) + ".." + texts.get(2);
+        }).toList();
+    }
+
     boolean showsEnglishLabelsNotice() {
         return window.findDiv().withClassName("notice").exists();
     }

@@ -35,6 +35,7 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.showsText("21,9 °C")).isTrue();
         assertThat(alice.page.showsText("target 20,0 °C")).isTrue();
         assertThat(alice.page.showsText("Heating program 1")).isTrue();
+        assertThat(alice.page.gauges()).containsExactly("21,9 °C 10..30");
     }
 
     @Test

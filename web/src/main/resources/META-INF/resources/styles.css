@@ -415,6 +415,23 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     font-weight: 600;
 }
 
+/* the scale's ends, under the two ends of the ring (at 225° and 135°, the middle of its 0.8rem band) */
+.screen-view .gauge .gauge-end {
+    position: absolute;
+    top: calc(82.2% + 0.55rem);
+    transform: translateX(-50%);
+    font-size: 0.75rem;
+    color: var(--vaadin-text-color-secondary);
+}
+
+.screen-view .gauge .gauge-min {
+    left: 17.8%;
+}
+
+.screen-view .gauge .gauge-max {
+    left: 82.2%;
+}
+
 .screen-view .gauge span:last-child {
     font-size: 0.8rem;
     color: var(--vaadin-text-color-secondary);

@@ -220,14 +220,26 @@ class Dashboard extends Div {
         return card;
     }
 
-    /** A 270° ring filled from {@code min} to {@code max}, with the value in the middle. */
+    /** A 270° ring filled from {@code min} to {@code max}, with the value in the middle and the scale at its ends. */
     private static Component gauge(String value, double number, double min, double max, String caption,
             String color) {
-        var ring = new Div(new Span(value), new Span(caption));
+        var ring = new Div(new Span(value), scaleEnd("gauge-min", min), scaleEnd("gauge-max", max), new Span(caption));
         ring.addClassName("gauge");
+        ring.getElement().setAttribute("role", "meter")
+                .setAttribute("aria-valuemin", String.valueOf(min))
+                .setAttribute("aria-valuemax", String.valueOf(max))
+                .setAttribute("aria-valuenow", String.valueOf(number))
+                .setAttribute("aria-valuetext", value);
         ring.getStyle().set("--p", String.format(Locale.ROOT, "%.3f", clamp((number - min) / (max - min))))
                 .set("--c", color);
         return ring;
+    }
+
+    /** shortcut: whole numbers only, enough while every scale starts and ends on one */
+    private static Span scaleEnd(String className, double value) {
+        var end = new Span(Long.toString(Math.round(value)));
+        end.addClassNames("gauge-end", className);
+        return end;
     }
 
     private static Component row(VaadinIcon icon, String label, String value) {
