@@ -21,7 +21,8 @@ final class MenuTour {
     record Wait() implements Action {
     }
 
-    record Tap(int x, int y) implements Action {
+    /** Taps the middle of the button with this id. */
+    record Tap(int x, int y, int button) implements Action {
     }
 
     /** The settled screen shows the values of {@code name}: keep a picture of it. */
@@ -67,6 +68,7 @@ final class MenuTour {
     private static final int CIRCULATION_PROGRAM = 52;
     private static final int DOWN = 20; // bottom middle, selects the next day group of a program
     private static final int NEXT = 25; // bottom right on program screens: days, then their switching times
+    private static final int NEXT_PAGE = 5; // bottom middle on the tank values (recorded 2026-12-06): the next page
     // never tapped: 23 (edit times on the switching-time screen), 3/4/43/44 (room target and mode)
 
     private static final List<Step> ROUTE = List.of(new ReadHome(), new ToMenu(),
@@ -80,7 +82,8 @@ final class MenuTour {
             new Press(NEXT), new Press(NEXT), new Read("Circulation times"), new Press(TO_MENU),
             new Press(MENU_SOLAR), new Read("Solar"), new Press(TO_MENU),
             new Press(MENU_TANK), new Read("Tank"), new Press(MORE), new Press(OPEN), new Read("Tank measurement"),
-            new Press(TO_MENU),
+            new Press(NEXT_PAGE), new Read("Tank measurement 2"), new Press(NEXT_PAGE), new Read("Tank measurement 3"),
+            new Press(NEXT_PAGE), new Read("Tank measurement 4"), new Press(TO_MENU),
             new Press(MENU_BOILER), new Read("Boiler"), new Press(MORE), new Press(OPEN), new Read("Boiler meter"),
             new Press(TO_MENU));
 
@@ -116,6 +119,11 @@ final class MenuTour {
     MenuTour(Instant now) {
         changedAt = now;
         stepStarted = now;
+    }
+
+    /** The number of the step the tour is at, counted from 1; 0 before the first. The abort messages use it too. */
+    int step() {
+        return next;
     }
 
     /**
@@ -162,10 +170,10 @@ final class MenuTour {
             case ReadHome _ -> next(buttons, screen, now, lastPacket);
             case ToMenu _ when buttons.containsKey(MENU_HEATING) -> next(buttons, screen, now, lastPacket);
             case ToMenu _ when buttons.containsKey(HOME_SCREEN) && buttons.containsKey(HOME_MENU) ->
-                    tap(buttons, buttons.get(HOME_MENU), now);
+                    tap(buttons, HOME_MENU, now);
             case ToMenu _ when tapLost(buttons) -> repeatTap(buttons, now);
             case ToMenu _ -> new Abort("not on the home screen or the main menu");
-            case Press press when buttons.containsKey(press.button()) -> tap(buttons, buttons.get(press.button()), now);
+            case Press press when buttons.containsKey(press.button()) -> tap(buttons, press.button(), now);
             case Press _ when tapLost(buttons) -> repeatTap(buttons, now);
             case Press press -> new Abort("button " + press.button() + " is not on the screen, only "
                     + new TreeSet<>(buttons.keySet()));
@@ -187,13 +195,14 @@ final class MenuTour {
         return lastTap;
     }
 
-    /** Taps the middle of {@code area}, then waits for the screen to change and settle again. */
-    private Tap tap(Map<Integer, Area> buttons, Area area, Instant now) {
+    /** Taps the middle of button {@code id}, then waits for the screen to change and settle again. */
+    private Tap tap(Map<Integer, Area> buttons, int id, Instant now) {
         buttonsAtTap = Set.copyOf(buttons.keySet());
         stepAfterTap = next;
         tapped = true;
         tappedAt = now;
         retapped = false;
-        return lastTap = new Tap((area.xMin() + area.xMax()) / 2, (area.yMin() + area.yMax()) / 2);
+        Area area = buttons.get(id);
+        return lastTap = new Tap((area.xMin() + area.xMax()) / 2, (area.yMin() + area.yMax()) / 2, id);
     }
 }

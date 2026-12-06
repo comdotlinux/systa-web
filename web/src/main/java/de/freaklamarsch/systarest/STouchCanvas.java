@@ -41,6 +41,7 @@ public class STouchCanvas {
 	private final int[] pixels = new int[WIDTH * HEIGHT];
 	private byte[] upload = new byte[0];
 	private int uploadLength;
+	private boolean uploading;
 	private byte[] resources = new byte[0];
 	private List<List<Bitmap>> symbols = List.of();
 	private List<Font> fonts = List.of();
@@ -53,6 +54,17 @@ public class STouchCanvas {
 	public synchronized void eraseResources() {
 		upload = new byte[0];
 		uploadLength = 0;
+		uploading = true;
+	}
+
+	/** Bytes received so far of an upload in progress, -1 while none runs. */
+	public synchronized int uploaded() {
+		return uploading ? uploadLength : -1;
+	}
+
+	/** Whether fonts and symbols are active: without them the canvas cannot draw texts and symbols. */
+	public synchronized boolean hasResources() {
+		return resources.length > 0;
 	}
 
 	/** SYSTEM_FLASHRESOURCE: one chunk of the upload. */
@@ -71,6 +83,7 @@ public class STouchCanvas {
 
 	/** SYSTEM_ACTIVATERESOURCE: the upload is complete. */
 	public synchronized boolean activateResources() {
+		uploading = false;
 		return setResources(Arrays.copyOf(upload, uploadLength));
 	}
 

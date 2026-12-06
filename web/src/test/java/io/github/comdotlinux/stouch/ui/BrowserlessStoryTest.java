@@ -1,9 +1,13 @@
 package io.github.comdotlinux.stouch.ui;
 
+import static org.mockito.Mockito.when;
+
 import com.vaadin.browserless.SecuredBrowserlessApplicationContext;
 import com.vaadin.browserless.BrowserlessUserContext;
 import io.github.comdotlinux.stouch.ControllerSession;
+import com.vaadin.flow.signals.shared.SharedValueSignal;
 import io.github.comdotlinux.stouch.EditLock;
+import io.github.comdotlinux.stouch.Weather;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +23,8 @@ import com.vaadin.browserless.TreeOnFailureExtension;
 
 /**
  * Base of the view stories. The real {@link EditLock} runs; {@link ControllerSession} is replaced by a mock fed from a
- * {@link FakeController}, so its worker never starts and no test can reach the real heating controller.
+ * {@link FakeController}, so its worker never starts and no test can reach the real heating controller. {@link Weather}
+ * is a mock too, so no test fetches from Open-Meteo; the page gets {@link #weather} instead.
  */
 @SpringBootTest
 @ExtendWith(TreeOnFailureExtension.class)
@@ -33,13 +38,18 @@ abstract class BrowserlessStoryTest {
     EditLock lock;
     @MockitoBean
     ControllerSession session;
+    @MockitoBean
+    Weather openMeteo;
 
     FakeController controller;
+    /** Munich's weather as the page gets it; none until a test sets it. */
+    final SharedValueSignal<Weather.Now> weather = new SharedValueSignal<>(Weather.Now.class);
     private final List<BrowserlessUserContext> users = new ArrayList<>();
 
     @BeforeEach
     void connectAFakeController() {
         controller = new FakeController().wireInto(session);
+        when(openMeteo.now()).thenReturn(weather.asReadonly());
         String leftOver = lock.holder().peek(); // the lock is a singleton shared by all tests
         if (leftOver != null) {
             lock.release(leftOver);

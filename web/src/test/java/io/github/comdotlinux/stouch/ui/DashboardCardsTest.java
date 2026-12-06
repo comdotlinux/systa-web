@@ -2,11 +2,18 @@ package io.github.comdotlinux.stouch.ui;
 
 import static io.github.comdotlinux.stouch.ui.DashboardTest.HEATING;
 import static io.github.comdotlinux.stouch.ui.DashboardTest.MEASUREMENT;
+import static io.github.comdotlinux.stouch.ui.DashboardTest.TANK_2;
+import static io.github.comdotlinux.stouch.ui.DashboardTest.TANK_3;
+import static io.github.comdotlinux.stouch.ui.DashboardTest.TANK_4;
 import static io.github.comdotlinux.stouch.ui.DashboardTest.TIMES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.freaklamarsch.systarest.ScreenTexts.Text;
 import io.github.comdotlinux.stouch.ControllerSession.Screen;
+import io.github.comdotlinux.stouch.Weather;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
@@ -17,6 +24,83 @@ class DashboardCardsTest extends BrowserlessStoryTest {
     private static final Screen HOT_WATER = new Screen("Hot water", "21:10", List.of(
             new Text(20, 53, "Hot water temp."), new Text(300, 52, "55,2 °C"),
             new Text(20, 87, "Hot water target"), new Text(300, 86, "50,0 °C")));
+
+    private static final Screen BOILER = new Screen("Boiler", "14:30", List.of());
+
+    private static Screen meter(String hours, String starts) {
+        return new Screen("Boiler meter", "14:31", List.of(new Text(20, 77, "boilers"), new Text(300, 76, hours),
+                new Text(20, 134, "starts"), new Text(300, 133, starts)));
+    }
+
+    @Test
+    void shows_the_boiler_meter_grouped_with_the_hours_in_years_and_months_and_the_run_per_start() {
+        controller.values.insertLast(BOILER);
+        controller.values.insertLast(meter("15931 h", "21445"));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.showsText("Betriebsstunden")).isTrue();
+        assertThat(alice.page.showsText("15.931 h")).isTrue();
+        assertThat(alice.page.showsText("≈ 1 Jahr 10 Monate")).isTrue();
+        assertThat(alice.page.showsText("21.445")).isTrue();
+        assertThat(alice.page.showsText("Ø Laufzeit je Start")).isTrue();
+        assertThat(alice.page.showsText("45 min")).isTrue();
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.showsText("15,931 h")).isTrue();
+        assertThat(alice.page.showsText("≈ 1 year 10 months")).isTrue();
+        assertThat(alice.page.showsText("21,445")).isTrue();
+        assertThat(alice.page.showsText("Avg. run per start")).isTrue();
+        assertThat(alice.page.showsText("45 min")).isTrue();
+    }
+
+    @Test
+    void shows_the_boiler_starts_of_the_last_24_hours_and_7_days_from_8_days_of_meter_readings() {
+        controller.values.insertLast(BOILER);
+        controller.values.insertLast(meter("15931 h", "22920"));
+        controller.meters.set(DashboardTest.every3h(8, 30));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.showsText("Starts letzte 24 h")).isTrue();
+        assertThat(alice.page.showsText("240")).isTrue();
+        assertThat(alice.page.showsText("Starts letzte 7 Tage")).isTrue();
+        assertThat(alice.page.showsText("1.680")).isTrue();
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.showsText("Starts last 24 h")).isTrue();
+        assertThat(alice.page.showsText("Starts last 7 days")).isTrue();
+        assertThat(alice.page.showsText("1,680")).isTrue();
+    }
+
+    @Test
+    void shows_no_boiler_starts_per_day_or_week_from_a_few_hours_of_meter_readings() {
+        controller.values.insertLast(BOILER);
+        controller.values.insertLast(meter("15931 h", "21445"));
+        controller.meters.set(List.of(DashboardTest.meter(DashboardTest.NOW.minus(Duration.ofHours(6)), 21430),
+                DashboardTest.meter(DashboardTest.NOW.minus(Duration.ofHours(3)), 21440),
+                DashboardTest.meter(DashboardTest.NOW, 21445)));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.showsText("21.445")).isTrue();
+        assertThat(alice.page.showsText("Starts letzte")).isFalse();
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.showsText("Starts last")).isFalse();
+    }
+
+    @Test
+    void shows_a_boiler_meter_that_is_no_whole_number_as_sent_without_derived_values() {
+        controller.values.insertLast(BOILER);
+        controller.values.insertLast(meter("15931,5 h", "21445"));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.showsText("15931,5 h")).isTrue();
+        assertThat(alice.page.showsText("≈")).isFalse();
+        assertThat(alice.page.showsText("Laufzeit je Start")).isFalse();
+        assertThat(alice.page.showsText("21.445")).isTrue();
+    }
 
     @Test
     void shows_no_cards_before_the_first_reading() {
@@ -48,6 +132,62 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.showsCard("Tank")).isTrue();
         assertThat(alice.page.showsText("64,8 °C")).isTrue();
         assertThat(alice.page.showsText("67,1 °C")).isTrue();
+    }
+
+    @Test
+    void shows_the_fresh_water_values_of_the_tank_pages() {
+        controller.values.insertLast(HOT_WATER);
+        controller.values.insertLast(new Screen("Tank", "21:10", List.of(new Text(100, 60, "64,8 °C"))));
+        controller.values.insertLast(TANK_2);
+        controller.values.insertLast(TANK_3);
+        controller.values.insertLast(TANK_4);
+        var alice = resident();
+
+        assertThat(alice.page.showsText("42,8 °C")).isTrue(); // heating water S1
+        assertThat(alice.page.showsText("0,0 l/min")).isTrue();
+        assertThat(alice.page.showsText("46,8 °C")).isTrue(); // drinking water S2
+        assertThat(alice.page.showsText("0,3 l/min")).isTrue();
+        assertThat(alice.page.showsText("41,5 °C")).isTrue(); // hot water outlet TWW
+        assertThat(alice.page.showsText("17,4 l/min")).isTrue();
+        // already on the page: the bottom tank layer and the hot water target
+        assertThat(alice.page.showsText("56,0 °C")).isFalse();
+        assertThat(alice.page.showsText("57,3 °C")).isFalse();
+    }
+
+    private static final Screen SOLAR = new Screen("Solar", "21:10", List.of(
+            new Text(20, 53, "Collector"), new Text(300, 52, "12,4 °C")));
+
+    @Test
+    void the_solar_card_shows_munichs_weather_and_sun_times_with_their_source_only_while_there_is_weather() {
+        controller.values.insertLast(SOLAR);
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.showsCard("Solar")).isTrue();
+        assertThat(alice.page.showsText("Sonne")).isFalse();
+        assertThat(alice.page.weatherSource()).isEmpty();
+
+        weather.set(new Weather.Now(48, true, -2.9, LocalTime.of(7, 48), LocalTime.of(16, 20), Instant.now()));
+        alice.looksAgain();
+
+        assertThat(alice.page.showsText("Nebel")).isTrue();
+        assertThat(alice.page.showsText("-3 °C")).isTrue();
+        assertThat(alice.page.showsText("Sonne")).isTrue();
+        assertThat(alice.page.showsText("↑ 07:48 ↓ 16:20")).isTrue();
+        assertThat(alice.page.weatherSource()).isEqualTo("Wetterdaten: Open-Meteo.com");
+        assertThat(alice.page.gauges()).containsExactly("12,4 °C -20..120"); // the collector, unchanged
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.showsText("Fog")).isTrue();
+        assertThat(alice.page.weatherSource()).isEqualTo("Weather data by Open-Meteo.com");
+
+        weather.set(null); // the last fetch is older than 3 h
+        alice.looksAgain();
+
+        assertThat(alice.page.showsText("Fog")).isFalse();
+        assertThat(alice.page.showsText("↑ 07:48")).isFalse();
+        assertThat(alice.page.weatherSource()).isEmpty();
+        assertThat(alice.page.showsCard("Solar")).isTrue();
     }
 
     @Test

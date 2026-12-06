@@ -43,6 +43,14 @@ dependencies {
     // Cloudflare Access in front: per-request identity from its JWT (SecurityConfig)
     implementation(libs.spring.boot.starter.security)
     implementation(libs.spring.security.oauth2.jose)
+    // Heating values as metrics, pushed over OTLP (off by default): the metrics module alone, no actuator endpoints
+    implementation(libs.spring.boot.micrometer.metrics)
+    implementation(libs.micrometer.registry.otlp)
+    // Boot's OTLP metrics export only starts with this module's OpenTelemetryProperties on the classpath. Micrometer
+    // sends the metrics, so the OpenTelemetry SDK it brings stays out (memory on the Pi)
+    implementation(libs.spring.boot.opentelemetry) {
+        exclude(group = "io.opentelemetry")
+    }
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.browserless.test.spring)
     testRuntimeOnly(libs.junit.platform.launcher)
@@ -59,6 +67,12 @@ tasks.jar {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+// Agent tools write their state (.omc/, with session transcripts) into the directory they run in; .gitignore keeps it
+// out of git, this keeps it out of the jar (found in it 2026-12-06)
+tasks.processResources {
+    exclude("**/.omc/**")
 }
 
 // The production build writes styles.css.br/.gz next to styles.css, which browsers get instead of it; without this

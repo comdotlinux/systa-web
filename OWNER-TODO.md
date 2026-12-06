@@ -15,6 +15,31 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
 1. [ ] **Test the admin flow** (about 2 min): open `https://wds3331.munich-tech.de`, press **Take control**, log in again on the `/elevate` page. You should land on the live controller screen. Don't tap anything on it yet.
 2. [ ] **Apple portal clean-up:** Services ID `de.munich-tech.wds3331` → Sign in with Apple → Configure → Website URLs. Remove `kulkarni.cloudflareaccess.com` and its `/cdn-cgi/access/callback` return URL. Keep `wds3331-login.munich-tech.de` and `https://wds3331-login.munich-tech.de/apple/callback`.
 
+## Heating history in Grafana Cloud (optional)
+
+The app can push the heating values to your Grafana Cloud stack every minute. It is off until you do this; you enter the token yourself, Claude never handles it. Grafana's free tier keeps 14 days; the full history stays on the Pi in `/var/lib/systa-web/readings.jsonl` (one line per reading).
+
+1. [ ] **Grafana Cloud:** grafana.com → your stack → **OpenTelemetry** → **Configure**. Note the **OTLP endpoint** (ends in `/otlp`) and the **Instance ID**, and create a token with the `metrics:write` scope. The page also shows `OTEL_EXPORTER_OTLP_HEADERS="Authorization=Basic%20…"`: the part after `Basic%20` is the base64 of `instanceID:token` you need below.
+2. [ ] **On the Pi** (`ssh rpi0h`), create the env file, readable by root only:
+   ```
+   sudo install -d -m 700 /etc/systa-web
+   sudo install -m 600 /dev/null /etc/systa-web/grafana.env
+   sudoedit /etc/systa-web/grafana.env
+   ```
+   with these three lines (the URL is the OTLP endpoint plus `/v1/metrics`):
+   ```
+   MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true
+   MANAGEMENT_OTLP_METRICS_EXPORT_URL=https://otlp-gateway-<region>.grafana.net/otlp/v1/metrics
+   MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION=Basic <base64 of instanceID:token>
+   ```
+3. [ ] **Hand it to the app:** `sudo systemctl edit systa-web`, add the two lines below, save, then `sudo systemctl restart systa-web`.
+   ```
+   [Service]
+   EnvironmentFile=/etc/systa-web/grafana.env
+   ```
+   After a minute, `journalctl -u systa-web --since -5min` should show no "Failed to publish metrics to OTLP receiver".
+4. [ ] **Look at it:** Grafana → Explore → the stack's Prometheus data source → `systa_temperature_celsius{job="systa-web"}` (one series per `sensor`). Also `systa_flow_liters_per_minute`, `systa_energy_kilowatt_hours`, `systa_pressure_bar`, `systa_boiler_on`, `systa_boiler_operating_hours`, `systa_boiler_starts`, and `time() - systa_reading_last_seconds` for the age of the last reading. The names follow Grafana's OTLP conversion (dots become underscores, the unit is appended); if one doesn't show, search for `systa` in the metrics browser. Values change only with each reading (every 3 h, or sooner when someone opens the page).
+
 ## How to let people in
 
 1. They open `https://wds3331.munich-tech.de` and log in (Apple, Google or email PIN). Cloudflare shows them the deny page.

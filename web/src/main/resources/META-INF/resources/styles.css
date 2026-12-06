@@ -45,22 +45,6 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     width: 100%;
 }
 
-.screen-view .status-texts {
-    --accent: #64748b;
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-    min-width: 0;
-    padding: 0.5rem 0.875rem;
-    border-radius: 1rem;
-    border-top: 3px solid var(--accent);
-    background: var(--vaadin-background-color, #fff);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
-}
-
-.screen-view .status-texts:has(.status.live) { --accent: #16a34a; }
-.screen-view .status-texts:has(.status.warn) { --accent: #eab308; }
-
 .screen-view .switches {
     display: flex;
     flex-shrink: 0;
@@ -73,7 +57,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 }
 
 .screen-view .switches vaadin-button:not([focus-ring]),
-.screen-view .tour-row vaadin-button:not([focus-ring]) {
+.screen-view .read-now:not([focus-ring]) {
     outline: none;
 }
 
@@ -115,13 +99,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
-.screen-view .tour-row {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-}
-
-.screen-view .tour-row vaadin-button {
+.screen-view .read-now {
     --vaadin-button-border-width: 0;
     --vaadin-button-shadow: none;
     --vaadin-button-padding: 0 0.25rem;
@@ -154,19 +132,26 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
 /* as large as the window allows while the banner and the release button stay in view */
 .screen-view .frame {
+    --edge: 1px;
+    /* the 4:3 is the controller's pixels, inside the border */
+    box-sizing: content-box;
     position: relative;
-    width: min(100%, max(20rem, (100dvh - 22rem) * 4 / 3));
+    width: min(100% - 2 * var(--edge), max(20rem, (100dvh - 22rem) * 4 / 3));
     aspect-ratio: 4 / 3;
-    border: 1px solid var(--vaadin-border-color);
+    border: var(--edge) solid var(--vaadin-border-color);
     border-radius: 0.5rem;
     overflow: hidden;
     background: #fff; /* the device's own pixels, white in dark mode too */
 }
 
-/* green border while this tab's taps go to the controller */
+/* hazard stripes round the screen while this tab's taps go to the controller; they move unless motion is reduced */
 .screen-view .frame.editing {
-    outline: 3px solid #16a34a;
-    outline-offset: 2px;
+    --edge: 0.5rem;
+    border-color: transparent;
+    border-radius: 0.75rem;
+    background: linear-gradient(#fff, #fff) padding-box,
+        repeating-linear-gradient(-45deg, #facc15 0 0.75rem, #1c1917 0.75rem 1.5rem) border-box;
+    background-size: auto, 2.12rem 2.12rem;
 }
 
 .screen-view .screen {
@@ -192,27 +177,24 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     white-space: pre-line;
 }
 
-/* warning while this tab operates the real heating; the stripes move unless motion is reduced */
+/* warning while this tab operates the real heating: a plain red card, the stripes are round the screen */
 .screen-view .danger {
-    --stripes: repeating-linear-gradient(-45deg, #facc15 0 0.75rem, #1c1917 0.75rem 1.5rem);
     box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 1rem;
     width: 100%;
     padding: 0.875rem 1.25rem;
-    border: 0.375rem solid transparent;
     border-radius: 1rem;
-    background: linear-gradient(var(--vaadin-background-color, #fff), var(--vaadin-background-color, #fff)) padding-box,
-        var(--stripes) border-box;
-    background-size: auto, 2.12rem 2.12rem;
+    border: 1px solid color-mix(in srgb, #dc2626 35%, transparent);
+    background: color-mix(in srgb, #dc2626 10%, var(--vaadin-background-color, #fff));
 }
 
 .screen-view .danger > vaadin-icon {
     flex-shrink: 0;
     width: 2.25rem;
     height: 2.25rem;
-    color: #ca8a04;
+    color: #dc2626;
 }
 
 .screen-view .danger h2 {
@@ -242,13 +224,42 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     }
 }
 
+/* covers the frame until the controller has drawn a picture: no white device screen meanwhile */
 .screen-view .waiting {
     position: absolute;
     inset: 0;
     display: flex;
+    flex-direction: column;
+    gap: 1rem;
     align-items: center;
     justify-content: center;
+    padding: 1rem;
+    text-align: center;
     color: var(--vaadin-text-color-secondary);
+    background: var(--vaadin-background-color, #fff);
+}
+
+.screen-view .waiting vaadin-progress-bar {
+    width: min(20rem, 80%);
+}
+
+.screen-view .spinner {
+    display: block;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 3px solid color-mix(in srgb, currentColor 25%, transparent);
+    border-top-color: currentColor;
+    border-radius: 50%;
+}
+
+.screen-view .spinner[hidden] {
+    display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .screen-view .spinner {
+        animation: spin 1s linear infinite;
+    }
 }
 
 .screen-view .toggle {
@@ -338,6 +349,61 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .card.tank { --accent: #f97316; }
 .screen-view .card.boiler { --accent: #2563eb; }
 
+/* line 2 of the top card: the controller's title, Read now and its own date, clock and temperatures; control and
+   switches at the end */
+.screen-view .controller-row {
+    --accent: #64748b;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+}
+
+.screen-view .controller-row h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.screen-view .controller-row h3 vaadin-icon {
+    color: var(--accent);
+}
+
+/* right after the title */
+.screen-view .controller-row .read-now {
+    margin-inline-start: -0.875rem;
+}
+
+.screen-view .facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+}
+
+.screen-view .facts:empty {
+    display: none;
+}
+
+.screen-view .fact {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.screen-view .fact vaadin-icon {
+    width: 1rem;
+    height: 1rem;
+    color: var(--accent);
+}
+
+.screen-view .fact .value {
+    font-weight: 600;
+}
+
 .screen-view .card h3 {
     display: flex;
     align-items: center;
@@ -354,6 +420,18 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     width: 1.5rem;
     height: 1.5rem;
     overflow: visible;
+}
+
+.screen-view .card h3 .tank-icon {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+/* a darker shade of the card colour; full while it stands still (less motion) */
+.screen-view .tank-icon .tank-fill {
+    fill: color-mix(in srgb, currentColor 70%, black);
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
 }
 
 .screen-view .card-time {
@@ -440,8 +518,24 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     color: var(--accent);
 }
 
-.screen-view .value-row span:last-child {
+.screen-view .value-row span:nth-child(3) {
+    justify-self: end; /* the value column is as wide as a hint under it; keep the number at the right edge */
     font-weight: 600;
+}
+
+/* a second, smaller line under the value, such as the operating hours in years and months */
+.screen-view .value-row .hint {
+    grid-column: 3;
+    justify-self: end;
+    margin-top: -0.45rem;
+    font-size: 0.75rem;
+    color: var(--vaadin-text-color-secondary);
+}
+
+/* the source the weather's licence (CC BY 4.0) asks for, at the bottom of the Solar card */
+.screen-view .card .attribution {
+    font-size: 0.7rem;
+    color: var(--vaadin-text-color-secondary);
 }
 
 .screen-view .chip {
@@ -547,7 +641,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .screen-view .danger {
+    .screen-view .frame.editing {
         animation: march 1.2s linear infinite;
     }
 
@@ -583,8 +677,8 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
         animation: drip 2.4s ease-in-out infinite;
     }
 
-    .screen-view .card.tank .card-icon {
-        animation: radiate 3s ease-out infinite;
+    .screen-view .tank-icon .tank-fill {
+        animation: fill-up 3s ease-in-out infinite;
     }
 
     .screen-view .tank-graphic::before {
@@ -606,9 +700,10 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     overflow: hidden;
 }
 
-@keyframes radiate {
-    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
-    100% { box-shadow: 0 0 0 0.9rem transparent; }
+/* the tank icon fills up from empty, stays full a moment, then starts again */
+@keyframes fill-up {
+    0% { transform: scaleY(0); }
+    70%, 100% { transform: scaleY(1); }
 }
 
 @keyframes march {
@@ -684,14 +779,10 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     font-variant-numeric: tabular-nums;
 }
 
-/* top row: status card, control card (who has control + take control), switches; wraps on phones */
+/* top row: the one top card */
 .screen-view .header {
     flex-wrap: wrap;
     align-items: stretch;
-}
-
-.screen-view .header .status-texts {
-    flex: 0 1 auto;
 }
 
 .screen-view .control {
@@ -732,22 +823,13 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     padding-inline: 1.25rem;
 }
 
-/* the footnote to the idle status's asterisk, inside the status card */
-.screen-view .status-texts .app-note {
-    max-width: 28rem;
-    padding: 0.25rem 0 0;
-    background: none;
-    font-size: var(--aura-font-size-xs, 0.75rem);
-}
-
-/* one card holds status, last read and control; its parts lose their own card look */
+/* one card, three lines: status; the controller with control and switches; how often the values are read */
 .screen-view .bar {
     --accent: #64748b;
     display: flex;
     flex: 1 1 auto;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1.5rem;
+    flex-direction: column;
+    gap: 0.5rem;
     min-width: 0;
     padding: 0.5rem 0.5rem 0.5rem 0.875rem;
     border-radius: 1rem;
@@ -759,7 +841,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .bar.live { --accent: #16a34a; }
 .screen-view .bar.warn { --accent: #eab308; }
 
-.screen-view .bar .status-texts,
+/* the control part loses its own card look */
 .screen-view .bar .control {
     padding: 0;
     border: 0;
@@ -777,8 +859,10 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     border-inline-start: 1px solid var(--vaadin-border-color-secondary, rgb(128 128 128 / 0.25));
 }
 
+/* pushed to the end of line 2 */
 .screen-view .bar .control {
-    flex: 1 1 20rem;
+    flex: 0 1 auto;
+    margin-inline-start: auto;
 }
 
 /* a compact pill instead of a wide block */
@@ -799,10 +883,6 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     padding: 0.75rem 0.75rem 0.75rem 1.125rem;
 }
 
-.screen-view .bar .status-texts {
-    gap: 0.375rem;
-}
-
 .screen-view .status-row {
     display: flex;
     flex-wrap: wrap;
@@ -818,9 +898,10 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     font-size: 0.875rem;
 }
 
-.screen-view .status-texts .status-row .app-note {
-    max-width: none;
+/* what idle means for the official app, on the status line */
+.screen-view .status-row .app-note {
     padding: 0;
+    background: none;
     font-size: 0.875rem;
 }
 
@@ -828,16 +909,8 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     font-size: 0.9375rem;
 }
 
-/* wide screens: one row, the texts take the room and wrap inside; switches never drop below */
+/* wide screens: control and switches keep their size at the end of line 2 */
 @media (min-width: 60rem) {
-    .screen-view .bar {
-        flex-wrap: nowrap;
-    }
-
-    .screen-view .bar .status-texts {
-        flex: 1 1 auto;
-    }
-
     .screen-view .bar .control {
         flex: 0 0 auto;
     }

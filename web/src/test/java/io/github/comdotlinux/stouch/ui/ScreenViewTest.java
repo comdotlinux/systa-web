@@ -8,8 +8,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.freaklamarsch.systarest.ScreenTexts.Text;
 import io.github.comdotlinux.stouch.ControllerSession;
+import io.github.comdotlinux.stouch.ControllerSession.Phase;
+import io.github.comdotlinux.stouch.ControllerSession.Screen;
 import io.github.comdotlinux.stouch.ControllerSession.Status;
+import io.github.comdotlinux.stouch.ControllerSession.Stop;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
@@ -85,6 +90,59 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.status()).isEqualTo("Controller not reachable. Retrying…");
         assertThat(alice.page.statusHasClass("warn")).isTrue();
+    }
+
+    // the controller in the top card
+
+    /** The controller's home screen, as drawn on 6 December 2026, a Sunday. */
+    private static final Screen HOME = new Screen("Home", "14:50", List.of(
+            new Text(298, 37, "Su   6.12.2026"), new Text(298, 61, "14:50"),
+            new Text(298, 172, "21,5 °C"), new Text(296, 220, "-1,6 °C")));
+
+    @Test
+    void shows_the_controllers_own_date_time_room_and_outside_temperature_in_the_top_card() {
+        controller.values.insertLast(HOME);
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.controllerTitle()).isEqualTo("Steuerung");
+        assertThat(alice.page.controllerFacts()).containsExactly("So 6.12.2026", "14:50", "Raum 21,5 °C", "Außen -1,6 °C");
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.controllerTitle()).isEqualTo("Controller");
+        assertThat(alice.page.controllerFacts()).containsExactly("Su 6.12.2026", "14:50", "Room 21,5 °C", "Outside -1,6 °C");
+    }
+
+    @Test
+    void shows_the_controller_without_facts_before_its_home_screen_was_read() {
+        controller.values.insertLast(DashboardTest.HEATING);
+        var alice = resident();
+
+        assertThat(alice.page.controllerTitle()).isEqualTo("Controller");
+        assertThat(alice.page.controllerFacts()).isEmpty();
+        assertThat(alice.page.showsReadNow()).isTrue();
+        assertThat(alice.page.showsToggle()).isTrue();
+    }
+
+    @Test
+    void a_new_reading_updates_the_controller_facts_without_reopening_the_page() {
+        var alice = resident();
+
+        controller.values.insertLast(HOME);
+        alice.looksAgain();
+
+        assertThat(alice.page.controllerFacts()).contains("14:50", "Room 21,5 °C");
+    }
+
+    @Test
+    void the_top_card_keeps_the_controller_facts_while_this_tab_has_control() {
+        controller.values.insertLast(HOME);
+        var alice = resident();
+
+        alice.takesControl();
+
+        assertThat(alice.page.showsValues()).isFalse();
+        assertThat(alice.page.controllerFacts()).contains("14:50", "Outside -1,6 °C");
     }
 
     // last reading
@@ -191,6 +249,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         var alice = resident();
 
         lock.acquire(ControllerSession.TOUR);
+        controller.phase.set(Phase.READING);
         alice.looksAgain();
 
         assertThat(alice.page.canReadNow()).isFalse();
@@ -212,6 +271,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         var alice = resident();
 
         lock.acquire(ControllerSession.TOUR);
+        controller.phase.set(Phase.READING);
         alice.looksAgain();
 
         assertThat(alice.page.showsReadingOverlay()).isTrue();
@@ -233,9 +293,11 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void the_overlay_goes_away_when_the_tour_releases_the_lock() {
         var alice = resident();
         lock.acquire(ControllerSession.TOUR);
+        controller.phase.set(Phase.READING);
         alice.looksAgain();
 
         lock.release(ControllerSession.TOUR);
+        controller.phase.set(Phase.IDLE);
         alice.looksAgain();
 
         assertThat(alice.page.showsReadingOverlay()).isFalse();
@@ -252,6 +314,109 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsReadingOverlay()).isFalse();
         assertThat(alice.page.valuesAreBusy()).isFalse();
+    }
+
+    // from Read now to the end of the reading, every viewer sees where it is
+
+    @Test
+    void every_viewer_sees_the_reading_from_connecting_to_reading_the_values_and_read_now_waits_for_it() {
+        var alice = resident();
+        var bob = viewer();
+
+        controller.phase.set(Phase.CONNECTING);
+        alice.looksAgain();
+        bob.looksAgain();
+        assertThat(bob.page.status()).isEqualTo("Connecting to the controller…");
+        assertThat(bob.page.valuesAreBusy()).isTrue();
+        assertThat(bob.page.showsReadingOverlay()).isTrue();
+        assertThat(alice.page.canReadNow()).isFalse();
+        assertThat(alice.page.readNowShowsBusy()).isTrue();
+        assertThat(alice.page.readNowTooltip()).isEqualTo("Reading right now");
+
+        controller.status.set(Status.CONNECTED);
+        controller.phase.set(Phase.LOADING);
+        controller.upload.set(47); // shown in 5 % steps
+        bob.looksAgain();
+        assertThat(bob.page.status()).isEqualTo("The controller is loading its fonts… 45 %");
+        assertThat(bob.page.valuesAreBusy()).isTrue();
+
+        controller.upload.set(-1);
+        controller.phase.set(Phase.READING);
+        bob.looksAgain();
+        assertThat(bob.page.status()).isEqualTo("Reading the values…");
+        assertThat(bob.page.valuesAreBusy()).isTrue();
+
+        controller.phase.set(Phase.IDLE);
+        alice.looksAgain();
+        bob.looksAgain();
+        assertThat(bob.page.status()).isEqualTo("Live");
+        assertThat(bob.page.valuesAreBusy()).isFalse();
+        assertThat(bob.page.showsReadingOverlay()).isFalse();
+        assertThat(alice.page.canReadNow()).isTrue();
+        assertThat(alice.page.readNowShowsBusy()).isFalse();
+        assertThat(alice.page.readNowTooltip()).isEqualTo("Read the values now");
+    }
+
+    @Test
+    void says_where_the_reading_is_in_german() {
+        var alice = resident(Locale.GERMAN);
+
+        controller.phase.set(Phase.CONNECTING);
+        alice.looksAgain();
+        assertThat(alice.page.status()).isEqualTo("Verbinde mit der Steuerung…");
+        assertThat(alice.page.readNowTooltip()).isEqualTo("Wird gerade gelesen");
+
+        controller.phase.set(Phase.LOADING);
+        controller.upload.set(45);
+        alice.looksAgain();
+        assertThat(alice.page.status()).isEqualTo("Steuerung lädt Schriften … 45 %");
+
+        controller.phase.set(Phase.READING);
+        alice.looksAgain();
+        assertThat(alice.page.status()).isEqualTo("Werte werden gelesen…");
+    }
+
+    @Test
+    void a_busy_controller_says_so_while_the_reading_waits_to_connect() {
+        var alice = resident();
+
+        controller.phase.set(Phase.CONNECTING);
+        controller.status.set(Status.BUSY);
+        alice.looksAgain();
+
+        assertThat(alice.page.status()).startsWith("Another S-Touch app is connected");
+        assertThat(alice.page.valuesAreBusy()).isTrue();
+    }
+
+    @Test
+    void a_stopped_reading_is_told_once_on_every_open_page_and_not_on_a_page_opened_after() {
+        var alice = resident();
+        var bob = viewer();
+
+        controller.stopped.set(new Stop(Instant.now(), 15, "16:26"));
+        alice.looksAgain();
+        bob.looksAgain();
+
+        assertThat(alice.page.warnings()).containsExactly("Reading stopped (step 15). The values from 16:26 stay.");
+        assertThat(bob.page.warnings()).containsExactly("Reading stopped (step 15). The values from 16:26 stay.");
+        alice.looksAgain();
+        alice.switchesLanguage(); // rebuilds the page
+        assertThat(alice.page.warnings()).hasSize(1);
+        assertThat(resident().page.showsNotification()).isFalse(); // opened, or reloaded, after the stop
+    }
+
+    @Test
+    void a_stop_without_a_step_or_before_the_first_reading_leaves_that_part_out() {
+        var alice = resident(Locale.GERMAN);
+        var bob = resident();
+
+        controller.stopped.set(new Stop(Instant.now(), null, "16:26"));
+        alice.looksAgain();
+        assertThat(alice.page.warnings()).containsExactly("Lesen abgebrochen. Die Werte von 16:26 bleiben stehen.");
+
+        controller.stopped.set(new Stop(Instant.now(), 3, ""));
+        bob.looksAgain();
+        assertThat(bob.page.warnings()).contains("Reading stopped (step 3).");
     }
 
     // taking and releasing control
@@ -308,6 +473,20 @@ class ScreenViewTest extends BrowserlessStoryTest {
         assertThat(alice.page.nativeScreenSource()).isEqualTo("data:image/png;base64,AAAA");
         // a font upload changes the screen many times a second: pushing it to every viewer starved the Pi of threads
         assertThat(bob.page.nativeScreenSource()).isEmpty();
+    }
+
+    @Test
+    void the_resident_in_control_sees_how_far_the_controller_has_sent_its_fonts() {
+        var alice = resident();
+        var bob = resident();
+        alice.takesControl();
+
+        controller.upload.set(45);
+        alice.looksAgain();
+        bob.looksAgain();
+
+        assertThat(alice.page.showsText("45 %")).isTrue();
+        assertThat(bob.page.showsText("45 %")).isFalse(); // pushed only to the holder, like the screen
     }
 
     @Test

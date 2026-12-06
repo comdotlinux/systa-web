@@ -39,7 +39,7 @@ home LAN 192.168.0.0/24 ----------^  (no Cloudflare, no header)
 
 ## `/elevate` flow
 
-1. A viewer clicks Take control (its tooltip says only admins can change settings). `ScreenView` sees no ADMIN and first explains the admin login in a dialog; "Log in as admin" sends the browser to `/elevate`.
+1. A viewer clicks Take control (its tooltip says only admins can change settings) or Read now. `ScreenView` sees no ADMIN and first explains the admin login in a dialog; "Log in as admin" stores the wish (read or control, with the time) in the Vaadin session and sends the browser to `/elevate`. Back as admin within 5 min, the page takes control or starts the reading once.
 2. Cloudflare's admin app checks the group and the login (15 min), then forwards the request with the admin app's JWT.
 3. The filter handles `GET /elevate` itself, not through a Vaadin route:
    - it requires a valid JWT whose `aud` contains the admin AUD (otherwise 403, no flag)
@@ -58,8 +58,8 @@ No `Sec-Fetch-Site` check on `/elevate`. Per the Fetch Metadata spec ("To set th
 - `ControllerSession.readNow()` refuses non-admins.
 - What each caller sees in `ScreenView` (`@PermitAll`, `AuthenticationContext`):
   - admin: as before
-  - Cloudflare viewer: Take control (leads to `/elevate`), no Read now
-  - LAN: neither button, the note `lock.lan` instead
+  - Cloudflare viewer: Take control and Read now both lead to `/elevate`; after a refused admin login (`?admin=denied`) both stay disabled for the Vaadin session, tooltip `lock.admins-only`
+  - LAN: both buttons disabled with the `lock.lan` tooltip, plus the note `lock.lan` (tooltips on disabled buttons need the `accessibleDisabledButtons` feature flag in `vaadin-featureflags.properties`)
 - The native screen still shows only for the lock holder.
 
 ## PWA files are public (2026-12-06)
