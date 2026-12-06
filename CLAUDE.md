@@ -73,7 +73,7 @@ Code map (`web/`): `CloudflareAccessFilter` + `SecurityConfig` (who is viewer or
 - [x] Gradle 9.9.3 with version catalog replaces Maven; 29 tests passed under both before the switch.
 - [x] Values file for development (`stouch.values-file`), idle status footnote (official app needs its own access and the controller's WiFi).
 - [x] Day names in timelines translated (`controller.day.*`, Mo Di Mi Do Fr Sa So), verified live 2026-12-05. Light and dark mode seen in the browser; the gauge fill-in animation not checked.
-- [x] While the tour reads, Take control is disabled (the tour holds the lock), the values get an overlay ("Werte werden aktualisiert…") and the cards a shimmer (off under `prefers-reduced-motion`); verified live 2026-12-05. Upstream `FakeSTouch` no longer prints the UDP password in its debug line.
+- [x] While the tour reads, Take control is disabled (the tour holds the lock), a small arrow circles each card icon (since 2026-12-06, replacing a dimming overlay and a card shimmer; static under `prefers-reduced-motion`), and screen readers hear "Werte werden aktualisiert…"; verified live 2026-12-05. Upstream `FakeSTouch` no longer prints the UDP password in its debug line.
 - [x] Running on the Pi (`rpi0h`) as an extracted jar with systemd; full reading verified there 2026-12-05 (79 s).
 - [ ] First real tap through the web UI (ask first).
 - [x] Auth proxy in front of the Pi: Cloudflare Access + tunnel at `https://wds3331.munich-tech.de` (2026-12-06). HA later.

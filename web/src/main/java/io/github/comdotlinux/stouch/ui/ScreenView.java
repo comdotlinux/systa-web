@@ -175,7 +175,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         // the values read by the server's menu tour while nobody has control
         var values = new Dashboard(session.values());
-        // while the tour taps through the menus nobody can take control; say why the values are greyed out
+        // while the tour reads nobody can take control; screen readers hear why, the screen shows arrows round the icons
         var reading = new Div(new Span(getTranslation("tour.reading")));
         reading.addClassName("reading");
         reading.getElement().setAttribute("role", "status");

@@ -208,7 +208,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void shows_the_reading_overlay_and_greys_the_values_while_the_menu_tour_holds_the_lock() {
+    void announces_the_reading_and_marks_the_values_busy_while_the_menu_tour_holds_the_lock() {
         var alice = resident();
 
         lock.acquire(ControllerSession.TOUR);
@@ -216,7 +216,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsReadingOverlay()).isTrue();
         assertThat(alice.page.valuesAreBusy()).isTrue();
-        assertThat(alice.page.showsLockInfo()).isFalse(); // the overlay explains it
+        assertThat(alice.page.showsLockInfo()).isFalse(); // the reading status explains it
     }
 
     @Test
