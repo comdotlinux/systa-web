@@ -48,28 +48,6 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-sourceSets {
-    main {
-        java {
-            // Compile SystaPi's S-Touch core straight from the upstream tree, so fixes there go back as PRs
-            srcDir("../SystaRESTServer/src")
-            // Only the S-Touch core: never SystaPi's REST endpoints, which would bypass the edit lock
-            include(
-                "io/github/comdotlinux/**/*.java", // the include list covers the whole source set, our code too
-                "de/freaklamarsch/systarest/ScreenTexts.java",
-                "de/freaklamarsch/systarest/STouchCanvas.java",
-                "de/freaklamarsch/systarest/FakeSTouch.java",
-                "de/freaklamarsch/systarest/FakeSTouchDisplay.java",
-                "de/freaklamarsch/systarest/STouchProtocol.java",
-                "de/freaklamarsch/systarest/DeviceTouchSearch.java",
-                "de/freaklamarsch/systarest/RTree.java",
-                "de/freaklamarsch/systarest/RTreeNode.java",
-                "de/freaklamarsch/systarest/ColorNamer.java",
-            )
-        }
-    }
-}
-
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
 }

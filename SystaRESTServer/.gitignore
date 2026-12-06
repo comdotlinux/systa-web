@@ -1,6 +1,0 @@
-# eclipse project file
-.settings/
-.classpath
-.project
-#ignore test files
-/SystaLogs/

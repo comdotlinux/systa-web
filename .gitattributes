@@ -1,8 +1,4 @@
 docs/** linguist-documentation
-SystaRESTServer/bin/** linguist-generated
-SystaRESTServer/lib/** linguist-vendored
-SystaRESTServer/src/de/freaklamarsch/systarest/tests/*.h linguist-generated
-SystaRESTServer/src/de/freaklamarsch/systarest/tests/*.txt linguist-generated
-SystaRESTServer/src/*.html linguist-generated
 helpers/*.html linguist-documentation
 *.html linguist-generated
+web/src/test/resources/de/freaklamarsch/systarest/tests/*.h linguist-generated

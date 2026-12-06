@@ -2,6 +2,7 @@
 * Copyright (c) 2025, The beep-projects contributors
 * this file originated from https://github.com/beep-projects
 * Do not remove the lines above.
+* Modified 2026-12-06 by Guruprasad Kulkarni for systa-web: loads its dumps as classpath resources (Gradle keeps them apart from the classes).
 * This program is free software: you can redistribute it and/or modify
 * it under the terms of the GNU General Public License as published by
 * the Free Software Foundation, either version 3 of the License, or
@@ -88,8 +89,7 @@ class FakeSTouchTest {
 	 */
 	private void initializeData(String testFileName, int idxDeviceTouchInfoReply, int idxPortReply,
 			int idxPasswordReply) {
-		String testDir = this.getClass().getResource(".").getPath();
-		readPCAPDumpHeaderFileIntoByteBufferArray(testDir + testFileName);
+		readPCAPDumpHeaderFileIntoByteBufferArray(this.getClass().getResource(testFileName).getPath());
 		// the dump file should have an alternating sequence of received messages and
 		// the corresponding reply.
 		// sometimes the systa comfort send a group of packets and the S-Touch app sends

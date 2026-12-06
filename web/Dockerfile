@@ -5,11 +5,9 @@ COPY --from=jq-stage /jq /usr/bin/jq
 # Test that jq works after copying
 RUN jq --version
 
-# Build from the repository root (docker build -f web/Dockerfile .): the app compiles SystaPi's
-# S-Touch core straight from SystaRESTServer/src
+# Build from the repository root (docker build -f web/Dockerfile .)
 ENV HOME=/app
 WORKDIR $HOME/web
-COPY SystaRESTServer/src $HOME/SystaRESTServer/src
 COPY web $HOME/web
 
 # If you have a Vaadin Pro key, pass it as a secret with id "proKey":

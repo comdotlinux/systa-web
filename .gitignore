@@ -2,8 +2,6 @@
 build/
 .gradle/
 target/
-SystaRESTServer/out-*/
-SystaRESTServer/bin/
 node_modules/
 web/src/main/frontend/generated/
 web/vite.generated.ts

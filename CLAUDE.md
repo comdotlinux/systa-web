@@ -1,6 +1,6 @@
 # systa: shared web UI for the house's Paradigma heating
 
-Standalone repo (fresh history since 2026-12-05, not a GitHub fork) built on [beep-projects/SystaPi](https://github.com/beep-projects/SystaPi), GPL-3.0. SystaPi's server code sits in `SystaRESTServer/` with small changes; its README is `SYSTAPI.md`. Changes are not sent upstream.
+Standalone repo (fresh history since 2026-12-05, not a GitHub fork) built on [beep-projects/SystaPi](https://github.com/beep-projects/SystaPi), GPL-3.0. SystaPi's S-Touch core sits in `web/src/main/java/de/freaklamarsch/systarest/` (its tests in `web/src/test/java/de/freaklamarsch/systarest/tests/`) with small changes; SystaPi's REST server was left out (2026-12-06). Its README is `SYSTAPI.md`. Changes are not sent upstream.
 
 ## Goal
 
@@ -30,13 +30,12 @@ Home Assistant integration is deferred.
 
 ## Layout
 
-- `SystaRESTServer/`: upstream Java server (Jersey, JDK HTTP server). `STouchRESTAPI` = app emulation; `SystaRESTAPI` = fake SystaWeb portal data, which we don't use because the controller isn't redirected to us.
 - `web/`: the new **Vaadin 25.3 + Spring Boot 4.1 + Java 25** app, scaffolded from start.vaadin.com, built with **Gradle 9.9.3** (Kotlin DSL, version catalog `gradle/libs.versions.toml`). Package `io.github.comdotlinux`. The starter samples (`examplefeature`, `base/ui`, JPA/H2) and Maven files were left out of this repo.
 - `helpers/`, `resources/`, `docs/`: upstream material. `resources/protocols.md` covers the reverse-engineering notes.
 
 ## Web app design (decided)
 
-- **Embed, don't call over HTTP:** the Vaadin app compiles SystaPi's core classes (`FakeSTouch`, `FakeSTouchDisplay`, `STouchProtocol`, `DeviceTouchSearch`, `RTree*`, `ColorNamer`) from `SystaRESTServer/src` into the same JVM. It never exposes SystaPi's REST endpoints, so there is no unauthenticated `/touch` that bypasses the lock.
+- **Embed, don't call over HTTP:** the Vaadin app contains SystaPi's core classes (`FakeSTouch`, `FakeSTouchDisplay`, `STouchProtocol`, `DeviceTouchSearch`, `RTree*`, `ColorNamer`) in the same JVM. SystaPi's REST endpoints aren't in this repo, so there is no unauthenticated `/touch` that bypasses the lock.
 - **Singleton session service:** connects only while someone holds the edit lock, or while a value reading (menu tour) is due and someone is viewing. It disconnects as soon as neither applies, so the official app works the rest of the time. It reconnects when the controller goes silent.
 - **Edit lock service:** one holder at a time, idle expiry, holder identity never sent to other clients.
 - **UI:** a Vaadin view that renders the screen with correct alignment and turns clicks on it into taps for the lock holder. Vaadin components handle the lock controls and status. `@Push` sends updates to every viewer.
@@ -44,26 +43,18 @@ Home Assistant integration is deferred.
 
 ## Build and run
 
-SystaPi server (spike/reference), from `SystaRESTServer/`:
-
-```
-mkdir out-N && javac -encoding utf8 -d out-N -classpath 'lib/*' src/de/freaklamarsch/systarest/*.java
-printf 'RESTAPI_INTERFACE=lo\nRESTAPI_PORT=1337\nPARADIGMA_INTERFACE=wlp0s20f0u1i2\n' > out-N/SystaREST.properties
-STOUCH_TARGET_IP=192.168.10.100 java -cp 'out-N:lib/*' de.freaklamarsch.systarest.SystaRESTServer
-```
-
 Vaadin app, from `web/`: `STOUCH_TARGET_IP=192.168.10.100 SERVER_PORT=8095 ./gradlew bootRun --args='--vaadin.launch-browser=false --stouch.values-file=dev-values.json'`. Tests: `./gradlew test`. Jar: `./gradlew build` (Vaadin production bundle, `build/libs/`). Ports 8080, 8081 and 8090 are taken on the dev laptop. Opening the page triggers a reading (menu tour, about 30 navigation taps, about 1 min) when one is due, then disconnects; Take control connects for the lock holder. It also disconnects on shutdown. `--stouch.values-file` (dev only, `web/dev-values.json` is gitignored): the last complete reading is saved there and loaded on start, so a restart within `stouch.tour-every` shows the values without reading the menus again. Stop it with `kill -TERM <app pid>` so `@PreDestroy` disconnects.
 
 Raspberry Pi (`ssh rpi0h`, Pi Zero 2W, Debian 13, 415 MB RAM): `wlan0` on the home WiFi (192.168.0.108, default route), `wlan1` = the rtw89 dongle on `CONTROLLER-WIFI_5G` (profile `wavlink-5g`, priority 10; `wavlink-24g` kept as fallback; both `ipv4.never-default yes`). Temurin JRE 25 in `/opt/jre25` (trixie ships only 21). The app runs as systemd unit `systa-web` (`DynamicUser`, `-Xmx180m -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1`, `SERVER_ADDRESS=192.168.0.108`, `SERVER_PORT=8095`, `STOUCH_VALUES_FILE=/var/lib/systa-web/values.json` with `StateDirectory=systa-web`, SIGTERM on stop) from the extracted jar in `/opt/systa-web/app/`: our code in `systa-web-1.0-SNAPSHOT.jar` (~3 MB), dependencies in `lib/`. Starts in ~22 s. Deploy from `web/`: `./gradlew build`, then `java -Djarmode=tools -jar build/libs/systa-web-1.0-SNAPSHOT.jar extract --destination build/extracted-N`, `rsync -a build/extracted-N/ rpi0h:/opt/systa-web/app/` (usually only the app jar is sent, under a second), `ssh rpi0h sudo systemctl restart systa-web`. Never copy to the Pi's `/tmp`: it is a 208 MB tmpfs in RAM, and filling it starved the app (swap full). Opening `http://192.168.0.108:8095` from the home LAN starts a reading when one is due.
 
-Code map (`web/`): `CloudflareAccessFilter` + `SecurityConfig` (who is viewer or admin, see Auth), `stouch/ControllerSession` (the one S-Touch session, worker thread, shared signals, connection policy in `wanted()`), `stouch/MenuTour` (pure state machine for the value-reading walk; button ids recorded in its `ROUTE`), `stouch/EditLock` (3 min idle expiry), `stouch/ui/ScreenView` (route `""`, no layout, phone first; dashboard by default, live screen only for the lock holder), `stouch/ui/Dashboard` (cards and gauges parsed from the tour's screen texts by label position; needs the controller in English), `de/freaklamarsch/systarest/ScreenTexts` (screen texts in reading order; in SystaPi's package because the object tree is package-private), upstream `STouchCanvas` (the pixels). The `sourceSets` block in `build.gradle.kts` lists the upstream classes that get compiled from `../SystaRESTServer/src`.
+Code map (`web/`): `CloudflareAccessFilter` + `SecurityConfig` (who is viewer or admin, see Auth), `stouch/ControllerSession` (the one S-Touch session, worker thread, shared signals, connection policy in `wanted()`), `stouch/MenuTour` (pure state machine for the value-reading walk; button ids recorded in its `ROUTE`), `stouch/EditLock` (3 min idle expiry), `stouch/ui/ScreenView` (route `""`, no layout, phone first; dashboard by default, live screen only for the lock holder), `stouch/ui/Dashboard` (cards and gauges parsed from the tour's screen texts by label position; needs the controller in English), `de/freaklamarsch/systarest/ScreenTexts` (screen texts in reading order; in SystaPi's package because the object tree is package-private), upstream `STouchCanvas` (the pixels). The upstream classes live in `web/src/main/java/de/freaklamarsch/systarest/`.
 
 ## Rules
 
 - **Never call `/stouchrest/findsystacomfort`.** It prints the S-Touch UDP password. Don't log or print `DeviceTouchDeviceInfo.password` anywhere.
 - **Every tap changes the real heating for the whole house.** Ask before sending any touch. Read-only work (connect, screen, objecttree, disconnect) is fine.
 - **While connected, the official app is locked out.** Disconnect when done testing.
-- **Don't run upstream `build.sh`:** it does `rm -rf ./bin/*`. Compile into a fresh `out-N/` instead. File deletion is off-limits on this machine; build output dirs are gitignored.
+- File deletion is off-limits on this machine; build output dirs are gitignored.
 - Keep changes to SystaPi's files small. Each changed upstream file carries a dated "Modified … for systa-web" notice under its header (GPL-3.0 §5a): add or update it when changing one, and keep the README's list of modified files current. New files get `// SPDX-License-Identifier: GPL-3.0-or-later`.
 - Never commit captured controller resources or menu recordings (`tour-record*/`): they are Paradigma's bitmaps.
 - Commits carry no Claude session links or attribution lines.
