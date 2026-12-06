@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Runs loadtest/viewers.js from a laptop on the home LAN and samples the Pi every 5 s into a CSV:
 # app memory (RSS, swap), app CPU (% of one core), load, free memory and open connections to the app.
-# A watchdog stops k6 (SIGINT, so it still writes its summary) before the Pi runs out of memory.
+# A watchdog stops k6 (SIGINT, so it still writes its summary) before the Pi runs out of memory: when free memory
+# and free swap together drop under 40 MB (a full swap alone is harmless while RAM is free).
 #
 #   loadtest/run.sh [out-dir]        env: BASE_URL, STEPS, STEP_SECONDS, PI (ssh host, default rpi0h)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=${1:-loadtest/results-$(date +%Y%m%d-%H%M%S)}
 PI=${PI:-rpi0h}
-MIN_AVAILABLE_MB=30
-MIN_SWAP_FREE_MB=15
+MIN_HEADROOM_MB=40
 mkdir -p "$OUT"
 
 sample() { # one CSV line per 5 s from the Pi, until killed
@@ -39,7 +39,7 @@ while kill -0 $K6 2>/dev/null; do
     IFS=, read -r t rss swap cpu load avail swapfree conns <<<"$last"
     [ "$t" = time ] && continue
     echo "$last"
-    if [ "$avail" -lt $MIN_AVAILABLE_MB ] || [ "$swapfree" -lt $MIN_SWAP_FREE_MB ]; then
+    if [ $((avail + swapfree)) -lt $MIN_HEADROOM_MB ]; then
         echo "WATCHDOG: the Pi is running out of memory (available $avail MB, swap free $swapfree MB), stopping k6" | tee -a "$OUT/k6.log"
         kill -INT $K6 2>/dev/null || true
     fi
