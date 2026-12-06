@@ -21,11 +21,11 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
 2. Find their attempt under Zero Trust → Logs → Access. It shows the exact email they used, including Apple relay addresses (`@privaterelay.appleid.com`).
 3. From the repo root:
    ```
-   cloudflare/heating-people.sh view    someone@example.com   # let them in, view only
-   cloudflare/heating-people.sh admin   someone@example.com   # promote: may operate (Take control)
-   cloudflare/heating-people.sh unadmin someone@example.com   # back to view only
-   cloudflare/heating-people.sh remove  someone@example.com   # out completely
-   cloudflare/heating-people.sh list                          # who is in which group
+   cloudflare/manage-access.sh view    someone@example.com   # let them in, view only
+   cloudflare/manage-access.sh admin   someone@example.com   # promote: may operate (Take control)
+   cloudflare/manage-access.sh unadmin someone@example.com   # back to view only
+   cloudflare/manage-access.sh remove  someone@example.com   # out completely
+   cloudflare/manage-access.sh list                          # who is in which group
    ```
    Admin takes effect the next time they press Take control. Taking it away ends their admin rights within 15 min.
 4. In the dashboard instead: Zero Trust → Access controls → Rule groups → **Heating viewers** / **Heating admins** → Edit → add or remove an "Emails" value.

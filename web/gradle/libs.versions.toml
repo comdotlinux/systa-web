@@ -8,7 +8,7 @@ graalvm-native = "1.1.18"
 # BOMs
 vaadin-bom = { module = "com.vaadin:vaadin-bom", version.ref = "vaadin" }
 # Versions below come from the Spring Boot and Vaadin BOMs, as in pom.xml
-vaadin = { module = "com.vaadin:vaadin" }
+vaadin-core = { module = "com.vaadin:vaadin-core" }
 vaadin-dev = { module = "com.vaadin:vaadin-dev" }
 vaadin-spring-boot-starter = { module = "com.vaadin:vaadin-spring-boot-starter" }
 hilla-spring-boot-starter = { module = "com.vaadin:hilla-spring-boot-starter" }

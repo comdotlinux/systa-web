@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Who may use the heating page: the Cloudflare Access groups "Heating viewers" and "Heating admins".
 #
-#   cloudflare/heating-people.sh list                 who is in which group
-#   cloudflare/heating-people.sh view    <email>      let them in, view only
-#   cloudflare/heating-people.sh admin   <email>      view + operate (Take control)
-#   cloudflare/heating-people.sh unadmin <email>      back to view only (ends within 15 min)
-#   cloudflare/heating-people.sh remove  <email>      out of both groups
+#   cloudflare/manage-access.sh list                 who is in which group
+#   cloudflare/manage-access.sh view    <email>      let them in, view only
+#   cloudflare/manage-access.sh admin   <email>      view + operate (Take control)
+#   cloudflare/manage-access.sh unadmin <email>      back to view only (ends within 15 min)
+#   cloudflare/manage-access.sh remove  <email>      out of both groups
 #
 # Find the exact email a person used (Apple relay addresses too) under Zero Trust -> Logs -> Access after they tried
 # to log in. Uses the cf CLI from mise and its login (`cf auth login` if a command says you are not logged in).

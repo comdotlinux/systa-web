@@ -32,8 +32,8 @@ dependencyManagement {
 }
 
 dependencies {
-    // Replace vaadin with vaadin-core to use only free components
-    implementation(libs.vaadin)
+    // Only the free (Apache-2.0) components: the full platform bundles commercial ones that don't fit GPL-3.0
+    implementation(libs.vaadin.core)
     // The pom's <optional>: on the bootRun and test classpaths, left out of the boot jar
     testAndDevelopmentOnly(libs.vaadin.dev)
     implementation(libs.vaadin.spring.boot.starter)
@@ -55,8 +55,7 @@ sourceSets {
             srcDir("../SystaRESTServer/src")
             // Only the S-Touch core: never SystaPi's REST endpoints, which would bypass the edit lock
             include(
-                "io/github/comdotlinux/**/*.java",
-                "de/freaklamarsch/systarest/ScreenSvg.java",
+                "io/github/comdotlinux/**/*.java", // the include list covers the whole source set, our code too
                 "de/freaklamarsch/systarest/ScreenTexts.java",
                 "de/freaklamarsch/systarest/STouchCanvas.java",
                 "de/freaklamarsch/systarest/FakeSTouch.java",

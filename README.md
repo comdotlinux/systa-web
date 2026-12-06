@@ -12,4 +12,6 @@ The app lives in `web/` (Vaadin 25.3, Spring Boot 4.1, Java 25, Gradle). See `CL
 
 This project builds on [SystaPi](https://github.com/beep-projects/SystaPi) by beep-projects, which reverse-engineered the S-Touch protocol. Its server code is included in `SystaRESTServer/` (with small changes) and its README is kept as `SYSTAPI.md`; `docs/`, `helpers/` and `resources/` are SystaPi's material as well.
 
-Licensed under the GNU General Public License v3.0, as SystaPi is: see `LICENSE`.
+Based on SystaPi commit `827b95b` (2026-04-03). Modified upstream files: `DeviceTouchSearch.java`, `FakeSTouch.java`, `FakeSTouchDisplay.java`, `STouchProtocol.java`; `STouchCanvas.java` and `web/.../ScreenTexts.java` are new. Each modified file carries a dated notice.
+
+Licensed under the GNU General Public License v3.0 or later, as SystaPi is: see `LICENSE`. The web UI uses only Vaadin's free components (`vaadin-core`, Apache-2.0).

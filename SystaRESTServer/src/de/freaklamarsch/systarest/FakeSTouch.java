@@ -2,6 +2,7 @@
 * Copyright (c) 2025, The beep-projects contributors
 * this file originated from https://github.com/beep-projects
 * Do not remove the lines above.
+* Modified 2026-12-05 by Guruprasad Kulkarni for systa-web: draws fonts and symbols on STouchCanvas, accepts the resource upload, no UDP password in the debug line.
 * This program is free software: you can redistribute it and/or modify
 * it under the terms of the GNU General Public License as published by
 * the Free Software Foundation, either version 3 of the License, or

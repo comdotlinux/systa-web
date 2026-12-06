@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Originated from https://github.com/beep-projects/SystaPi (The beep-projects contributors).
+// Modified 2026-12-05 by Guruprasad Kulkarni for systa-web: texts keep their raw, untrimmed bytes for drawing.
 package de.freaklamarsch.systarest;
 
 import java.awt.Color;

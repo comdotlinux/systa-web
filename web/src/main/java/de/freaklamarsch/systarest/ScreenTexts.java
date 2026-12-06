@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Written for systa-web, not part of upstream SystaPi.
 package de.freaklamarsch.systarest;
 
 import de.freaklamarsch.systarest.FakeSTouchDisplay.DisplayButton;
