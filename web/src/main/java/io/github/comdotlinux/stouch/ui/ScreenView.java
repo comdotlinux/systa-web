@@ -29,6 +29,7 @@ import io.github.comdotlinux.stouch.ControllerSession;
 import io.github.comdotlinux.stouch.ControllerSession.Status;
 import io.github.comdotlinux.stouch.EditLock;
 import jakarta.annotation.security.PermitAll;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
@@ -184,7 +185,6 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         valuesBox.getElement().getClassList().bind("busy", holder.map(ControllerSession.TOUR::equals));
 
         // the same interval drives the tour, so this line can't drift from what the server does
-        long every = session.tourEvery().toMinutes();
         var lastRead = new Span();
         lastRead.addClassName("last-read");
         lastRead.bindText(session.lastTour());
@@ -194,7 +194,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         ago.bindText(session.minutesSinceRead().map(this::ago));
         var last = new Span(lastLabel, lastRead, ago);
         last.bindVisible(session.lastTour().map(t -> !t.isEmpty()));
-        var tourInfo = new Span(new Span(getTranslation("tour.every", every)), last);
+        var tourInfo = new Span(new Span(getTranslation("tour.every", span(session.tourEvery()), span(session.freshFor()))), last);
         tourInfo.addClassName("tour-info");
 
         var lang = new Button(getLocale().getLanguage().equals("en") ? "DE" : "EN", e -> {
@@ -448,4 +448,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     private SvgIcon themeIcon() {
         return new SvgIcon(dark ? "images/sun.svg" : "images/moon.svg");
     }
+
+    /** "3 h" or "45 min" */
+    private static String span(Duration d) {
+        return d.toMinutes() % 60 == 0 ? d.toHours() + " h" : d.toMinutes() + " min";
+    }
+
 }
