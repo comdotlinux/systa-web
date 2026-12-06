@@ -1,3 +1,5 @@
+Superseded by docs/auth-cloudflare.md (2026-12-06)
+
 # Auth: Pangolin in front, admins operate, everyone else views
 
 Status: design only, nothing implemented. Updated the same day: the home LAN gets access without login (view only by default). Researched 2026-12-06 against Pangolin 1.27.2 (latest tag; 1.28.0-rc.0 exists), Badger `main`, Spring Security 7.1.3 sources and Vaadin 25.3.7 javadoc/docs.

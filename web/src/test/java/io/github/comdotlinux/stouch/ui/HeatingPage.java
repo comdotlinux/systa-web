@@ -80,6 +80,10 @@ class HeatingPage {
         return window.findDiv().withClassName("values").component().hasClassName("busy");
     }
 
+    boolean showsReadNow() {
+        return window.findButton().withClassName("read-now").exists();
+    }
+
     boolean showsValues() {
         return window.findDiv().withClassName("values").exists();
     }
@@ -88,6 +92,23 @@ class HeatingPage {
 
     void clickToggle() {
         window.findButton().withClassName("toggle").click();
+    }
+
+    boolean showsToggle() {
+        return window.findButton().withClassName("toggle").exists();
+    }
+
+    boolean showsLanNote() {
+        return window.findSpan().withClassName("lan-note").exists();
+    }
+
+    /** Where the page sent the browser with {@code Page.setLocation}, or null; reads (and drops) the pending JS. */
+    String requestedLocation() {
+        return window.getUI().getInternals().dumpPendingJavaScriptInvocations().stream()
+                .map(pending -> pending.getInvocation())
+                .filter(js -> js.getExpression().contains("window.open"))
+                .map(js -> String.valueOf(js.getParameters().getFirst()))
+                .findFirst().orElse(null);
     }
 
     String toggleText() {

@@ -5,6 +5,8 @@ import com.vaadin.flow.signals.shared.SharedValueSignal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -30,9 +32,12 @@ public class EditLock {
         this.clock = clock;
     }
 
-    /** Takes the lock if nobody holds it, or renews it for its holder. */
+    /** Takes the lock if nobody holds it, or renews it for its holder; only for admins and the tour. */
     public synchronized boolean acquire(String who) {
         expire();
+        if (!mayHold(who)) {
+            return false;
+        }
         if (holder != null && !holder.equals(who)) {
             return false;
         }
@@ -41,10 +46,14 @@ public class EditLock {
         return true;
     }
 
-    /** Keeps the lock alive for its holder; {@code false} if {@code who} does not hold it. */
+    /** Keeps the lock alive for its holder; {@code false} if {@code who} does not hold it; released if the caller is no longer admin. */
     public synchronized boolean renew(String who) {
         expire();
         if (holder == null || !holder.equals(who)) {
+            return false;
+        }
+        if (!mayHold(who)) {
+            setHolder(null); // elevation ran out: free the lock now, not after the idle expiry
             return false;
         }
         lastActivity = clock.instant();
@@ -62,6 +71,17 @@ public class EditLock {
         if (holder != null && clock.instant().isAfter(lastActivity.plus(IDLE))) {
             setHolder(null);
         }
+    }
+
+    /** True if the current request's caller may operate the heating (ADMIN, see CloudflareAccessFilter). */
+    public static boolean callerIsAdmin() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    // the tour runs on the session worker, without a caller; no browser can choose its token
+    private static boolean mayHold(String who) {
+        return ControllerSession.TOUR.equals(who) || callerIsAdmin();
     }
 
     /** Raw holder tokens: never bind this to a client directly, map it to "you / someone else / nobody". */

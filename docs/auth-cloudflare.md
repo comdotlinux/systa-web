@@ -1,0 +1,114 @@
+# Auth: Cloudflare Access in front, elevated admins operate, everyone else views
+
+Status: implemented 2026-12-06 (`web/`), tests pass, not deployed. Supersedes `docs/auth-pangolin.md`, whose sections on enforcement in `EditLock` and admin-only Read now still describe the code.
+
+## Topology
+
+```
+browser --HTTPS--> Cloudflare Access (login; adds Cf-Access-Jwt-Assertion)
+                       | tunnel
+                       v
+        Pi: cloudflared --HTTP--> 192.168.0.108:8095  systa-web (CloudflareAccessFilter)
+home LAN 192.168.0.0/24 ----------^  (no Cloudflare, no header)
+```
+
+- Two Access apps on the same host:
+  - viewer app on `/*` (AUD `70965e04…`)
+  - admin app on `/elevate` (AUD `8db89e48…`): only the "Heating admins" group passes, 15 min session
+- Every proxied request carries an RS256 JWT in `Cf-Access-Jwt-Assertion`. Keys: `https://kulkarni.cloudflareaccess.com/cdn-cgi/access/certs`, issuer `https://kulkarni.cloudflareaccess.com`.
+- The app binds `192.168.0.108`. cloudflared on the Pi therefore connects from that address, which equals `request.getLocalAddr()`.
+
+## Who is the caller (per request, fail closed)
+
+`CloudflareAccessFilter` runs before Spring Security (servlet filter order -101) on every request, including Vaadin internals and static files:
+
+| Request | Caller | Roles |
+|---|---|---|
+| Valid JWT: signature (JWKS), `iss`, `exp`/`nbf`, `aud` contains the viewer or the admin AUD | `email` claim | USER, plus ADMIN while the session holds a valid elevation for the same email |
+| No header, remote address in `systa.lan-cidr`, not the Pi's own address, not loopback | `lan` | USER, never ADMIN |
+| Header present, but not from this host (the Pi's own address or loopback, where cloudflared connects) | none | 403 on every path, never the LAN rule |
+| Header from this host but invalid (or JWKS unreachable) | none | 401 |
+| Anything else: other subnets (wavlink 192.168.10.x), the Pi's own address or loopback without a header, a valid JWT without `email` | none | 403 |
+
+- The identity goes into a request attribute (`RequestAttributeSecurityContextRepository`, also set as the chain's repository). Nothing is saved in the HTTP session except the elevation.
+- Vaadin's `VaadinAwareSecurityContextHolderStrategy.getContext()` looks first for `SPRING_SECURITY_CONTEXT` in the HTTP session of the current `VaadinSession`, then in its thread-local (read in vaadin-spring 25.3.9 source). The session attribute is never set (the HTTP test asserts this), so:
+  - during an XHR request, the thread-local holds what the filter decided
+  - in a push websocket frame no filter runs, the context is empty, and `EditLock` refuses (fail closed)
+- `@Push(transport = WEBSOCKET_XHR)` is pinned, so every click is an XHR that carries the JWT.
+- Vaadin's default permit matchers don't matter: the filter refuses before Spring Security runs. The HTTP test covers `/?v-r=init`, `/VAADIN/…`, `sw.js`, the manifest and the icons from 10.0.0.1.
+
+## `/elevate` flow
+
+1. A viewer clicks Take control. `ScreenView` sees no ADMIN and sends the browser to `/elevate`.
+2. Cloudflare's admin app checks the group and the login (15 min), then forwards the request with the admin app's JWT.
+3. The filter handles `GET /elevate` itself, not through a Vaadin route:
+   - it requires a valid JWT whose `aud` contains the admin AUD (otherwise 403, no flag)
+   - it calls `changeSessionId()` against session fixation
+   - it stores `Elevation(email, min(JWT exp, now + 15 min))` in the session
+   - it answers 302 to `/`
+4. Later requests carry the viewer JWT. ADMIN counts only while the email matches and the elevation hasn't expired. Otherwise the filter drops it.
+
+No `Sec-Fetch-Site` check on `/elevate`. Per the Fetch Metadata spec ("To set the Sec-Fetch-Site header"), the value turns `cross-site` as soon as any URL in the request's redirect chain is not same-site with the request's origin. The chain passes through `kulkarni.cloudflareaccess.com`, and a login there starts a new navigation from that origin. So the legitimate final request to `/elevate` is `cross-site`. The check would block the real flow and protects little: `/elevate` only marks the caller's own session, and only with an admin JWT.
+
+## Enforcement
+
+- `EditLock.acquire/renew(who)` return false unless `who == ControllerSession.TOUR` or the caller has ADMIN (`EditLock.callerIsAdmin()`). When the holder itself renews without ADMIN (elevation expired), the lock is released at once. `release` stays unchecked. `tap` goes through `renew`.
+- `ControllerSession.readNow()` refuses non-admins.
+- What each caller sees in `ScreenView` (`@PermitAll`, `AuthenticationContext`):
+  - admin: as before
+  - Cloudflare viewer: Take control (leads to `/elevate`), no Read now
+  - LAN: neither button, the note `lock.lan` instead
+- The native screen still shows only for the lock holder.
+
+## Config (`application.properties`, env overrides, e.g. `SYSTA_ACCESS_AUD`)
+
+| Property | Default |
+|---|---|
+| `systa.access.team-domain` | `kulkarni.cloudflareaccess.com` |
+| `systa.access.aud` | viewer AUD (empty: no JWT accepted) |
+| `systa.access.admin-aud` | admin AUD (empty: nobody can elevate) |
+| `systa.lan-cidr` | `192.168.0.0/24` |
+| `systa.dev-roles` | `USER,ADMIN` (dev profile only) |
+
+- **Never set `server.forward-headers-strategy`.** The LAN rule trusts the TCP peer address; with forwarded headers a client could claim another address.
+- JWKS is fetched on the first JWT, not at startup. The LAN works without internet.
+- Dev: `--spring.profiles.active=dev` makes loopback requests without a JWT the user `dev` with `systa.dev-roles`. Startup fails if `server.address` is not a loopback address.
+- Pi: no unit change needed (`SERVER_ADDRESS=192.168.0.108` stays).
+
+## Tests (`./gradlew test`, 117)
+
+- `CloudflareAccessFilterTest`: the filter with the production validator on a test RSA key. Covers:
+  - valid viewer
+  - another team app's AUD, wrong issuer, expired, foreign key, empty AUDs: all 401
+  - LAN gets `lan`/USER; LAN with any JWT (forged, valid viewer, valid admin on `/elevate`) gets 403; a JWT counts from the Pi's address and loopback only
+  - the Pi's own address, 10.0.0.1, 192.168.10.20 and loopback get 403
+  - dev profile identity and its startup check
+  - `/elevate`: admin AUD sets the flag, changes the session id, redirects, and the next viewer JWT gets ADMIN; the flag ends with the admin JWT's `exp`
+  - refused without a flag: viewer AUD on `/elevate`, LAN on `/elevate`
+  - no ADMIN: a flag with another email, an expired flag, the LAN with a flag
+- `SecurityHttpTest`: our filter + the real `springSecurityFilterChain` + a recording servlet, inside the Spring context. Covers:
+  - the status codes per address and path
+  - a session cookie without a header from outside the LAN is refused
+  - no security context in the session after an admin request
+- `ContainerAccessTest` (`RANDOM_PORT`, real Tomcat and filter order, loopback): no JWT gives 403, a test-key JWT gives 200.
+- `EditLockTest`: USER can neither acquire nor renew; TOUR works without a caller; a holder downgraded to USER loses the lock on the next renew; a viewer renewing someone else's lock doesn't free it.
+- `ControllerSessionTest`: `readNow()` refuses USER and no caller (never started, never connects).
+- Browserless (`SpringBrowserlessApplicationContext.createSecured`): the existing stories run as admin. `WhoMayOperateTest` covers:
+  - the viewer's Take control requests `/elevate`
+  - the LAN sees no buttons and the note (EN and DE)
+  - a viewer never gets the lock or a tap
+- No test talks to the controller (`ControllerSession` is a Mockito mock) or to Cloudflare (`CloudflareTokens` replaces the decoder in every Spring test).
+
+## Residual risks
+
+- JWTs count only from the Pi itself, so a leaked JWT can't be replayed from the LAN. Someone with a shell on the Pi could replay one until it expires (an admin JWT on `/elevate`: up to 15 min of admin). Same accepted SSH risk as before.
+- LAN addresses can be faked only by someone already on the LAN, who gets view only.
+- Refusals (401, 403 by address, refused elevations) are logged at INFO with the address and at most the email, never the token.
+- `server.servlet.session.timeout=2m`: closing the tab for more than 2 min drops the elevation. Take control re-elevates; with a live Cloudflare admin session that needs no new login.
+- A holder whose elevation expires loses the lock on their next tap.
+- **[unverified]**:
+  - Cloudflare's JWT `typ` header (absent or `JWT` pass)
+  - that cloudflared really connects from `192.168.0.108`
+  - JWKS key rotation (Nimbus refetches on an unknown `kid`)
+  - push behaviour live
+  - PWA install through Access (the manifest fetch has no cookies)

@@ -40,6 +40,9 @@ dependencies {
     implementation(libs.hilla.spring.boot.starter)
     // FakeSTouchDisplay (embedded SystaPi core) imports jakarta.json
     implementation(libs.jakarta.json.api)
+    // Cloudflare Access in front: per-request identity from its JWT (SecurityConfig)
+    implementation(libs.spring.boot.starter.security)
+    implementation(libs.spring.security.oauth2.jose)
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.browserless.test.spring)
     testRuntimeOnly(libs.junit.platform.launcher)

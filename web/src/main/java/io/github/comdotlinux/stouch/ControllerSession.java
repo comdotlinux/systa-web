@@ -222,10 +222,11 @@ public class ControllerSession {
      * Makes a reading of the values due now instead of after {@link #tourEvery}. It starts on the next tick while
      * someone views the page.
      *
-     * @return {@code false} if a reading is running or someone has control
+     * @return {@code false} if the caller is not admin, a reading is running or someone has control
      */
     public boolean readNow() {
-        if (lock.holder().peek() != null) {
+        // it locks the official app out and taps the real controller, so admins only
+        if (!EditLock.callerIsAdmin() || lock.holder().peek() != null) {
             return false;
         }
         worker.execute(() -> nextTour = Instant.EPOCH); // nextTour belongs to the worker thread

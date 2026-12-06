@@ -21,17 +21,22 @@ import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.signals.Signal;
 import com.vaadin.flow.shared.Registration;
+import com.vaadin.flow.spring.security.AuthenticationContext;
+import io.github.comdotlinux.CloudflareAccessFilter;
 import io.github.comdotlinux.stouch.ControllerSession;
 import io.github.comdotlinux.stouch.ControllerSession.Status;
 import io.github.comdotlinux.stouch.EditLock;
+import jakarta.annotation.security.PermitAll;
 import java.util.Locale;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The controller screen, live for everyone. Only the edit-lock holder's taps reach the controller.
+ * The controller screen, live for everyone. Only the edit-lock holder's taps reach the controller, and only admins can
+ * hold the lock: Cloudflare viewers are sent to {@code /elevate} for it, the home LAN only views.
  */
 @Route(value = "", autoLayout = false)
+@PermitAll
 @PageTitle("Heizung")
 public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
 
@@ -45,14 +50,19 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
     private final String me = UUID.randomUUID().toString();
     private final ControllerSession session;
     private final EditLock lock;
+    /** Who opened the page, from CloudflareAccessFilter; the edit lock checks again on every click. */
+    private final boolean admin;
+    private final boolean lan;
     private boolean dark;
     private Dialog logDialog;
     /** The current build's theme button; the stored scheme arrives after the first build. */
     private Button theme;
 
-    ScreenView(ControllerSession session, EditLock lock) {
+    ScreenView(ControllerSession session, EditLock lock, AuthenticationContext auth) {
         this.session = session;
         this.lock = lock;
+        this.admin = auth.hasRole("ADMIN");
+        this.lan = !admin && auth.getPrincipalName().filter(CloudflareAccessFilter.LAN_USER::equals).isPresent();
         addClassName("screen-view");
         setPadding(false);
         setSpacing(false);
@@ -174,6 +184,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         readNow.setTooltipText(getTranslation("header.read-now"));
         readNow.bindEnabled(holder.map(h -> h == null));
         readNow.getElement().getClassList().bind("busy", holder.map(ControllerSession.TOUR::equals));
+        readNow.setVisible(admin);
         var tourRow = new Div(tourInfo, readNow);
         tourRow.addClassName("tour-row");
 
@@ -204,6 +215,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         toggle.addClickListener(event -> {
             if (me.equals(holder.peek())) {
                 lock.release(me);
+            } else if (!EditLock.callerIsAdmin()) {
+                // Cloudflare asks for the admin login there and sends the browser back elevated
+                UI.getCurrent().getPage().setLocation("/elevate");
             } else if (!lock.acquire(me)) {
                 Notification.show(getTranslation("notify.taken"));
             }
@@ -211,6 +225,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         toggle.addClassName("toggle");
         toggle.addThemeVariants(ButtonVariant.PRIMARY);
         toggle.bindEnabled(holder.map(h -> h == null || me.equals(h)));
+        toggle.setVisible(!lan);
+        var lanNote = new Span(getTranslation("lock.lan"));
+        lanNote.addClassName("lan-note");
+        lanNote.setVisible(lan);
 
         // the live screen is only for operating: shown to the lock holder, everyone else sees the values
         panes.bindVisible(editing);
@@ -228,7 +246,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
         statusRow.addClassName("status-row");
         var statusTexts = new Div(statusRow, tourRow);
         statusTexts.addClassName("status-texts");
-        var control = new Div(lockInfo, toggle);
+        var control = new Div(lockInfo, toggle, lanNote);
         control.addClassName("control");
         var switches = new Div(log, lang, theme);
         switches.addClassName("switches");
@@ -247,7 +265,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver {
     /** A tap on the screen image, at a position in the controller's 320x240 coordinates; package-private for tests. */
     void tap(int x, int y) {
         if (!session.tap(me, x, y)) {
-            Notification.show(getTranslation(me.equals(lock.holder().peek()) ? "notify.not-connected" : "notify.take-control"));
+            // a holder whose admin elevation ran out is refused like someone without the lock
+            boolean holding = me.equals(lock.holder().peek()) && EditLock.callerIsAdmin();
+            Notification.show(getTranslation(holding ? "notify.not-connected" : "notify.take-control"));
         }
     }
 

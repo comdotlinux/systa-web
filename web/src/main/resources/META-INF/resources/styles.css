@@ -701,6 +701,13 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     font-size: var(--aura-font-size-s, 0.875rem);
 }
 
+/* home LAN without login: why there is no Take control */
+.screen-view .control .lan-note {
+    margin-inline-start: auto;
+    color: var(--vaadin-text-color-secondary);
+    font-size: var(--aura-font-size-s, 0.875rem);
+}
+
 .screen-view .control .toggle {
     width: auto;
     min-height: 2.5rem;

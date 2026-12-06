@@ -1,6 +1,6 @@
 package io.github.comdotlinux.stouch.ui;
 
-import com.vaadin.browserless.BrowserlessApplicationContext;
+import com.vaadin.browserless.SecuredBrowserlessApplicationContext;
 import com.vaadin.browserless.BrowserlessUserContext;
 import io.github.comdotlinux.stouch.ControllerSession;
 import io.github.comdotlinux.stouch.EditLock;
@@ -13,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.security.core.Authentication;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.vaadin.browserless.TreeOnFailureExtension;
 
@@ -27,7 +28,7 @@ abstract class BrowserlessStoryTest {
     @Autowired
     ApplicationContext spring;
     @Autowired
-    BrowserlessApplicationContext app;
+    SecuredBrowserlessApplicationContext<Authentication> app;
     @Autowired
     EditLock lock;
     @MockitoBean
@@ -50,13 +51,27 @@ abstract class BrowserlessStoryTest {
         users.forEach(BrowserlessUserContext::close);
     }
 
-    /** A resident with the page open in English, in their own browser session. */
+    /** A resident who may operate the heating (an elevated admin), with the page open in English. */
     Resident resident() {
         return resident(Locale.ENGLISH);
     }
 
     Resident resident(Locale language) {
-        var user = app.newUser();
+        return person(language, "alice@example.com", "USER", "ADMIN");
+    }
+
+    /** Logged in through Cloudflare, not elevated: may view, and Take control sends them to the admin login. */
+    Resident viewer() {
+        return person(Locale.ENGLISH, "bob@example.com", "USER");
+    }
+
+    /** On the home LAN without login: may only view. */
+    Resident lanViewer() {
+        return person(Locale.ENGLISH, "lan", "USER");
+    }
+
+    Resident person(Locale language, String name, String... roles) {
+        var user = app.newUser(name, roles);
         users.add(user);
         return new Resident(new HeatingPage(user.newWindow()), language);
     }
