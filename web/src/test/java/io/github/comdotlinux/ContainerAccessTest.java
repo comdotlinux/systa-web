@@ -78,6 +78,37 @@ class ContainerAccessTest {
     }
 
     @Test
+    void the_sign_in_page_is_served_without_a_jwt_and_links_the_three_login_methods() throws Exception {
+        for (String page : List.of("/anmelden", "/login")) {
+            var response = get(page, null);
+
+            assertThat(response.statusCode()).as(page).isEqualTo(200);
+            assertThat(response.headers().firstValue("Content-Type").orElse("")).as(page)
+                    .isEqualToIgnoringCase("text/html;charset=UTF-8");
+            assertThat(response.headers().firstValue("Cache-Control").orElse("")).as(page).contains("no-cache");
+            assertThat(response.body()).as(page).contains("<h1", "Unsere Heizung", "href=\"/signin/apple\"",
+                    "href=\"/signin/google\"", "href=\"/signin/email\"").doesNotContain("VAADIN");
+        }
+        for (String path : List.of("/anmelden/", "/anmelden/x", "/anmeldenx", "/anmelden.html", "/login/", "/login/x",
+                "/loginx", "/login.html")) {
+            assertThat(get(path, null).statusCode()).as(path).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void the_admin_sign_in_page_links_the_three_admin_apps_and_needs_a_jwt() throws Exception {
+        var response = get("/admin", CloudflareTokens.viewer("bob@example.com"));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type").orElse("")).isEqualToIgnoringCase("text/html;charset=UTF-8");
+        assertThat(response.body()).contains("<html lang=\"de\" class=\"admin\">", "Als Admin anmelden",
+                "href=\"/elevate/apple\"", "href=\"/elevate/google\"", "href=\"/elevate/email\"")
+                .doesNotContain("href=\"/signin/");
+        assertThat(get("/admin", null).statusCode()).isEqualTo(403);
+        assertThat(get("/anmelden", null).body()).doesNotContain("<html lang=\"de\" class=\"admin\">", "href=\"/elevate/");
+    }
+
+    @Test
     void loopback_with_a_valid_jwt_gets_through() throws Exception {
         assertThat(get(CloudflareTokens.viewer("bob@example.com"))).isEqualTo(200);
     }

@@ -3,10 +3,12 @@ package io.github.comdotlinux.stouch;
 import de.freaklamarsch.systarest.ScreenTexts.Area;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /**
  * One walk through the controller's value screens, with navigation taps only. Every tap goes to a button id recorded
@@ -42,7 +44,8 @@ final class MenuTour {
     private record Press(int button) implements Step {
     }
 
-    private record Read(String name) implements Step {
+    /** Keeps the screen as {@code name} when its first text is exactly {@code title}. */
+    private record Read(String name, String title) implements Step {
     }
 
     /** Keeps the home screen (room and outside temperature) when the tour starts there. */
@@ -71,21 +74,37 @@ final class MenuTour {
     private static final int NEXT_PAGE = 5; // bottom middle on the tank values (recorded 2026-12-06): the next page
     // never tapped: 23 (edit times on the switching-time screen), 3/4/43/44 (room target and mode)
 
-    private static final List<Step> ROUTE = List.of(new ReadHome(), new ToMenu(),
-            new Press(MENU_HEATING), new Read("Heating circuit"), new Press(TO_MENU),
-            new Press(MENU_HOT_WATER), new Read("Hot water"),
-            new Press(HOT_WATER_PROGRAM), new Read("Hot water program"), new Press(NEXT), new Press(NEXT),
-            new Read("Hot water times 1"), new Press(TO_MENU),
-            new Press(MENU_HOT_WATER), new Press(HOT_WATER_PROGRAM), new Press(DOWN), new Press(NEXT), new Press(NEXT),
-            new Read("Hot water times 2"), new Press(TO_MENU),
-            new Press(MENU_HOT_WATER), new Press(CIRCULATION_PROGRAM), new Read("Circulation program"),
-            new Press(NEXT), new Press(NEXT), new Read("Circulation times"), new Press(TO_MENU),
-            new Press(MENU_SOLAR), new Read("Solar"), new Press(TO_MENU),
-            new Press(MENU_TANK), new Read("Tank"), new Press(MORE), new Press(OPEN), new Read("Tank measurement"),
-            new Press(NEXT_PAGE), new Read("Tank measurement 2"), new Press(NEXT_PAGE), new Read("Tank measurement 3"),
-            new Press(NEXT_PAGE), new Read("Tank measurement 4"), new Press(TO_MENU),
-            new Press(MENU_BOILER), new Read("Boiler"), new Press(MORE), new Press(OPEN), new Read("Boiler meter"),
-            new Press(TO_MENU));
+    /** A part of the walk: from the main menu through some value screens back to it. */
+    private record Section(String name, List<Step> steps) {
+    }
+
+    /** Reaches the main menu; every walk starts with it. */
+    private static final List<Step> PRELUDE = List.of(new ReadHome(), new ToMenu());
+
+    // titles: the first text of each screen, seen on the controller (values file and tap log, 2026-12-07)
+    private static final List<Section> SECTIONS = List.of(
+            new Section("Heating", List.of(new Press(MENU_HEATING), new Read("Heating circuit", "Heating circuit"),
+                    new Press(TO_MENU))),
+            new Section("Hot water", List.of(new Press(MENU_HOT_WATER), new Read("Hot water", "Hot water"),
+                    new Press(HOT_WATER_PROGRAM), new Read("Hot water program", "Hot water prog."), new Press(NEXT),
+                    new Press(NEXT), new Read("Hot water times 1", "Hot water prog."), new Press(TO_MENU))),
+            new Section("Hot water times 2", List.of(new Press(MENU_HOT_WATER), new Press(HOT_WATER_PROGRAM),
+                    new Press(DOWN), new Press(NEXT), new Press(NEXT), new Read("Hot water times 2", "Hot water prog."),
+                    new Press(TO_MENU))),
+            new Section("Circulation", List.of(new Press(MENU_HOT_WATER), new Press(CIRCULATION_PROGRAM),
+                    new Read("Circulation program", "Circulation prog"), new Press(NEXT), new Press(NEXT),
+                    new Read("Circulation times", "Circulation prog"), new Press(TO_MENU))),
+            new Section("Solar", List.of(new Press(MENU_SOLAR), new Read("Solar", "Solar"), new Press(TO_MENU))),
+            new Section("Tank", List.of(new Press(MENU_TANK), new Read("Tank", "Tank"), new Press(MORE),
+                    new Press(OPEN), new Read("Tank measurement", "Tank"), new Press(NEXT_PAGE),
+                    new Read("Tank measurement 2", "Tank"), new Press(NEXT_PAGE), new Read("Tank measurement 3", "Tank"),
+                    new Press(NEXT_PAGE), new Read("Tank measurement 4", "Tank"), new Press(TO_MENU))),
+            new Section("Boiler", List.of(new Press(MENU_BOILER), new Read("Boiler", "Boiler"), new Press(MORE),
+                    new Press(OPEN), new Read("Boiler meter", "Boiler"), new Press(TO_MENU))));
+
+    /** The whole walk: the prelude, then every section. Step numbers count in it, also when a walk skips sections. */
+    private static final List<Step> ROUTE = Stream.concat(PRELUDE.stream(),
+            SECTIONS.stream().flatMap(s -> s.steps().stream())).toList();
 
     /** A screen counts as drawn when it has not changed for this long. */
     static final Duration SETTLE = Duration.ofSeconds(1);
@@ -105,6 +124,7 @@ final class MenuTour {
      */
     static final int LOST_TAP_REPEATS = 2;
 
+    private final int first; // the section this walk starts with after the prelude
     private int next;
     private String lastScreen = "";
     private String previousScreen = ""; // the screen before lastScreen, to tell what keeps changing
@@ -118,15 +138,58 @@ final class MenuTour {
     private Set<Integer> buttonsAtTap = Set.of();
     private int stepAfterTap;
     private int lostTapRepeats;
+    private boolean menuReached; // a settled screen showed the main menu
 
     MenuTour(Instant now) {
+        this(now, 0);
+    }
+
+    /** A walk that reads the sections from {@code first} on: those before it were read (or given up) already. */
+    MenuTour(Instant now, int first) {
+        this.first = first;
         changedAt = now;
         stepStarted = now;
+    }
+
+    /** The index in {@link #ROUTE} of the first step of section {@code section}. */
+    private static int start(int section) {
+        return PRELUDE.size() + SECTIONS.subList(0, section).stream().mapToInt(s -> s.steps().size()).sum();
+    }
+
+    /**
+     * The section that step number {@code step} (as {@link #step()} and the abort messages count) belongs to; a step
+     * of the prelude belongs to the section this walk was going to read.
+     */
+    int section(int step) {
+        int index = step - 1;
+        int section = first;
+        while (section + 1 < SECTIONS.size() && index >= start(section + 1)) {
+            section++;
+        }
+        return section;
+    }
+
+    /**
+     * Whether a stop at {@code step} came before the walk reached the main menu (the prelude, or the first section's
+     * first tap still on the home screen). A later step can only be reached from the main menu.
+     */
+    boolean beforeMenu(int step) {
+        return !menuReached && step <= start(first) + 1;
     }
 
     /** The number of the step the tour is at, counted from 1; 0 before the first. The abort messages use it too. */
     int step() {
         return next;
+    }
+
+    /** How many sections a whole walk reads. */
+    static int sections() {
+        return SECTIONS.size();
+    }
+
+    /** The name of section {@code section} for the log, such as "Solar". */
+    static String sectionName(int section) {
+        return SECTIONS.get(section).name();
     }
 
     /** The number of steps of a whole walk, for "step 5 of 52". */
@@ -136,11 +199,11 @@ final class MenuTour {
 
     /** The lines that differ between two screen descriptions ({@code +new, -gone}), at most 120 characters. */
     static String changed(String before, String after) {
-        Set<String> was = Set.copyOf(before.lines().toList());
-        Set<String> is = Set.copyOf(after.lines().toList());
+        // counts repeated lines: the display can keep an old text below a new one at the same place
+        List<String> gone = new ArrayList<>(before.lines().toList());
         StringBuilder out = new StringBuilder();
-        after.lines().filter(l -> !was.contains(l)).forEach(l -> out.append(out.isEmpty() ? "" : ", ").append('+').append(l.strip()));
-        before.lines().filter(l -> !is.contains(l)).forEach(l -> out.append(out.isEmpty() ? "" : ", ").append('-').append(l.strip()));
+        after.lines().filter(l -> !gone.remove(l)).forEach(l -> out.append(out.isEmpty() ? "" : ", ").append('+').append(l.strip()));
+        gone.forEach(l -> out.append(out.isEmpty() ? "" : ", ").append('-').append(l.strip()));
         return out.length() <= 120 ? out.toString() : out.substring(0, 117) + "...";
     }
 
@@ -152,8 +215,15 @@ final class MenuTour {
         return next(buttons, screen, now, Instant.EPOCH);
     }
 
-    /** @param lastPacket when the controller last sent anything */
     Action next(Map<Integer, Area> buttons, String screen, Instant now, Instant lastPacket) {
+        return next(buttons, screen, screen.lines().findFirst().orElse(""), now, lastPacket);
+    }
+
+    /**
+     * @param title      the first text of the screen in reading order, which a read checks
+     * @param lastPacket when the controller last sent anything
+     */
+    Action next(Map<Integer, Area> buttons, String screen, String title, Instant now, Instant lastPacket) {
         if (!screen.equals(lastScreen)) {
             previousScreen = lastScreen;
             lastScreen = screen;
@@ -167,7 +237,8 @@ final class MenuTour {
             retapped = true;
             return lastTap;
         }
-        if (tapped || now.isBefore(changedAt.plus(SETTLE))) {
+        // an empty screen (the new session's display before the controller draws) is never settled
+        if (tapped || now.isBefore(changedAt.plus(SETTLE)) || buttons.isEmpty()) {
             if (!now.isAfter(stepStarted.plus(STEP_TIMEOUT))) {
                 return new Wait();
             }
@@ -175,22 +246,32 @@ final class MenuTour {
             return new Abort(tapped
                     ? "the screen did not change after the tap at step " + next + (retapped ? " (repeated)" : "")
                             + ", last packet " + Duration.between(lastPacket, now).toMillis() + " ms ago"
+                    : buttons.isEmpty() ? "nothing drawn at step " + next + " after "
+                            + Duration.between(stepStarted, now).toSeconds() + " s"
                     : "the screen did not settle at step " + next + ", " + changes + " changes in "
                             + Duration.between(stepStarted, now).toSeconds() + " s, last change: "
                             + changed(previousScreen, lastScreen));
         }
+        if (buttons.containsKey(MENU_HEATING)) {
+            menuReached = true;
+        }
         if (next == ROUTE.size()) {
             return new Done();
+        }
+        if (next == PRELUDE.size()) {
+            next = start(first); // on the main menu: straight to the first section to read
         }
         Step step = ROUTE.get(next++);
         stepStarted = now;
         changes = 0;
         return switch (step) {
-            case Read read -> new Snapshot(read.name());
+            case Read read when read.title().equals(title) -> new Snapshot(read.name());
+            // the menu's first text is "Heating": a lost tap can leave it where "Heating circuit" is expected
+            case Read read -> new Abort("expected \"" + read.title() + "\", the screen shows \"" + title + "\"");
             case ReadHome _ when buttons.containsKey(HOME_SCREEN) && buttons.containsKey(HOME_MENU) ->
                     new Snapshot("Home");
-            case ReadHome _ -> next(buttons, screen, now, lastPacket);
-            case ToMenu _ when buttons.containsKey(MENU_HEATING) -> next(buttons, screen, now, lastPacket);
+            case ReadHome _ -> next(buttons, screen, title, now, lastPacket);
+            case ToMenu _ when buttons.containsKey(MENU_HEATING) -> next(buttons, screen, title, now, lastPacket);
             case ToMenu _ when buttons.containsKey(HOME_SCREEN) && buttons.containsKey(HOME_MENU) ->
                     tap(buttons, HOME_MENU, now);
             case ToMenu _ when tapLost(buttons) -> repeatTap(buttons, now);

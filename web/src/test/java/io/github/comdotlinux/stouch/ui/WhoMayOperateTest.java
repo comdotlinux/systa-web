@@ -56,7 +56,7 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
         bob.takesControl();
         bob.page.continueToAdminLogin();
 
-        assertThat(bob.page.requestedLocation()).isEqualTo("/elevate");
+        assertThat(bob.page.requestedLocation()).isEqualTo("/admin");
         assertThat(lock.holder().peek()).isNull();
     }
 
@@ -72,7 +72,7 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
         assertThat(bob.page.requestedLocation()).isNull();
         bob.page.continueToAdminLogin();
 
-        assertThat(bob.page.requestedLocation()).isEqualTo("/elevate");
+        assertThat(bob.page.requestedLocation()).isEqualTo("/admin");
         assertThat(bob.page.remembersTheWish(Wish.READ)).isTrue();
         verify(session, never()).readNow();
     }

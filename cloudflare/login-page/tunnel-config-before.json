@@ -1,0 +1,31 @@
+{
+ "config": {
+  "ingress": [
+   {
+    "path": "^/(manifest\\.webmanifest|icons/[A-Za-z0-9-]+\\.png)$",
+    "service": "http://192.168.0.108:8095",
+    "hostname": "wds3331.munich-tech.de"
+   },
+   {
+    "service": "http://192.168.0.108:8095",
+    "hostname": "wds3331.munich-tech.de",
+    "originRequest": {
+     "access": {
+      "audTag": [
+       "70965e045c389676457bc6204b17d5a168fe5c3e8a3b57549663a06e77d49d61",
+       "8db89e488c8cc5ce511e2f2f489c3ab90fd88ca1ea6a7477c764323f980088fa"
+      ],
+      "required": true,
+      "teamName": "kulkarni"
+     }
+    }
+   },
+   {
+    "service": "http_status:404"
+   }
+  ],
+  "warp-routing": {
+   "enabled": false
+  }
+ }
+}

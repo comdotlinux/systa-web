@@ -127,7 +127,8 @@ class ControllerSessionTest {
         stale.endTour(now, "the screen did not change after the tap at step 15", 15);
         stale.idleDisconnect(now); // what the next tick does: it must not bury the retry line
 
-        assertThat(stale.events().peek().getLast()).endsWith("Reading again in 1 minute");
+        // step 15 is in the section "Hot water times 2": the retry goes on there
+        assertThat(stale.events().peek().getLast()).endsWith("Reading again in 1 minute from \"Hot water times 2\"");
         assertThat(stale.phaseAt(now.plusSeconds(59))).isEqualTo(Phase.IDLE);
         assertThat(stale.phaseAt(now.plusSeconds(61))).isEqualTo(Phase.CONNECTING);
 
@@ -239,12 +240,146 @@ class ControllerSessionTest {
 
     @Test
     void a_tap_log_line_has_the_step_the_button_the_screen_before_and_what_the_screen_did_after() {
-        var tap = new SentTap(15, 51, ControllerSession.brief("Hot water\n47 °C", Set.of(52, 8, 51, 9)), 180, READ, "");
+        var tap = new SentTap(15, 51, 51, ControllerSession.brief("Hot water\n47 °C", Set.of(52, 8, 51, 9)), 180, READ,
+                "");
 
         assertThat(tap.line(READ.plusMillis(500), ControllerSession.brief("Hot water program", Set.of(25, 1, 20, 8))))
-                .isEqualTo("step 15 tap 51 on \"Hot water\" [8, 9, 51, 52], last packet 180 ms before"
+                .isEqualTo("step 15 tap 51 (display: 51) on \"Hot water\" [8, 9, 51, 52], last packet 180 ms before"
                         + " -> changed after 500 ms: \"Hot water program\" [1, 8, 20, 25]");
         assertThat(tap.line(null, "")).endsWith("last packet 180 ms before -> no change");
+    }
+
+    // a run reads every section, in one attempt or more: a retry goes on in the section the last attempt stopped in
+
+    static final int SOLAR_READ = 29; // the step that reads "Solar" (section 4)
+    static final int TANK_READ = 32; // the step that reads "Tank" (section 5)
+    static final int BOILER_READ = 44; // the step that reads "Boiler" (section 6, the last)
+
+    String lastEvent(ControllerSession s) {
+        return s.events().peek().getLast();
+    }
+
+    @Test
+    void a_retry_goes_on_in_the_section_that_stopped_and_never_reads_the_earlier_ones_again() {
+        var stale = staleSession();
+        stale.addViewer();
+        var now = Instant.now();
+
+        stale.startTour(now);
+        assertThat(lastEvent(stale)).endsWith("Reading the values from the menus"); // a new run: every section
+        stale.endTour(now, "the screen did not change after the tap at step 29", SOLAR_READ);
+        assertThat(lastEvent(stale)).endsWith("Reading again in 1 minute from \"Solar\"");
+
+        Instant retry = now.plusSeconds(61);
+        stale.startTour(retry);
+        assertThat(lastEvent(stale)).endsWith("Reading the values from the menus, from \"Solar\" on");
+        assertThat(stale.readingSince().peek()).isEqualTo(now); // the run's start: cards read before stay read
+
+        stale.endTour(retry, "button 18 is not on the screen", TANK_READ); // Solar was read this time
+        assertThat(lastEvent(stale)).endsWith("Reading again in 1 minute from \"Tank\"");
+    }
+
+    @Test
+    void a_section_that_failed_3_times_is_skipped_and_the_next_attempt_starts_with_the_following_one() {
+        var stale = staleSession();
+        stale.addViewer();
+        var now = Instant.now();
+
+        for (int attempt = 0; attempt < ControllerSession.SECTION_ATTEMPTS; attempt++) {
+            stale.startTour(now);
+            stale.endTour(now, "the screen did not settle", TANK_READ);
+            now = now.plusSeconds(61);
+        }
+
+        assertThat(stale.events().peek()).anyMatch(e -> e.endsWith("Skipped \"Tank\" after 3 failed attempts; "
+                + "read again at the next scheduled reading or Read now"));
+        assertThat(lastEvent(stale)).endsWith("Reading again in 1 minute from \"Boiler\"");
+        stale.startTour(now);
+        assertThat(lastEvent(stale)).endsWith("Reading the values from the menus, from \"Boiler\" on");
+    }
+
+    @Test
+    void a_failure_on_the_way_to_the_main_menu_counts_against_no_section_and_3_in_a_row_end_the_run() {
+        var stale = staleSession();
+        var page = stale.addViewer();
+        var now = Instant.now();
+        stale.startTour(now);
+        stale.endTour(now, "stopped", SOLAR_READ);
+
+        for (int attempt = 1; attempt < ControllerSession.MENU_ATTEMPTS; attempt++) {
+            stale.startTour(now);
+            stale.endTour(now, "nothing drawn at step 0 after 15 s", 0); // in the prelude
+            assertThat(lastEvent(stale)).endsWith("Reading again in 1 minute from \"Solar\""); // Solar not skipped
+        }
+        stale.startTour(now);
+        // the first section's tap still on the home screen: the main menu was never reached
+        stale.endTour(now, "button 31 is not on the screen, only [11, 30]", SOLAR_READ - 1);
+
+        assertThat(lastEvent(stale)).endsWith("Did not reach the main menu in 3 attempts; "
+                + "read again at the next scheduled reading or Read now"); // no retry line after it
+        assertThat(stale.events().peek()).noneMatch(e -> e.contains("Skipped"));
+        assertThat(stale.retryPending().peek()).isFalse();
+        page.visible(true);
+        stale.planCountdown(now.plusSeconds(1));
+        assertThat(stale.countdown(now.plusSeconds(1))).isEqualTo(-1);
+        stale.startTour(now.plus(Duration.ofHours(6)));
+        assertThat(lastEvent(stale)).endsWith("Reading the values from the menus"); // a new run, every section
+    }
+
+    @Test
+    void a_run_that_skipped_a_section_reads_no_more_until_the_schedule_not_on_opening_a_page() {
+        var stale = staleSession();
+        var page = stale.addViewer();
+        var now = Instant.now();
+        for (int attempt = 0; attempt < ControllerSession.SECTION_ATTEMPTS; attempt++) {
+            stale.startTour(now);
+            stale.endTour(now, "the screen did not settle", BOILER_READ); // the last section
+        }
+
+        assertThat(lastEvent(stale)).endsWith("Skipped \"Boiler\" after 3 failed attempts; "
+                + "read again at the next scheduled reading or Read now"); // no retry line after it
+        assertThat(stale.retryPending().peek()).isFalse();
+        page.visible(true);
+        stale.planCountdown(now.plusSeconds(1));
+        assertThat(stale.countdown(now.plusSeconds(1))).isEqualTo(-1);
+        assertThat(stale.phaseAt(now.plus(Duration.ofMinutes(30)))).isEqualTo(Phase.IDLE);
+        // the schedule reads again, every section
+        assertThat(stale.phaseAt(now.plus(Duration.ofHours(6)))).isEqualTo(Phase.CONNECTING);
+        stale.startTour(now.plus(Duration.ofHours(6)));
+        assertThat(lastEvent(stale)).endsWith("Reading the values from the menus");
+    }
+
+    @Test
+    void only_a_run_that_read_every_section_is_complete_and_read_now_starts_a_new_run(@TempDir Path dir)
+            throws InterruptedException {
+        var s = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO,
+                dir.resolve("values.json").toString(), new SimpleMeterRegistry());
+        s.addViewer();
+        Instant now = READ;
+        for (int attempt = 0; attempt < ControllerSession.SECTION_ATTEMPTS; attempt++) {
+            s.startTour(now);
+            s.endTour(now, "the screen did not settle", TANK_READ);
+            now = now.plusSeconds(61);
+        }
+        s.startTour(now);
+        s.endTour(now, null, null); // the boiler was read: the run is over, without the tank
+
+        assertThat(lastEvent(s)).endsWith("Read the values except \"Tank\"");
+        assertThat(s.lastTour().peek()).isEmpty();
+        assertThat(dir.resolve("readings.jsonl")).doesNotExist();
+
+        EditLockTest.callerHasRoles("ROLE_ADMIN");
+        assertThat(s.readNow()).isTrue();
+        for (int i = 0; i < 40 && s.phaseAt(now) != Phase.CONNECTING; i++) {
+            Thread.sleep(50); // readNow sets its flag on the session's worker thread
+        }
+        s.startTour(now);
+        assertThat(lastEvent(s)).endsWith("Reading the values from the menus"); // every section again
+        s.endTour(now, null, null);
+
+        assertThat(lastEvent(s)).endsWith("Read the values");
+        assertThat(s.lastTour().peek()).isNotEmpty();
+        assertThat(dir.resolve("readings.jsonl")).exists();
     }
 
     // the boiler meter history, for the starts in the last 24 h and 7 days

@@ -104,10 +104,14 @@ public class ControllerSession {
     }
 
     /** A tour tap, kept until the screen after it is known, for its line in the tap log. */
-    record SentTap(int step, int button, String before, long sincePacket, Instant at, String screen) {
-        /** {@code step 15 tap 51 on "Hot water" [8, 9, 51, 52], last packet 180 ms before -> changed after 500 ms: ...} */
+    record SentTap(int step, int button, int resolved, String before, long sincePacket, Instant at, String screen) {
+        /**
+         * {@code step 15 tap 51 (display: 51) on "Hot water" [8, 9, 51, 52], last packet 180 ms before -> changed after
+         * 500 ms: ...}; {@code resolved} is the button the display found at the tap's x/y, -1 for none.
+         */
         String line(Instant changed, String after) {
-            return "step " + step + " tap " + button + " on " + before + ", last packet " + sincePacket
+            return "step " + step + " tap " + button + " (display: " + resolved + ") on " + before + ", last packet "
+                    + sincePacket
                     + " ms before -> " + (changed == null ? "no change"
                             : "changed after " + Duration.between(at, changed).toMillis() + " ms: " + after);
         }
@@ -125,6 +129,10 @@ public class ControllerSession {
     private static final Duration SILENCE = Duration.ofSeconds(20);
     private static final Duration RETRY = Duration.ofSeconds(30);
     private static final Duration TOUR_RETRY = Duration.ofMinutes(1);
+    /** Failed attempts at one section of a run before the run skips it. */
+    static final int SECTION_ATTEMPTS = 3;
+    /** Attempts in a row that never reach the main menu before the run ends; they count against no section. */
+    static final int MENU_ATTEMPTS = 3;
     private static final Duration VIEWER_GRACE = Duration.ofSeconds(10);
 
     private final EditLock lock;
@@ -193,6 +201,16 @@ public class ControllerSession {
     // the button of the tour's last tap, -1 before the first, and the font upload mark (25/50/75) already in the log
     private int lastButton = -1;
     private int screensRead; // screens the running reading has put on the dashboard
+    // A run reads every section of the menus (MenuTour.SECTIONS), in one or more attempts: an attempt after a failure
+    // starts at the section that failed, and a section that failed SECTION_ATTEMPTS times is skipped. Worker thread.
+    private Instant runSince; // when the open run started, null while none is open
+    private int runSection; // the section the run's next attempt starts with
+    private int runFailures; // failed attempts at runSection
+    private int menuFailures; // attempts in a row that stopped before the main menu
+    private final List<String> runSkipped = new ArrayList<>();
+    // the last run ended with skipped sections or without reaching the main menu: no page-open reading or retry until
+    // the schedule or Read now
+    private boolean runSkippedSome;
     private int uploadLogged;
 
     /** Optional: every new screen (PNG + texts + touch areas) and every tap is saved here, to map the menus. */
@@ -552,7 +570,8 @@ public class ControllerSession {
     /**
      * A visible page with stale values plans a reading {@code readDelay} from now (an admin can take control first).
      * A planned reading always happens, whatever the pages do meanwhile; it is dropped when the values are fresh or
-     * a reading runs. No countdown starts while a retry of a failed reading is planned.
+     * a reading runs. No countdown starts while a retry of a failed reading is planned, nor after a run that skipped
+     * sections: only the schedule or Read now reads again then.
      */
     void planCountdown(Instant now) {
         if (tour != null) {
@@ -562,7 +581,7 @@ public class ControllerSession {
         }
         if (tour != null || !stale(now)) {
             plannedStart = null;
-        } else if (plannedStart == null && retryAt == null && lock.holder().peek() == null
+        } else if (plannedStart == null && retryAt == null && !runSkippedSome && lock.holder().peek() == null
                 && visibleViewers.get() > 0) {
             plannedStart = now.plus(readDelay);
         }
@@ -598,7 +617,7 @@ public class ControllerSession {
         // upload and walk from the start
         if (canvas.uploaded() >= 0) {
             if (tour != null) {
-                tour = new MenuTour(now); // the screens it read stay on the dashboard
+                tour = new MenuTour(now, runSection); // the screens it read stay on the dashboard
             }
             return;
         }
@@ -611,10 +630,11 @@ public class ControllerSession {
         var display = station.getDisplay();
         var buttons = ScreenTexts.buttons(display);
         String description = ScreenTexts.describe(display);
+        String title = ScreenTexts.of(display).lines().findFirst().orElse("");
         if (sentTap != null && sentChanged == null && !description.equals(sentTap.screen())) {
             sentChanged = now;
         }
-        Action action = tour.next(buttons, description, now, lastPacket);
+        Action action = tour.next(buttons, description, title, now, lastPacket);
         if (sentTap != null && !(action instanceof Wait)) {
             taps.info(sentTap.line(sentChanged, brief(ScreenTexts.of(display), buttons.keySet())));
             sentTap = null;
@@ -623,11 +643,14 @@ public class ControllerSession {
             case Wait _ -> {
             }
             case Tap tap -> {
-                sentTap = new SentTap(tour.step(), tap.button(), brief(ScreenTexts.of(display), buttons.keySet()),
-                        Duration.between(lastPacket, now).toMillis(), now, description);
-                sentChanged = null;
+                String before = brief(ScreenTexts.of(display), buttons.keySet());
+                long sincePacket = Duration.between(lastPacket, now).toMillis();
                 lastButton = tap.button();
-                if (!tap(TOUR, tap.x(), tap.y())) {
+                boolean sent = tap(TOUR, tap.x(), tap.y());
+                sentTap = new SentTap(tour.step(), tap.button(), display.getButton(), before, sincePacket, now,
+                        description);
+                sentChanged = null;
+                if (!sent) {
                     endTour(now, "lost the edit lock", tour.step());
                 }
             }
@@ -642,13 +665,27 @@ public class ControllerSession {
         }
     }
 
-    /** Starts walking the menus if the tour gets the edit lock. Package-private for tests, which have no controller. */
+    /**
+     * Starts walking the menus if the tour gets the edit lock. The schedule, Read now, or no open run start a new run
+     * with every section; otherwise (a retry, a page-open reading) the open run goes on where it stopped.
+     * Package-private for tests, which have no controller.
+     */
     void startTour(Instant now) {
         if (lock.acquire(TOUR)) {
-            log.info("Reading the values from the menus");
-            event("Reading the values from the menus");
-            tour = new MenuTour(now);
-            readingSince.set(now);
+            boolean fresh = runSince == null || readNowAsked || !now.isBefore(tourEnded.plus(tourEvery));
+            if (fresh) {
+                runSince = now;
+                runSection = 0;
+                runFailures = 0;
+                menuFailures = 0;
+                runSkipped.clear();
+                runSkippedSome = false;
+            }
+            String from = fresh ? "" : ", from \"" + MenuTour.sectionName(runSection) + "\" on";
+            log.info("Reading the values from the menus{}", from);
+            event("Reading the values from the menus" + from);
+            tour = new MenuTour(now, runSection);
+            readingSince.set(runSince); // a run's cards count as read from its first attempt on
             screensRead = 0;
             lastButton = -1;
         }
@@ -681,13 +718,19 @@ public class ControllerSession {
     }
 
     /**
-     * Ends the tour: a complete reading counts as the last read, a stopped one says on every viewer's page that it
-     * stopped at {@code step}; the screens it did read stay on the dashboard.
+     * Ends the tour: a stopped one says on every viewer's page that it stopped at {@code step}, and the run tries the
+     * section it stopped in again a minute later (or the next one after {@link #SECTION_ATTEMPTS}). A stop before the
+     * main menu counts against no section; {@link #MENU_ATTEMPTS} of them in a row end the run. The screens it did
+     * read stay on the dashboard. Only a run that read every section counts as the last read (time, gauges,
+     * {@code readings.jsonl}); a run that skipped sections changes none of these, so the values stay stale, but no page
+     * starts another reading until the schedule or Read now.
      */
     void endTour(Instant now, String failure, Integer step) {
         if (tour == null) {
             return;
         }
+        int failed = tour.section(step == null ? tour.step() : step);
+        boolean beforeMenu = failure != null && tour.beforeMenu(step == null ? tour.step() : step);
         tour = null;
         readingSince.set(null);
         lock.release(TOUR);
@@ -695,6 +738,27 @@ public class ControllerSession {
         retryAt = null;
         readNowAsked = false;
         if (failure == null) {
+            runSection = MenuTour.sections();
+            runFailures = 0;
+        } else if (!beforeMenu) {
+            runFailures = failed == runSection ? runFailures + 1 : 1;
+            runSection = failed;
+        }
+        menuFailures = beforeMenu ? menuFailures + 1 : 0;
+        boolean noMenu = menuFailures >= MENU_ATTEMPTS;
+        boolean skip = runFailures >= SECTION_ATTEMPTS;
+        if (skip) {
+            runSkipped.add(MenuTour.sectionName(failed));
+            runSection++;
+            runFailures = 0;
+        }
+        boolean runOver = runSection == MenuTour.sections() || noMenu;
+        if (runOver) {
+            runSince = null;
+            runSkippedSome = !runSkipped.isEmpty() || noMenu;
+            menuFailures = 0;
+        }
+        if (failure == null && !runSkippedSome) {
             lastTour.set(LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString());
             readAt = now;
             log.info("Read the values");
@@ -703,6 +767,10 @@ public class ControllerSession {
             var reading = HeatingValues.from(screens());
             gauges(reading);
             append(now, reading);
+        } else if (failure == null) {
+            event("Read the values except "
+                    + String.join(", ", runSkipped.stream().map(n -> "\"" + n + "\"").toList()));
+            save();
         } else {
             log.warn("Reading the values stopped: {}", failure);
             Station current = station;
@@ -717,9 +785,17 @@ public class ControllerSession {
                 taps.warn("Stopped: {}; buttons {}, texts: {}", failure, new TreeSet<>(buttons),
                         ScreenTexts.of(display).replace("\n", " | "));
             }
-            if (viewed(now) && stale(now) && lock.holder().peek() == null) {
+            if (skip) {
+                event("Skipped \"" + MenuTour.sectionName(failed) + "\" after " + SECTION_ATTEMPTS
+                        + " failed attempts; read again at the next scheduled reading or Read now");
+            }
+            if (noMenu) {
+                event("Did not reach the main menu in " + MENU_ATTEMPTS
+                        + " attempts; read again at the next scheduled reading or Read now");
+            }
+            if (!runOver && viewed(now) && stale(now) && lock.holder().peek() == null) {
                 retryAt = now.plus(TOUR_RETRY);
-                event("Reading again in 1 minute");
+                event("Reading again in 1 minute from \"" + MenuTour.sectionName(runSection) + "\"");
             }
             stopped.set(new Stop(now, step, lastTour.peek()));
             if (screensRead > 0) {

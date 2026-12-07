@@ -45,6 +45,16 @@ class MenuTourTest {
     static final Map<Integer, Area> LIST = Map.of(8, new Area(248, 3, 289, 30), 22, new Area(268, 210, 309, 237), 1,
             new Area(10, 210, 51, 237));
 
+    // the first text of each fake screen, as on the controller
+    static final Map<String, String> TITLES = Map.ofEntries(Map.entry("home", "Mo   7.12.2026"),
+            Map.entry("menu", "Heating"), Map.entry("heating", "Heating circuit"), Map.entry("hot water", "Hot water"),
+            Map.entry("program", "Hot water prog."), Map.entry("program 2", "Hot water prog."),
+            Map.entry("days", "Hot water prog."), Map.entry("times", "Hot water prog."),
+            Map.entry("circulation", "Circulation prog"), Map.entry("circulation times", "Circulation prog"),
+            Map.entry("solar", "Solar"), Map.entry("tank", "Tank"), Map.entry("tank values", "Tank"),
+            Map.entry("tank page 2", "Tank"), Map.entry("tank page 3", "Tank"), Map.entry("tank page 4", "Tank"),
+            Map.entry("boiler", "Boiler"), Map.entry("boiler meter", "Boiler"));
+
     /** A fake controller: which screen each button leads to. */
     static class Controller {
         String screen;
@@ -60,6 +70,10 @@ class MenuTourTest {
             buttons = areas;
         }
 
+        String title() {
+            return TITLES.getOrDefault(screen, screen);
+        }
+
         void tap(int x, int y) {
             int button = buttons.entrySet().stream()
                     .filter(e -> e.getValue().xMin() <= x && x <= e.getValue().xMax() && e.getValue().yMin() <= y
@@ -67,10 +81,13 @@ class MenuTourTest {
                     .mapToInt(Map.Entry::getKey).filter(id -> id != 30).findFirst().orElseThrow();
             pressed.add(button);
             switch (screen + ":" + button) {
-                case "home:11", "heating:8", "times:8", "solar:8", "tank page 4:8", "boiler meter:8" ->
+                case "home:11", "heating:8", "times:8", "circulation times:8", "solar:8", "tank page 4:8",
+                        "boiler meter:8" ->
                     show("menu", MENU);
                 case "hot water:51" -> show("program", PROGRAM);
-                case "hot water:52" -> show("program", DAYS);
+                case "hot water:52" -> show("circulation", DAYS);
+                case "circulation:25" -> show("circulation days", DAYS);
+                case "circulation days:25" -> show("circulation times", TIMES);
                 case "program:20" -> show("program 2", DAYS);
                 case "program:25", "program 2:25" -> show("days", DAYS);
                 case "days:25" -> show("times", TIMES);
@@ -91,6 +108,27 @@ class MenuTourTest {
         }
     }
 
+    @Test
+    void a_stop_before_the_main_menu_is_told_apart_from_one_after_it() {
+        var lostOnHome = new Controller("home", HOME) {
+            @Override
+            void tap(int x, int y) {
+            }
+        };
+        var tour = new MenuTour(now);
+        assertThat(run(tour, lostOnHome)).isInstanceOf(Abort.class);
+        assertThat(tour.beforeMenu(tour.step())).isTrue();
+
+        var lostOnMenu = new Controller("menu", MENU) {
+            @Override
+            void tap(int x, int y) {
+            }
+        };
+        var later = new MenuTour(now);
+        assertThat(run(later, lostOnMenu)).isInstanceOf(Abort.class);
+        assertThat(later.beforeMenu(later.step())).isFalse();
+    }
+
     Instant now = Instant.parse("2026-12-05T20:00:00Z");
     final List<String> snapshots = new ArrayList<>();
     final List<Integer> tapped = new ArrayList<>(); // the button ids the taps name, for the tap log
@@ -105,7 +143,7 @@ class MenuTourTest {
                 controller.tap(pending[0], pending[1]);
                 pending = null;
             }
-            Action action = tour.next(controller.buttons, controller.screen, now);
+            Action action = tour.next(controller.buttons, controller.screen, controller.title(), now, Instant.EPOCH);
             switch (action) {
                 case Tap tap -> {
                     pending = new int[] { tap.x(), tap.y() };
@@ -134,7 +172,7 @@ class MenuTourTest {
         assertThat(tapped).isEqualTo(controller.pressed);
         assertThat(snapshots).containsExactly("Home=home", "Heating circuit=heating", "Hot water=hot water",
                 "Hot water program=program", "Hot water times 1=times", "Hot water times 2=times",
-                "Circulation program=program", "Circulation times=times", "Solar=solar",
+                "Circulation program=circulation", "Circulation times=circulation times", "Solar=solar",
                 "Tank=tank", "Tank measurement=tank values", "Tank measurement 2=tank page 2",
                 "Tank measurement 3=tank page 3", "Tank measurement 4=tank page 4", "Boiler=boiler",
                 "Boiler meter=boiler meter");
@@ -264,7 +302,7 @@ class MenuTourTest {
                     pending = null;
                 }
             }
-            action = tour.next(controller.buttons, controller.screen, now, now);
+            action = tour.next(controller.buttons, controller.screen, controller.title(), now, now);
             if (action instanceof Tap tap) {
                 taps++;
                 pending = new int[] { tap.x(), tap.y() };
@@ -294,7 +332,7 @@ class MenuTourTest {
     }
 
     @Test
-    void repeats_a_tap_hidden_by_a_clock_redraw_and_reads_the_screens_after_it_again() {
+    void repeats_a_tap_hidden_by_a_clock_redraw_when_the_next_button_is_missing() {
         var controller = new Controller("home", HOME);
         var tour = new MenuTour(now);
         boolean dropped = false;
@@ -305,15 +343,15 @@ class MenuTourTest {
         for (int tick = 0; tick < 2000 && !(action instanceof Done || action instanceof Abort); tick++) {
             now = now.plus(Duration.ofMillis(250));
             if (pending != null && !now.isBefore(redrawAt)) {
-                if (!dropped && controller.screen.equals("menu") && controller.pressed.size() == 3) {
-                    dropped = true; // the tap on hot water (32) gets lost, only the clock changes
+                if (!dropped && controller.screen.equals("tank")) {
+                    dropped = true; // the tap on the tank values (18) gets lost, only the clock changes
                     clock++;
                 } else {
                     controller.tap(pending[0], pending[1]);
                 }
                 pending = null;
             }
-            action = tour.next(controller.buttons, controller.screen + " " + clock, now, now);
+            action = tour.next(controller.buttons, controller.screen + " " + clock, controller.title(), now, now);
             if (action instanceof Tap tap) {
                 pending = new int[] { tap.x(), tap.y() };
                 redrawAt = now.plus(Duration.ofMillis(500));
@@ -324,10 +362,80 @@ class MenuTourTest {
 
         assertThat(action).isInstanceOf(Done.class);
         assertThat(dropped).isTrue();
-        assertThat(controller.pressed).startsWith(11, 33, 8, 32, 51);
-        // the menu was first kept as "Hot water"; read again after the repeated tap
-        assertThat(snapshots).contains("Hot water=menu", "Hot water=hot water");
+        assertThat(controller.pressed).containsSubsequence(34, 18, 22, 5);
+        assertThat(snapshots).contains("Tank=tank", "Tank measurement=tank values");
         assertThat(snapshots.getLast()).isEqualTo("Boiler meter=boiler meter");
+    }
+
+    @Test
+    void a_lost_tap_before_a_read_stops_instead_of_keeping_the_menu_as_heating_circuit() {
+        var tour = new MenuTour(now);
+        Tap tap = firstTap(tour, MENU, "menu"); // on the main menu: no tap to reach it, then 33
+        assertThat(tap.button()).isEqualTo(33);
+
+        Action action;
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            // the tap is lost, but the menu redraws: still the main menu, whose first text is "Heating"
+            action = tour.next(MENU, "menu redrawn", "Heating", now, now);
+            assertThat(action).isNotInstanceOf(Snapshot.class);
+        } while (action instanceof MenuTour.Wait);
+
+        assertThat(action).isInstanceOf(Abort.class);
+        assertThat(((Abort) action).reason()).isEqualTo("expected \"Heating circuit\", the screen shows \"Heating\"");
+    }
+
+    @Test
+    void an_empty_screen_after_connecting_is_not_settled_and_the_home_screen_is_read_once_drawn() {
+        var tour = new MenuTour(now);
+
+        now = now.plusMillis(1100);
+        assertThat(tour.next(Map.of(), "", "", now, now)).isInstanceOf(MenuTour.Wait.class);
+        now = now.plusMillis(250);
+        assertThat(tour.next(HOME, "home", now, now)).isInstanceOf(MenuTour.Wait.class); // just drawn
+        now = now.plusMillis(1000);
+        assertThat(tour.next(HOME, "home", now, now)).isEqualTo(new Snapshot("Home"));
+    }
+
+    @Test
+    void a_screen_that_stays_empty_stops_with_nothing_drawn() {
+        var tour = new MenuTour(now);
+        Action action;
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            action = tour.next(Map.of(), "", "", now, now);
+        } while (action instanceof MenuTour.Wait);
+
+        assertThat(action).isInstanceOf(Abort.class);
+        assertThat(((Abort) action).reason()).startsWith("nothing drawn at step 0 after 15 s");
+    }
+
+    @Test
+    void a_walk_from_a_later_section_goes_straight_there_from_the_main_menu_and_reads_only_the_rest() {
+        var controller = new Controller("home", HOME);
+        int solar = 4;
+        assertThat(MenuTour.sectionName(solar)).isEqualTo("Solar");
+
+        assertThat(run(new MenuTour(now, solar), controller)).isInstanceOf(Done.class);
+
+        assertThat(controller.pressed).containsExactly(11, 31, 8, 34, 18, 22, 5, 5, 5, 8, 37, 18, 22, 8);
+        assertThat(snapshots).containsExactly("Home=home", "Solar=solar", "Tank=tank",
+                "Tank measurement=tank values", "Tank measurement 2=tank page 2", "Tank measurement 3=tank page 3",
+                "Tank measurement 4=tank page 4", "Boiler=boiler", "Boiler meter=boiler meter");
+    }
+
+    @Test
+    void steps_count_in_the_whole_walk_and_a_prelude_step_belongs_to_the_section_the_walk_starts_with() {
+        var tour = new MenuTour(now, 4);
+
+        assertThat(tour.section(0)).isEqualTo(4); // before the first step
+        assertThat(tour.section(2)).isEqualTo(4); // the prelude: home to the main menu
+        assertThat(tour.section(28)).isEqualTo(4); // 31 on the main menu
+        assertThat(tour.section(29)).isEqualTo(4); // reads "Solar"
+        assertThat(tour.section(31)).isEqualTo(5); // 34 on the main menu: Tank
+        assertThat(tour.section(MenuTour.size())).isEqualTo(6); // back to the main menu after the boiler meter
+        assertThat(new MenuTour(now).section(3)).isEqualTo(0); // 33 on the main menu: Heating
+        assertThat(MenuTour.sections()).isEqualTo(7);
     }
 
     @Test
@@ -365,6 +473,8 @@ class MenuTourTest {
         assertThat(MenuTour.changed("a\nb", "a\nc")).isEqualTo("+c, -b");
         assertThat(MenuTour.changed("a", "a")).isEmpty();
         assertThat(MenuTour.changed("", "x".repeat(300))).hasSize(120).endsWith("...");
+        // the display can keep an old text below a new one at the same place: a repeated line is a change too
+        assertThat(MenuTour.changed("a\nb\n", "a\nb\nb\n")).isEqualTo("+b");
     }
 
     @Test

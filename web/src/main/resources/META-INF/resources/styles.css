@@ -1,4 +1,53 @@
-/* Add your styles here */
+/* The palette of the sign-in page (anmelden.html): cream and espresso, a warm amber field flowing into cool slate.
+   light-dark() follows the color-scheme the page sets (Application.configurePage, ScreenView's theme switch). */
+html {
+    --canvas: light-dark(#f6efe4, #1a130e);
+    --ink: light-dark(#2a1f17, #f4ebdf);
+    --muted: light-dark(#5b4a3d, #cdbcaa);
+    --panel: light-dark(rgb(255 251 245 / 0.72), rgb(36 27 21 / 0.66));
+    --panel-strong: light-dark(rgb(255 251 245 / 0.92), rgb(36 27 21 / 0.9));
+    --line: light-dark(rgb(42 31 23 / 0.14), rgb(244 235 223 / 0.14));
+    --track: light-dark(rgb(42 31 23 / 0.09), rgb(244 235 223 / 0.11));
+    --shadow-color: light-dark(rgb(42 31 23 / 0.1), rgb(0 0 0 / 0.32));
+    --focus: light-dark(#b45309, #fbbf24);
+    /* the Locked mode of the time programs: an empty stretch of the day */
+    --mode-off: light-dark(#e6dccf, #43372e);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+
+    /* Aura (buttons, dialogs, notifications, tooltips): espresso on cream, cream on espresso */
+    --aura-background-color-light: #f6efe4;
+    --aura-background-color-dark: #1a130e;
+    --aura-neutral-light: #2a1f17;
+    --aura-neutral-dark: #f4ebdf;
+    --aura-accent-color-light: #2a1f17;
+    --aura-accent-color-dark: #f4ebdf;
+    --aura-base-radius: 5;
+    --aura-font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --vaadin-focus-ring-color: var(--focus);
+    /* the colour field, drawn by Aura on the root and fixed to the viewport; gradients instead of the sign-in page's
+       blurred blobs, and static: glass cards over a moving field would repaint their blur every frame on phones */
+    --aura-app-background:
+        radial-gradient(70vmax 55vmax at 0% 100%, light-dark(rgb(245 158 11 / 0.4), rgb(217 119 6 / 0.36)), transparent 70%),
+        radial-gradient(45vmax 40vmax at 38% 108%, light-dark(rgb(249 115 22 / 0.28), rgb(194 65 12 / 0.3)), transparent 70%),
+        radial-gradient(75vmax 60vmax at 100% 0%, light-dark(rgb(111 141 176 / 0.48), rgb(44 66 98 / 0.55)), transparent 70%),
+        radial-gradient(40vmax 40vmax at 82% 45%, light-dark(rgb(147 171 200 / 0.3), rgb(62 90 128 / 0.3)), transparent 70%),
+        var(--canvas);
+}
+
+/* pill buttons, as on the sign-in page; the primary one is espresso (cream in dark mode) */
+vaadin-button {
+    --vaadin-button-border-radius: 999px;
+}
+
+vaadin-dialog::part(title) {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: 1.4rem;
+}
+
+vaadin-dialog::part(overlay) {
+    border-radius: 1.5rem;
+}
 
 .app-logo {
     border-radius: min(40%, var(--vaadin-radius-m));
@@ -68,8 +117,10 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
-    border-radius: 1rem;
-    background: color-mix(in srgb, #eab308 18%, transparent);
+    border-radius: 1.25rem;
+    border: 1px solid color-mix(in srgb, #eab308 40%, transparent);
+    background: color-mix(in srgb, #eab308 18%, var(--panel));
+    backdrop-filter: blur(14px);
 }
 
 .screen-view .notice vaadin-icon {
@@ -109,7 +160,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
 .screen-view .tour-info {
     font-size: 0.75rem;
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
 }
 
 .screen-view .tour-info .last-read {
@@ -138,8 +189,9 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     position: relative;
     width: min(100% - 2 * var(--edge), max(20rem, (100dvh - 22rem) * 4 / 3));
     aspect-ratio: 4 / 3;
-    border: var(--edge) solid var(--vaadin-border-color);
-    border-radius: 0.5rem;
+    border: var(--edge) solid var(--line);
+    border-radius: 0.75rem;
+    box-shadow: 0 18px 50px var(--shadow-color);
     overflow: hidden;
     background: #fff; /* the device's own pixels, white in dark mode too */
 }
@@ -148,7 +200,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .frame.editing {
     --edge: 0.5rem;
     border-color: transparent;
-    border-radius: 0.75rem;
+    border-radius: 1rem;
     background: linear-gradient(#fff, #fff) padding-box,
         repeating-linear-gradient(-45deg, #facc15 0 0.75rem, #1c1917 0.75rem 1.5rem) border-box;
     background-size: auto, 2.12rem 2.12rem;
@@ -184,10 +236,12 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     align-items: center;
     gap: 1rem;
     width: 100%;
-    padding: 0.875rem 1.25rem;
-    border-radius: 1rem;
-    border: 1px solid color-mix(in srgb, #dc2626 35%, transparent);
-    background: color-mix(in srgb, #dc2626 10%, var(--vaadin-background-color, #fff));
+    padding: 1rem 1.25rem;
+    border-radius: 1.5rem;
+    border: 1px solid color-mix(in srgb, #dc2626 45%, transparent);
+    background: color-mix(in srgb, #dc2626 14%, var(--panel-strong));
+    backdrop-filter: blur(18px);
+    box-shadow: 0 18px 50px var(--shadow-color);
 }
 
 .screen-view .danger > vaadin-icon {
@@ -199,11 +253,24 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
 .screen-view .danger h2 {
     margin: 0;
-    font-size: var(--aura-font-size-l, 1.25rem);
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: 1.6rem;
+    line-height: 1.1;
 }
 
 .screen-view .danger p {
     margin: 0.25rem 0 0;
+}
+
+/* the language warning, in the banner and under the loading bar */
+.screen-view .language-note {
+    display: block;
+    font-weight: 600;
+}
+
+.screen-view .danger .language-note {
+    margin-top: 0.25rem;
 }
 
 /* switching between viewing and operating: what appears fades and slides in */
@@ -235,8 +302,8 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     justify-content: center;
     padding: 1rem;
     text-align: center;
-    color: var(--vaadin-text-color-secondary);
-    background: var(--vaadin-background-color, #fff);
+    color: var(--muted);
+    background: var(--canvas);
 }
 
 .screen-view .waiting vaadin-progress-bar {
@@ -265,7 +332,6 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .toggle {
     width: 100%;
     min-height: 3rem;
-    border-radius: 1rem;
     font-weight: 600;
 }
 
@@ -273,10 +339,9 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     --accent: #64748b;
     display: block;
     padding: 0.75rem 1rem;
-    border-radius: 1rem;
-    border-top: 4px solid var(--accent);
-    background: var(--vaadin-background-color, #fff);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
+    border-radius: 1.25rem;
+    border: 1px solid var(--line);
+    background: var(--panel);
 }
 
 .screen-view .waiting[hidden] {
@@ -336,11 +401,15 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    padding: 1rem;
-    border-radius: 1rem;
-    background: var(--vaadin-background-color, #fff);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
-    border-top: 4px solid var(--accent);
+    padding: 1.125rem 1.25rem 1.25rem;
+    border-radius: 1.5rem;
+    border: 1px solid var(--line);
+    /* glass, with a faint glow of the card's colour behind its icon */
+    background: radial-gradient(130% 55% at 0% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 65%),
+        var(--panel);
+    backdrop-filter: blur(18px) saturate(1.1);
+    -webkit-backdrop-filter: blur(18px) saturate(1.1);
+    box-shadow: 0 18px 50px var(--shadow-color);
 }
 
 .screen-view .card.heating { --accent: #ef4444; }
@@ -364,7 +433,10 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     align-items: center;
     gap: 0.5rem;
     margin: 0;
-    font-size: 1.1rem;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: 1.5rem;
+    letter-spacing: -0.01em;
 }
 
 .screen-view .controller-row h3 vaadin-icon {
@@ -407,44 +479,49 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .card h3 {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.625rem;
     margin: 0;
-    font-size: 1.1rem;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: 1.5rem;
+    letter-spacing: -0.01em;
 }
 
 .screen-view .card .card-time {
     position: absolute;
-    top: 0.6rem;
-    right: 0.8rem;
+    top: 0.9rem;
+    right: 1rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
     font-size: 0.75rem;
-    color: var(--vaadin-text-color-secondary, #64748b);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
 }
 
-.screen-view .card h3 vaadin-icon {
-    color: var(--accent);
-}
-
-.screen-view .card h3 .sun {
+/* the card icons: rounded line drawings in the card's colour (Dashboard), on a tinted disc */
+.screen-view .card h3 svg {
     width: 1.5rem;
     height: 1.5rem;
     overflow: visible;
 }
 
-.screen-view .card h3 .tank-icon {
-    width: 1.5rem;
-    height: 1.5rem;
+/* the tank's water, a lighter shade of the card colour; full while it stands still (less motion) */
+.screen-view .tank-icon .tank-fill {
+    fill: color-mix(in srgb, currentColor 45%, transparent);
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
 }
 
-/* a darker shade of the card colour; full while it stands still (less motion) */
-.screen-view .tank-icon .tank-fill {
-    fill: color-mix(in srgb, currentColor 70%, black);
+/* the flames flicker from their base */
+.screen-view .card-icon .flame {
     transform-box: fill-box;
     transform-origin: 50% 100%;
 }
 
 .screen-view .card-time {
     font-size: 0.75rem;
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
 }
 
 /* 270° ring: --p is the filled share, --c its colour, --k the fill-in animation (0 to 1, overshoots) */
@@ -470,15 +547,16 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: conic-gradient(from 225deg, var(--c) calc(min(var(--p) * var(--k), 1) * 270deg), var(--vaadin-background-container-strong) 0 270deg, transparent 0);
 }
 
+/* the ring itself, cut out of a disc so the glass card shows through its middle */
 .screen-view .gauge::before {
     content: "";
     position: absolute;
-    inset: 0.8rem;
+    inset: 0;
     border-radius: 50%;
-    background: var(--vaadin-background-color, #fff);
+    background: conic-gradient(from 225deg, var(--c) calc(min(var(--p) * var(--k), 1) * 270deg), var(--track) 0 270deg, transparent 0);
+    mask: radial-gradient(farthest-side, transparent calc(100% - 0.6rem), #000 calc(100% - 0.6rem + 0.5px));
 }
 
 .screen-view .gauge span {
@@ -487,30 +565,32 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 }
 
 .screen-view .gauge span:first-child {
-    font-size: 1.6rem;
-    font-weight: 600;
+    font-family: var(--serif);
+    font-size: 2rem;
+    line-height: 1.1;
+    font-variant-numeric: lining-nums tabular-nums;
 }
 
-/* the scale's ends, under the two ends of the ring (at 225° and 135°, the middle of its 0.8rem band) */
+/* the scale's ends, under the two ends of the ring (at 225° and 135°, the middle of its 0.6rem band) */
 .screen-view .gauge .gauge-end {
     position: absolute;
-    top: calc(82.2% + 0.55rem);
+    top: calc(83% + 0.55rem);
     transform: translateX(-50%);
     font-size: 0.75rem;
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
 }
 
 .screen-view .gauge .gauge-min {
-    left: 17.8%;
+    left: 17%;
 }
 
 .screen-view .gauge .gauge-max {
-    left: 82.2%;
+    left: 83%;
 }
 
 .screen-view .gauge span:last-child {
     font-size: 0.8rem;
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
 }
 
 .screen-view .value-row {
@@ -518,6 +598,8 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     grid-template-columns: 1.25rem 1fr auto;
     align-items: center;
     gap: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--line);
     font-variant-numeric: tabular-nums;
 }
 
@@ -537,13 +619,13 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     justify-self: end;
     margin-top: -0.45rem;
     font-size: 0.75rem;
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
 }
 
 /* the source the weather's licence (CC BY 4.0) asks for, at the bottom of the Solar card */
 .screen-view .card .attribution {
     font-size: 0.7rem;
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
 }
 
 .screen-view .chip {
@@ -553,6 +635,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     gap: 0.4rem;
     padding: 0.25rem 0.75rem;
     border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
     background: color-mix(in srgb, var(--accent) 12%, transparent);
     font-size: 0.875rem;
 }
@@ -572,8 +655,8 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .tank-graphic {
     width: 4rem;
     height: 9rem;
-    border-radius: 1.5rem / 0.75rem;
-    box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.1);
+    border-radius: 2rem / 1rem;
+    box-shadow: inset 0 0 0 1.5px var(--line), 0 10px 24px var(--shadow-color);
 }
 
 .screen-view .tank-layers {
@@ -589,13 +672,13 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     flex-direction: column;
     gap: 0.2rem;
     font-size: 0.8rem;
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
 }
 
 .screen-view .timeline-bar {
     height: 0.75rem;
     border-radius: 999px;
-    background: var(--vaadin-background-container-strong);
+    background: var(--track);
 }
 
 .screen-view .timeline-scale {
@@ -609,7 +692,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     flex-wrap: wrap;
     gap: 0.75rem;
     font-size: 0.75rem;
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
 }
 
 .screen-view .legend > span {
@@ -628,7 +711,11 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .card-icon {
     position: relative;
     display: inline-flex;
-    border-radius: 50%;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.375rem;
+    height: 2.375rem;
     color: var(--accent);
 }
 
@@ -638,8 +725,8 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 2.2rem;
-    height: 2.2rem;
+    width: 3.1rem;
+    height: 3.1rem;
     translate: -50% -50%;
     pointer-events: none;
     background: var(--accent);
@@ -661,12 +748,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
         animation: spin 3s linear infinite;
     }
 
-    /* the icon holds still meanwhile, so the arrow doesn't flicker or drip with it */
-    .screen-view .values.busy .card:not(.read) .card-icon {
-        animation: none;
-    }
-
-    .screen-view .gauge {
+    .screen-view .gauge::before {
         animation: fill-in 1.6s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
@@ -675,14 +757,18 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
         animation: rays 2.5s ease-out infinite;
     }
 
-    .screen-view .card.heating .card-icon,
-    .screen-view .card.boiler.on .card-icon {
+    .screen-view .card.heating .flame,
+    .screen-view .card.boiler.on .flame {
         animation: flicker 1.2s ease-in-out infinite alternate;
-        transform-origin: 50% 100%;
     }
 
-    .screen-view .card.hot-water .card-icon {
+    .screen-view .card.hot-water .card-icon svg {
         animation: drip 2.4s ease-in-out infinite;
+    }
+
+    /* the flame and the drop hold still meanwhile, so only the arrow moves */
+    .screen-view .values.busy .card:not(.read) .card-icon :is(.flame, svg) {
+        animation: none;
     }
 
     .screen-view .tank-icon .tank-fill {
@@ -759,9 +845,9 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     display: block;
     padding: 0.625rem 1rem;
     border-radius: 1rem;
-    background: var(--vaadin-background-container, transparent);
+    background: var(--panel);
     font-size: var(--aura-font-size-s, 0.8125rem);
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
 }
 
 /* reduced motion: fade only, no sliding */
@@ -801,10 +887,10 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     gap: 0.75rem;
     min-width: 0;
     padding: 0.5rem 0.5rem 0.5rem 0.875rem;
-    border-radius: 1rem;
-    border-top: 3px solid var(--accent);
-    background: var(--vaadin-background-color, #fff);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
+    border-radius: 1.5rem;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    box-shadow: 0 18px 50px var(--shadow-color);
 }
 
 .screen-view .control .lock-info {
@@ -819,7 +905,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 /* home LAN without login: why there is no Take control */
 .screen-view .control .lan-note {
     margin-inline-start: auto;
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
     font-size: var(--aura-font-size-s, 0.875rem);
 }
 
@@ -840,10 +926,14 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     gap: 0.5rem;
     min-width: 0;
     padding: 0.5rem 0.5rem 0.5rem 0.875rem;
-    border-radius: 1rem;
-    border-top: 3px solid var(--accent);
-    background: var(--vaadin-background-color, #fff);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
+    border-radius: 1.5rem;
+    border: 1px solid var(--line);
+    /* the status colour glows faintly from the card's corner, as the dot says it */
+    background: radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%),
+        var(--panel);
+    backdrop-filter: blur(18px) saturate(1.1);
+    -webkit-backdrop-filter: blur(18px) saturate(1.1);
+    box-shadow: 0 18px 50px var(--shadow-color);
 }
 
 .screen-view .bar.live { --accent: #16a34a; }
@@ -858,13 +948,23 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     box-shadow: none;
 }
 
-/* the switches sit at the card's right end, set off by a thin divider */
+/* the switches sit at the card's right end in one pill, as on the sign-in page */
 .screen-view .bar .switches {
     align-self: center;
     align-items: center;
     gap: 0.125rem;
-    padding-inline-start: 0.75rem;
-    border-inline-start: 1px solid var(--vaadin-border-color-secondary, rgb(128 128 128 / 0.25));
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.screen-view .bar .switches vaadin-button {
+    --vaadin-button-text-color: var(--muted);
+    --vaadin-button-padding: 0 0.5rem;
+    min-width: 2rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
 }
 
 /* pushed to the end of line 2 */
@@ -875,20 +975,19 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
 /* a compact pill instead of a wide block */
 .screen-view .bar .toggle {
-    min-height: 2.25rem;
-    border-radius: 999px;
-    padding-inline: 1.25rem;
+    min-height: 2.5rem;
+    padding-inline: 1.375rem;
 }
 
 /* "(38 minutes ago)" after the last-read time */
 .screen-view .ago {
     margin-inline-start: 0.25rem;
-    color: var(--vaadin-text-color-secondary);
+    color: var(--muted);
 }
 
 /* roomier, larger text in the top card */
 .screen-view .bar {
-    padding: 0.75rem 0.75rem 0.75rem 1.125rem;
+    padding: 0.875rem 0.875rem 0.875rem 1.25rem;
 }
 
 .screen-view .status-row {
@@ -936,14 +1035,13 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
     .screen-view .bar .switches {
         position: absolute;
-        top: 0.375rem;
-        right: 0.375rem;
-        padding: 0;
-        border: 0;
+        top: 0.5rem;
+        right: 0.5rem;
     }
 
+    /* room for the pill of up to four switches */
     .screen-view .bar .status-row {
-        padding-inline-end: 6.5rem;
+        padding-inline-end: 9.5rem;
     }
 
     .screen-view .bar .control {

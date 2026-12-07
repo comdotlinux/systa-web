@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -38,10 +39,10 @@ public class SecurityConfig {
     /** Cloudflare's keys are fetched on the first JWT, not at startup, so the home LAN works without internet. */
     @Bean
     JwtDecoder cloudflareAccessJwt(@Value("${systa.access.team-domain}") String teamDomain,
-            @Value("${systa.access.aud}") String aud, @Value("${systa.access.admin-aud}") String adminAud) {
+            @Value("${systa.access.aud}") String aud, @Value("${systa.access.admin-aud}") List<String> adminAuds) {
         String issuer = "https://" + teamDomain;
         var decoder = NimbusJwtDecoder.withJwkSetUri(issuer + "/cdn-cgi/access/certs").build();
-        decoder.setJwtValidator(validator(issuer, aud, adminAud));
+        decoder.setJwtValidator(validator(issuer, audiences(aud, adminAuds)));
         return decoder;
     }
 
@@ -49,6 +50,11 @@ public class SecurityConfig {
      * Signature aside, what a Cloudflare Access JWT must have: our issuer, a valid exp/nbf, and one of our apps' AUDs
      * (every app of the team signs with the same keys). Blank AUDs are ignored; with none left no JWT passes.
      */
+    /** The viewer AUD and the admin AUDs, for {@link #validator}. */
+    static String[] audiences(String aud, List<String> adminAuds) {
+        return Stream.concat(Stream.of(aud), adminAuds.stream()).toArray(String[]::new);
+    }
+
     static OAuth2TokenValidator<Jwt> validator(String issuer, String... audiences) {
         Set<String> ours = Arrays.stream(audiences).filter(a -> a != null && !a.isBlank()).collect(Collectors.toSet());
         OAuth2TokenValidator<Jwt> audience = jwt -> jwt.getAudience() != null
@@ -58,10 +64,10 @@ public class SecurityConfig {
     }
 
     @Bean
-    CloudflareAccessFilter cloudflareAccess(JwtDecoder decoder, @Value("${systa.access.admin-aud}") String adminAud,
+    CloudflareAccessFilter cloudflareAccess(JwtDecoder decoder, @Value("${systa.access.admin-aud}") List<String> adminAuds,
             @Value("${systa.lan-cidr}") String lanCidr, ObjectProvider<DevRoles> dev) {
         DevRoles devRoles = dev.getIfAvailable();
-        return new CloudflareAccessFilter(decoder, adminAud, lanCidr, devRoles == null ? null : devRoles.roles());
+        return new CloudflareAccessFilter(decoder, adminAuds, lanCidr, devRoles == null ? null : devRoles.roles());
     }
 
     @Bean
@@ -76,6 +82,8 @@ public class SecurityConfig {
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         // the identity comes from the filter's request attribute and is never saved in the HTTP session
         http.securityContext(context -> context.securityContextRepository(CloudflareAccessFilter.CONTEXTS));
+        // the static sign-in page; before vaadin(), which ends with anyRequest
+        http.authorizeHttpRequests(auth -> auth.requestMatchers(SignInPage.PATH, SignInPage.ALIAS).permitAll());
         return http.with(vaadin(), vaadin -> vaadin.anyRequest(AuthorizedUrl::authenticated)).build();
     }
 
