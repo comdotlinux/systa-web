@@ -32,6 +32,73 @@ class DashboardCardsTest extends BrowserlessStoryTest {
                 new Text(20, 134, "starts"), new Text(300, 133, starts)));
     }
 
+    private static Screen at(Screen screen, Instant readAt) {
+        return new Screen(screen.name(), screen.time(), screen.texts(), readAt);
+    }
+
+    private static final List<String> DE_DAYS = List.of("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So");
+    private static final List<String> EN_DAYS = List.of("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su");
+
+    /** What a card says for a read time: HH:mm today, else the weekday and HH:mm. */
+    private static String label(Instant at, List<String> days) {
+        var local = at.atZone(java.time.ZoneId.systemDefault());
+        String time = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(local);
+        return local.toLocalDate().equals(java.time.LocalDate.now()) ? time
+                : days.get(local.getDayOfWeek().getValue() - 1) + " " + time;
+    }
+
+    @Test
+    void a_card_shows_when_it_was_read_at_its_top_right_as_the_time_today_or_the_weekday_and_the_time() {
+        Instant now = Instant.now();
+        Instant threeDaysAgo = now.minus(Duration.ofDays(3));
+        controller.values.insertLast(at(HOT_WATER, now));
+        controller.values.insertLast(at(BOILER, threeDaysAgo));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.cardTime("hot-water")).isEqualTo(label(now, DE_DAYS)).matches("\\d\\d:\\d\\d");
+        assertThat(alice.page.cardTime("boiler")).isEqualTo(label(threeDaysAgo, DE_DAYS)).matches("[A-Z][a-z] \\d\\d:\\d\\d");
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.cardTime("hot-water")).isEqualTo(label(now, EN_DAYS));
+        assertThat(alice.page.cardTime("boiler")).isEqualTo(label(threeDaysAgo, EN_DAYS));
+    }
+
+    @Test
+    void a_card_shows_the_oldest_time_of_its_screens_so_a_half_updated_card_does_not_look_fresh() {
+        Instant now = Instant.now();
+        Instant older = now.minus(Duration.ofDays(2));
+        controller.values.insertLast(at(HOT_WATER, now));
+        controller.values.insertLast(at(TANK_3, older)); // one of the hot water card's screens
+        var alice = resident();
+
+        assertThat(alice.page.cardTime("hot-water")).isEqualTo(label(older, EN_DAYS)).contains(" ");
+    }
+
+    @Test
+    void a_screen_read_during_a_reading_updates_only_its_card_on_every_open_page() {
+        Instant now = Instant.now();
+        Instant before = now.minus(Duration.ofDays(1));
+        controller.values.insertLast(at(HOT_WATER, before));
+        controller.values.insertLast(at(BOILER, before));
+        var alice = resident();
+        var bob = viewer();
+        assertThat(bob.page.cardTime("hot-water")).isEqualTo(label(before, EN_DAYS));
+
+        // the tour reads "Hot water" again: 56,0 °C now
+        controller.values.peek().getFirst().set(at(new Screen("Hot water", "21:40", List.of(
+                new Text(20, 53, "Hot water temp."), new Text(300, 52, "56,0 °C"),
+                new Text(20, 87, "Hot water target"), new Text(300, 86, "50,0 °C"))), now));
+        alice.looksAgain();
+        bob.looksAgain();
+
+        for (var page : List.of(alice.page, bob.page)) {
+            assertThat(page.showsText("56.0 °C")).isTrue();
+            assertThat(page.cardTime("hot-water")).isEqualTo(label(now, EN_DAYS));
+            assertThat(page.cardTime("boiler")).isEqualTo(label(before, EN_DAYS)); // not read yet: its old time
+        }
+    }
+
     @Test
     void shows_the_boiler_meter_grouped_with_the_hours_in_years_and_months_and_the_run_per_start() {
         controller.values.insertLast(BOILER);

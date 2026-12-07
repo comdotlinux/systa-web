@@ -13,6 +13,17 @@ import tools.jackson.databind.json.JsonMapper;
 class SavedValuesTest {
 
     @Test
+    void a_values_file_saved_before_screens_had_a_read_instant_still_loads() {
+        var json = new JsonMapper();
+        var saved = new Saved(Instant.parse("2026-12-05T20:50:27Z"), List.of(new Screen("Solar", "21:50", List.of())));
+        String old = json.writeValueAsString(saved).replace(",\"readAt\":null", "");
+
+        assertThat(old).doesNotContain("readAt");
+        assertThat(json.readValue(old, Saved.class)).isEqualTo(saved);
+        assertThat(json.readValue(old, Saved.class).screens().getFirst().readAt()).isNull();
+    }
+
+    @Test
     void a_saved_reading_loads_back_unchanged() {
         var json = new JsonMapper();
         var saved = new Saved(Instant.parse("2026-12-05T20:50:27Z"),

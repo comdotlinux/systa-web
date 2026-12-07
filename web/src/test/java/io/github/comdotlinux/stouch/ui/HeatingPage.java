@@ -326,6 +326,14 @@ class HeatingPage {
 
     // dashboard
 
+    /** The read time at the top right of the card with this theme class (heating, hot-water, boiler ...), or "". */
+    String cardTime(String theme) {
+        return window.findDiv().withClassName(theme).components().stream()
+                .flatMap(card -> card.getChildren())
+                .filter(c -> c.getElement().getClassList().contains("card-time"))
+                .map(c -> c.getElement().getText()).findFirst().orElse("");
+    }
+
     boolean showsCard(String title) {
         return window.findSpan().withText(title).exists();
     }

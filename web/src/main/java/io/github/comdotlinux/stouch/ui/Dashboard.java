@@ -29,7 +29,13 @@ import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.ZoneId;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.function.Supplier;
+import java.util.Objects;
+import java.util.HashMap;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -91,12 +97,69 @@ class Dashboard extends Div {
             }
             facts.removeAll();
             controllerFacts(screens).forEach(facts::add);
-            heating(screens).ifPresent(this::add);
-            hotWater(screens).ifPresent(this::add);
-            solar(screens).ifPresent(this::add);
-            tank(screens).ifPresent(this::add);
-            boiler(screens, history).ifPresent(this::add);
+            Screen home = screens.get("Home");
+            if (home == null) {
+                facts.getElement().removeAttribute("title");
+            } else {
+                facts.getElement().setAttribute("title", readAt(List.of(home)).map(t -> getTranslation("card.read-at", t)).orElse(""));
+            }
+            // a card is rebuilt only when its own screens changed: the others keep their DOM (and their gauges)
+            cached("heating", List.of("Heating circuit", "Home"), screens, null, () -> heating(screens)).ifPresent(this::add);
+            cached("hot-water", List.of("Hot water", "Tank measurement 3", "Tank measurement 4", "Hot water times 1",
+                    "Hot water times 2", "Circulation times"), screens, null, () -> hotWater(screens)).ifPresent(this::add);
+            cached("solar", List.of("Solar"), screens, null, () -> solar(screens)).ifPresent(this::add);
+            cached("tank", List.of("Tank", "Tank measurement", "Tank measurement 2"), screens, null,
+                    () -> tank(screens)).ifPresent(this::add);
+            cached("boiler", List.of("Boiler", "Boiler meter"), screens, history, () -> boiler(screens, history))
+                    .ifPresent(this::add);
         });
+    }
+
+    /** What a card was built from, and the card. */
+    private record Built(List<Object> inputs, Optional<Component> card) {
+    }
+
+    private final Map<String, Built> built = new HashMap<>();
+
+    /** The card of {@code key}, built again only when one of its {@code names} screens (or {@code extra}) changed. */
+    private Optional<Component> cached(String key, List<String> names, Map<String, Screen> screens, Object extra,
+            Supplier<Optional<Component>> build) {
+        var inputs = new ArrayList<Object>();
+        names.forEach(n -> inputs.add(screens.get(n)));
+        inputs.add(extra);
+        Built old = built.get(key);
+        if (old != null && old.inputs().equals(inputs)) {
+            return old.card();
+        }
+        var card = build.get();
+        var read = names.stream().map(screens::get).filter(Objects::nonNull).toList();
+        card.ifPresent(c -> readAt(read).ifPresent(t -> {
+            var stamp = new Span(t);
+            stamp.addClassName("card-time");
+            stamp.getElement().setAttribute("title", getTranslation("card.read-at", t));
+            stamp.getElement().setAttribute("aria-label", getTranslation("card.read-at", t));
+            ((Div) c).add(stamp);
+        }));
+        built.put(key, new Built(inputs, card));
+        return card;
+    }
+
+    private static final String[] WEEKDAYS = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };
+
+    /**
+     * When the oldest of these screens was read, so a half-updated card does not look fresh: HH:mm today, else the
+     * short weekday and HH:mm. Screens from values files saved before {@code readAt} existed only have their HH:mm.
+     */
+    private Optional<String> readAt(List<Screen> screens) {
+        var oldest = screens.stream().map(Screen::readAt).filter(Objects::nonNull)
+                .min(Comparator.naturalOrder());
+        if (oldest.isEmpty()) {
+            return screens.stream().map(Screen::time).filter(t -> !t.isEmpty()).min(Comparator.naturalOrder());
+        }
+        var at = oldest.get().atZone(ZoneId.systemDefault());
+        String time = at.format(DateTimeFormatter.ofPattern("HH:mm"));
+        return Optional.of(at.toLocalDate().equals(LocalDate.now()) ? time
+                : getTranslation("controller.day." + WEEKDAYS[at.getDayOfWeek().getValue() - 1]) + " " + time);
     }
 
     /** The controller's own home screen: its date and clock show that the values come from the controller. */

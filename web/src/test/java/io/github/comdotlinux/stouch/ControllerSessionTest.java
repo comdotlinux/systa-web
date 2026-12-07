@@ -157,15 +157,52 @@ class ControllerSessionTest {
     }
 
     @Test
-    void a_complete_reading_with_the_boiler_meter_reaches_the_dashboard_and_the_meter_history() {
+    void the_boiler_meter_screen_reaches_the_dashboard_and_the_meter_history_when_it_is_read() {
         var latest = meter(READ);
-        var read = new LinkedHashMap<String, Screen>();
-        read.put("Boiler meter", latest.screen());
 
-        assertThatCode(() -> session.keepReading(READ, read)).doesNotThrowAnyException();
+        assertThatCode(() -> session.keepScreen(READ, latest.screen())).doesNotThrowAnyException();
 
         assertThat(session.values().peek()).extracting(s -> s.peek()).containsExactly(latest.screen());
         assertThat(session.meters().peek()).containsExactly(latest);
+    }
+
+    static Screen screen(String name, String time, Instant at) {
+        return new Screen(name, time, List.of(new Text(20, 53, name + " " + time)), at);
+    }
+
+    @Test
+    void a_stopped_reading_keeps_the_screens_it_read_with_their_time_and_leaves_the_others() {
+        session.startTour(READ);
+        session.keepScreen(READ, screen("Heating circuit", "09:00", READ));
+        session.keepScreen(READ, screen("Hot water", "09:00", READ));
+        session.endTour(READ.plusSeconds(60), null, null); // complete: the last read
+        String lastRead = session.lastTour().peek();
+
+        Instant later = READ.plusSeconds(3600);
+        session.startTour(later);
+        session.keepScreen(later, screen("Heating circuit", "10:00", later)); // read before the stop
+        session.endTour(later.plusSeconds(30), "the screen did not change after the tap", 8);
+
+        assertThat(session.values().peek()).extracting(s -> s.peek()).containsExactly(
+                screen("Heating circuit", "10:00", later), screen("Hot water", "09:00", READ));
+        assertThat(session.lastTour().peek()).isEqualTo(lastRead); // only complete readings count
+        assertThat(session.stopped().peek()).isNotNull();
+    }
+
+    @Test
+    void a_stopped_reading_saves_its_screens_without_claiming_a_complete_reading(@TempDir Path dir) {
+        String values = dir.resolve("values.json").toString();
+        var first = new ControllerSession(new EditLock(), "", EVERY, FRESH, values, new SimpleMeterRegistry());
+        first.startTour(READ);
+        first.keepScreen(READ, screen("Heating circuit", "09:00", READ));
+        first.endTour(READ.plusSeconds(30), "the screen did not settle at step 7", 7);
+
+        var restarted = new ControllerSession(new EditLock(), "", EVERY, FRESH, values, new SimpleMeterRegistry());
+        restarted.load(); // no worker: it would connect to the real controller
+
+        assertThat(restarted.values().peek()).extracting(s -> s.peek())
+                .containsExactly(screen("Heating circuit", "09:00", READ));
+        assertThat(restarted.lastTour().peek()).isEmpty(); // no complete reading yet: it is read again when due
     }
 
     @Test

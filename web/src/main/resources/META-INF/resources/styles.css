@@ -412,6 +412,14 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     font-size: 1.1rem;
 }
 
+.screen-view .card .card-time {
+    position: absolute;
+    top: 0.6rem;
+    right: 0.8rem;
+    font-size: 0.75rem;
+    color: var(--vaadin-text-color-secondary, #64748b);
+}
+
 .screen-view .card h3 vaadin-icon {
     color: var(--accent);
 }
