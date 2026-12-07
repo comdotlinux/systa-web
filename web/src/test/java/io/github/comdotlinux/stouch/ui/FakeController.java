@@ -13,6 +13,7 @@ import io.github.comdotlinux.stouch.ControllerSession.Screen;
 import io.github.comdotlinux.stouch.ControllerSession.Status;
 import io.github.comdotlinux.stouch.ControllerSession.Stop;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import tools.jackson.core.type.TypeReference;
 
@@ -27,6 +28,9 @@ class FakeController {
     final SharedValueSignal<String> texts = new SharedValueSignal<>("");
     final SharedValueSignal<Integer> upload = new SharedValueSignal<>(-1);
     final SharedValueSignal<Phase> phase = new SharedValueSignal<>(Phase.IDLE);
+    final SharedValueSignal<Boolean> retryPending = new SharedValueSignal<>(false);
+    final SharedValueSignal<Long> readsIn = new SharedValueSignal<>(-1L);
+    final SharedValueSignal<Instant> readingSince = new SharedValueSignal<>(Instant.class);
     final SharedValueSignal<Stop> stopped = new SharedValueSignal<>(Stop.class);
     final SharedValueSignal<String> lastTour = new SharedValueSignal<>("");
     final SharedValueSignal<Long> minutesSinceRead = new SharedValueSignal<>(-1L);
@@ -43,15 +47,25 @@ class FakeController {
         when(session.texts()).thenReturn(texts.asReadonly());
         when(session.upload()).thenReturn(upload.asReadonly());
         when(session.phase()).thenReturn(phase.asReadonly());
+        when(session.retryPending()).thenReturn(retryPending.asReadonly());
+        when(session.readsIn()).thenReturn(readsIn.asReadonly());
+        when(session.readingSince()).thenReturn(readingSince.asReadonly());
         when(session.stopped()).thenReturn(stopped.asReadonly());
         when(session.lastTour()).thenReturn(lastTour.asReadonly());
         when(session.minutesSinceRead()).thenReturn(minutesSinceRead.asReadonly());
         when(session.events()).thenReturn(events.asReadonly());
         when(session.values()).thenReturn(values.asReadonly());
         when(session.meters()).thenReturn(meters.asReadonly());
-        when(session.tourEvery()).thenReturn(Duration.ofHours(3));
-        when(session.freshFor()).thenReturn(Duration.ofHours(1));
-        when(session.addViewer()).thenReturn(() -> {
+        when(session.tourEvery()).thenReturn(Duration.ofHours(6));
+        when(session.freshFor()).thenReturn(Duration.ofHours(2));
+        when(session.addViewer()).thenReturn(new ControllerSession.Viewer() {
+            @Override
+            public void visible(boolean visible) {
+            }
+
+            @Override
+            public void remove() {
+            }
         });
         when(session.readNow()).thenReturn(true);
         when(session.tap(anyString(), anyInt(), anyInt())).thenReturn(true);

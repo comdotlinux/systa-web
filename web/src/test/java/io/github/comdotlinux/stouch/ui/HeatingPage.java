@@ -334,6 +334,12 @@ class HeatingPage {
                 .map(c -> c.getElement().getText()).findFirst().orElse("");
     }
 
+    /** Whether the card with this theme class is marked read in the running reading: its arrow no longer spins. */
+    boolean cardIsRead(String theme) {
+        return window.findDiv().withClassName(theme).components().stream()
+                .anyMatch(c -> c.getElement().getClassList().contains("read"));
+    }
+
     boolean showsCard(String title) {
         return window.findSpan().withText(title).exists();
     }

@@ -82,13 +82,15 @@ class Dashboard extends Div {
      * page's top card and gets the controller's own date, clock and temperatures from the same reading.
      * {@code weather} is Munich's weather for the Solar card, null while there is none.
      */
-    Dashboard(SharedListSignal<Screen> values, Signal<List<Meter>> meters, Div facts, Signal<Weather.Now> weather) {
+    Dashboard(SharedListSignal<Screen> values, Signal<List<Meter>> meters, Div facts, Signal<Weather.Now> weather,
+            Signal<Instant> readingSince) {
         this.weather = weather;
         addClassName("dashboard");
         Signal.effect(this, () -> {
             Map<String, Screen> screens = values.get().stream().map(SharedValueSignal::get)
                     .collect(Collectors.toMap(Screen::name, Function.identity(), (a, b) -> b));
             List<Meter> history = meters.get();
+            since = readingSince.get();
             removeAll();
             if (labelsMissing(screens)) {
                 var notice = new Div(VaadinIcon.WARNING.create(), new Span(getTranslation("dashboard.english-labels")));
@@ -120,6 +122,8 @@ class Dashboard extends Div {
     }
 
     private final Map<String, Built> built = new HashMap<>();
+    /** When the running reading started; set by the effect before it places the cards. */
+    private Instant since;
 
     /** The card of {@code key}, built again only when one of its {@code names} screens (or {@code extra}) changed. */
     private Optional<Component> cached(String key, List<String> names, Map<String, Screen> screens, Object extra,
@@ -127,12 +131,17 @@ class Dashboard extends Div {
         var inputs = new ArrayList<Object>();
         names.forEach(n -> inputs.add(screens.get(n)));
         inputs.add(extra);
+        var read = names.stream().map(screens::get).filter(Objects::nonNull).toList();
+        // read in the running reading: its icon's arrow stops (see styles.css)
+        boolean done = since != null && !read.isEmpty()
+                && read.stream().allMatch(s -> s.readAt() != null && !s.readAt().isBefore(since));
         Built old = built.get(key);
         if (old != null && old.inputs().equals(inputs)) {
+            old.card().ifPresent(c -> c.getElement().getClassList().set("read", done));
             return old.card();
         }
         var card = build.get();
-        var read = names.stream().map(screens::get).filter(Objects::nonNull).toList();
+        card.ifPresent(c -> c.getElement().getClassList().set("read", done));
         card.ifPresent(c -> readAt(read).ifPresent(t -> {
             var stamp = new Span(t);
             stamp.addClassName("card-time");

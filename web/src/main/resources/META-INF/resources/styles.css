@@ -632,8 +632,8 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     color: var(--accent);
 }
 
-/* the menu tour is re-reading the values: a small arrow circles each card icon, the card itself stays as it is */
-.screen-view .values.busy .card-icon::after {
+/* the menu tour is re-reading the values: a small arrow circles each card icon until that card's screens are read, the card itself stays as it is */
+.screen-view .values.busy .card:not(.read) .card-icon::after {
     content: "";
     position: absolute;
     top: 50%;
@@ -657,12 +657,12 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
         animation: pulse 1.2s ease-in-out infinite;
     }
 
-    .screen-view .values.busy .card-icon::after {
+    .screen-view .values.busy .card:not(.read) .card-icon::after {
         animation: spin 3s linear infinite;
     }
 
     /* the icon holds still meanwhile, so the arrow doesn't flicker or drip with it */
-    .screen-view .values.busy .card .card-icon {
+    .screen-view .values.busy .card:not(.read) .card-icon {
         animation: none;
     }
 

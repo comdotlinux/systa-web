@@ -9,6 +9,7 @@ import static io.github.comdotlinux.stouch.ui.DashboardTest.TIMES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.freaklamarsch.systarest.ScreenTexts.Text;
+import io.github.comdotlinux.stouch.ControllerSession.Phase;
 import io.github.comdotlinux.stouch.ControllerSession.Screen;
 import io.github.comdotlinux.stouch.Weather;
 import java.time.Duration;
@@ -73,6 +74,31 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         var alice = resident();
 
         assertThat(alice.page.cardTime("hot-water")).isEqualTo(label(older, EN_DAYS)).contains(" ");
+    }
+
+    @Test
+    void during_a_reading_a_card_whose_screens_were_read_after_it_started_stops_its_arrow_while_the_others_keep_it() {
+        Instant start = Instant.now();
+        Instant before = start.minus(Duration.ofHours(7));
+        controller.values.insertLast(at(HOT_WATER, before));
+        controller.values.insertLast(at(BOILER, before));
+        var alice = resident();
+        assertThat(alice.page.cardIsRead("hot-water")).isFalse();
+
+        controller.readingSince.set(start);
+        controller.phase.set(Phase.READING);
+        controller.values.peek().getFirst().set(at(HOT_WATER, start.plusSeconds(5))); // the tour read "Hot water"
+        alice.looksAgain();
+
+        assertThat(alice.page.valuesAreBusy()).isTrue();
+        assertThat(alice.page.cardIsRead("hot-water")).isTrue();
+        assertThat(alice.page.cardIsRead("boiler")).isFalse();
+
+        controller.readingSince.set(null);
+        controller.phase.set(Phase.IDLE);
+        alice.looksAgain();
+
+        assertThat(alice.page.cardIsRead("hot-water")).isFalse();
     }
 
     @Test
