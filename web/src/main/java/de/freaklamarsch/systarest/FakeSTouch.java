@@ -3,6 +3,7 @@
 * this file originated from https://github.com/beep-projects
 * Do not remove the lines above.
 * Modified 2026-12-05 by Guruprasad Kulkarni for systa-web: draws fonts and symbols on STouchCanvas, accepts the resource upload, no UDP password in the debug line.
+* Modified 2026-12-07 by Guruprasad Kulkarni for systa-web: a tap is held for 3 replies and then released inside the reply that carries it (never before), and no finger is down on connect.
 * This program is free software: you can redistribute it and/or modify
 * it under the terms of the GNU General Public License as published by
 * the Free Software Foundation, either version 3 of the License, or
@@ -70,8 +71,14 @@ public class FakeSTouch {
 	int lastId = -1;
 	int lastX = -1;
 	int lastY = -1;
+	/**
+	 * Replies that carry one press before the finger lifts: the S-Touch app in the recorded session
+	 * (s-touch-test-communication.h) holds a tap for 2-6 replies, mostly 3.
+	 */
+	static final int PRESS_REPLIES = 3;
+	private int pressReplies; // replies that carried the current press, guarded by the display
 	/** The display associated with this S-Touch device. */
-	private FakeSTouchDisplay display = new FakeSTouchDisplay();
+	private final FakeSTouchDisplay display = new FakeSTouchDisplay();
 
 	// int rxRetryCount = 0;
 	long PktCmd;
@@ -224,6 +231,7 @@ public class FakeSTouch {
 		}
 
 		DatagramPacket connectionRequest = createConnectionRequestMessage();
+		touch(-1, -1); // a new session starts with no finger down
 
 		this.socket = new DatagramSocket();
 		this.socket.setSoTimeout(TIMEOUT);
@@ -299,7 +307,6 @@ public class FakeSTouch {
 								printDebugInfo(
 										"FakeSTouch got disconnected while processing commands, not sending reply message.");
 							}
-							getDisplay().setTouch(-1, -1);
 						} catch (IOException ioe) {
 							if (this.debug) {
 								ioe.printStackTrace();
@@ -412,7 +419,10 @@ public class FakeSTouch {
 	 * @param y the y-coordinate of the touch
 	 */
 	public void touch(int x, int y) {
-		getDisplay().setTouch(x, y);
+		synchronized (this.display) {
+			getDisplay().setTouch(x, y);
+			this.pressReplies = 0;
+		}
 	}
 
 	public void printScreen() {
@@ -720,9 +730,22 @@ public class FakeSTouch {
 				} else {
 					STouchProtocol.write(STouchCommand.TYPE_BYTE, replyBuffer, processedCommandsCount);
 				}
-				STouchProtocol.write(STouchCommand.TYPE_BYTE, replyBuffer, this.display.getButton());
-				STouchProtocol.write(STouchCommand.DISPLAY_SETXY, replyBuffer,
-						new Coordinates(this.display.getX(), this.display.getY()));
+				int button;
+				int x;
+				int y;
+				// under the display's lock, so a tap that comes in now is never released before a reply carried it
+				synchronized (this.display) {
+					button = this.display.getButton();
+					x = this.display.getX();
+					y = this.display.getY();
+					// a finger stays down for PRESS_REPLIES replies, as the recorded app's taps do, then lifts
+					if ((button != -1 || x != -1) && ++this.pressReplies >= PRESS_REPLIES) {
+						this.display.setTouch(-1, -1);
+						this.pressReplies = 0;
+					}
+				}
+				STouchProtocol.write(STouchCommand.TYPE_BYTE, replyBuffer, button);
+				STouchProtocol.write(STouchCommand.DISPLAY_SETXY, replyBuffer, new Coordinates(x, y));
 				STouchProtocol.write(STouchCommand.TYPE_BYTE, replyBuffer, 0);
 				STouchProtocol.write(STouchCommand.TYPE_BYTE, replyBuffer, 0);
 				STouchProtocol.write(STouchCommand.TYPE_SHORT_INTEGER, replyBuffer,
