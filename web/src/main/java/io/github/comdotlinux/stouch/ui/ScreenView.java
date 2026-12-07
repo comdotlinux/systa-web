@@ -39,6 +39,7 @@ import jakarta.annotation.security.PermitAll;
 import java.io.Serializable;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
@@ -188,17 +189,26 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         var status = new Span();
         status.addClassName("status");
-        // while a reading is wanted the line says where it is; a busy or unreachable controller says so instead
+        // "<state> – <detail>": the state first (Live, Idle, Error); while a reading is wanted the detail says where
+        // it is (the last session event while it walks the menus); a busy or unreachable controller says so instead
         status.bindText(Signal.computed(() -> {
             Status s = session.status().get();
-            return switch (session.phase().get()) {
+            String state = getTranslation(s == Status.CONNECTED ? "status.short.live"
+                    : s == Status.BUSY || s == Status.UNREACHABLE ? "status.short.error" : "status.short.idle");
+            String detail = switch (session.phase().get()) {
                 // 5 % steps: every viewer gets this text pushed, the exact percent changed ~2x a second on the Pi Zero
                 case LOADING -> getTranslation("reading.loading", Math.max(0, session.upload().get()) / 5 * 5);
-                case READING -> getTranslation("reading.reading");
+                case READING -> {
+                    List<String> events = session.events().get();
+                    // event lines are "HH:mm:ss text" (or "HH:mm text"): drop the time
+                    yield events.isEmpty() ? getTranslation("reading.reading")
+                            : events.getLast().substring(events.getLast().indexOf(' ') + 1);
+                }
                 case CONNECTING -> getTranslation(
                         "status." + (s == Status.BUSY || s == Status.UNREACHABLE ? s : Status.CONNECTING));
-                case IDLE -> getTranslation("status." + s);
+                case IDLE -> s == Status.CONNECTED ? null : getTranslation("status." + s);
             };
+            return detail == null ? state : state + " – " + detail;
         }));
         status.getElement().getClassList().bind("live", session.status().map(s -> s == Status.CONNECTED));
         status.getElement().getClassList().bind("warn",
