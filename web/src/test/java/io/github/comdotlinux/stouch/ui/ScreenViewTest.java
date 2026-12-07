@@ -49,7 +49,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.status.set(Status.CONNECTING);
         alice.looksAgain();
 
-        assertThat(alice.page.status()).isEqualTo("Connecting to the controller…");
+        assertThat(alice.page.status()).isEqualTo("Idle – Connecting to the controller…");
         assertThat(alice.page.statusHasClass("live")).isFalse();
         assertThat(alice.page.statusHasClass("warn")).isFalse();
         assertThat(alice.page.showsTheOfficialAppNote()).isFalse();
@@ -75,7 +75,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.status.set(Status.BUSY);
         alice.looksAgain();
 
-        assertThat(alice.page.status()).startsWith("Another S-Touch app is connected");
+        assertThat(alice.page.status()).startsWith("Error – Another S-Touch app is connected");
         assertThat(alice.page.statusHasClass("warn")).isTrue();
         assertThat(alice.page.statusHasClass("live")).isFalse();
         assertThat(alice.page.barHasClass("warn")).isTrue();
@@ -88,7 +88,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.status.set(Status.UNREACHABLE);
         alice.looksAgain();
 
-        assertThat(alice.page.status()).isEqualTo("Controller not reachable. Retrying…");
+        assertThat(alice.page.status()).isEqualTo("Error – Controller not reachable. Retrying…");
         assertThat(alice.page.statusHasClass("warn")).isTrue();
     }
 
@@ -110,7 +110,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         alice.switchesLanguage();
 
         assertThat(alice.page.controllerTitle()).isEqualTo("Controller");
-        assertThat(alice.page.controllerFacts()).containsExactly("Su 6.12.2026", "14:50", "Room 21,5 °C", "Outside -1,6 °C");
+        assertThat(alice.page.controllerFacts()).containsExactly("Su 6.12.2026", "14:50", "Room 21.5 °C", "Outside -1.6 °C");
     }
 
     @Test
@@ -131,7 +131,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.values.insertLast(HOME);
         alice.looksAgain();
 
-        assertThat(alice.page.controllerFacts()).contains("14:50", "Room 21,5 °C");
+        assertThat(alice.page.controllerFacts()).contains("14:50", "Room 21.5 °C");
     }
 
     @Test
@@ -142,7 +142,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         alice.takesControl();
 
         assertThat(alice.page.showsValues()).isFalse();
-        assertThat(alice.page.controllerFacts()).contains("14:50", "Outside -1,6 °C");
+        assertThat(alice.page.controllerFacts()).contains("14:50", "Outside -1.6 °C");
     }
 
     // last reading
@@ -326,7 +326,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.phase.set(Phase.CONNECTING);
         alice.looksAgain();
         bob.looksAgain();
-        assertThat(bob.page.status()).isEqualTo("Connecting to the controller…");
+        assertThat(bob.page.status()).isEqualTo("Idle – Connecting to the controller…");
         assertThat(bob.page.valuesAreBusy()).isTrue();
         assertThat(bob.page.showsReadingOverlay()).isTrue();
         assertThat(alice.page.canReadNow()).isFalse();
@@ -337,13 +337,13 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.phase.set(Phase.LOADING);
         controller.upload.set(47); // shown in 5 % steps
         bob.looksAgain();
-        assertThat(bob.page.status()).isEqualTo("The controller is loading its fonts… 45 %");
+        assertThat(bob.page.status()).isEqualTo("Live – The controller is preparing its screen… 45 %");
         assertThat(bob.page.valuesAreBusy()).isTrue();
 
         controller.upload.set(-1);
         controller.phase.set(Phase.READING);
         bob.looksAgain();
-        assertThat(bob.page.status()).isEqualTo("Reading the values…");
+        assertThat(bob.page.status()).isEqualTo("Live – Reading the values…");
         assertThat(bob.page.valuesAreBusy()).isTrue();
 
         controller.phase.set(Phase.IDLE);
@@ -358,22 +358,38 @@ class ScreenViewTest extends BrowserlessStoryTest {
     }
 
     @Test
+    void while_reading_the_status_shows_the_last_session_event_without_its_time() {
+        var alice = resident();
+        controller.status.set(Status.CONNECTED);
+        controller.phase.set(Phase.READING);
+        controller.events.set(List.of("21:09:01 Connected to controller",
+                "21:09:05 Read \"Heating circuit\" (step 4 of 52)"));
+        alice.looksAgain();
+        assertThat(alice.page.status()).isEqualTo("Live – Read \"Heating circuit\" (step 4 of 52)");
+
+        controller.events.set(List.of("21:09:01 Connected to controller",
+                "21:09:05 Read \"Heating circuit\" (step 4 of 52)", "21:10 Read \"Hot water\" (step 7 of 52)"));
+        alice.looksAgain();
+        assertThat(alice.page.status()).isEqualTo("Live – Read \"Hot water\" (step 7 of 52)");
+    }
+
+    @Test
     void says_where_the_reading_is_in_german() {
         var alice = resident(Locale.GERMAN);
 
         controller.phase.set(Phase.CONNECTING);
         alice.looksAgain();
-        assertThat(alice.page.status()).isEqualTo("Verbinde mit der Steuerung…");
+        assertThat(alice.page.status()).isEqualTo("Bereit – Verbinde mit der Steuerung…");
         assertThat(alice.page.readNowTooltip()).isEqualTo("Wird gerade gelesen");
 
         controller.phase.set(Phase.LOADING);
         controller.upload.set(45);
         alice.looksAgain();
-        assertThat(alice.page.status()).isEqualTo("Steuerung lädt Schriften … 45 %");
+        assertThat(alice.page.status()).isEqualTo("Bereit – Steuerung bereitet Anzeige vor … 45 %");
 
         controller.phase.set(Phase.READING);
         alice.looksAgain();
-        assertThat(alice.page.status()).isEqualTo("Werte werden gelesen…");
+        assertThat(alice.page.status()).isEqualTo("Bereit – Werte werden gelesen…");
     }
 
     @Test
@@ -384,7 +400,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.status.set(Status.BUSY);
         alice.looksAgain();
 
-        assertThat(alice.page.status()).startsWith("Another S-Touch app is connected");
+        assertThat(alice.page.status()).startsWith("Error – Another S-Touch app is connected");
         assertThat(alice.page.valuesAreBusy()).isTrue();
     }
 
@@ -697,22 +713,17 @@ class ScreenViewTest extends BrowserlessStoryTest {
     // install hint
 
     @Test
-    void shows_the_install_hint_once_with_the_steps_for_the_phone() {
-        var page = viewer().page;
-        page.browserIs("ios", false);
-
-        assertThat(page.installHint()).contains("Add to Home Screen");
-        assertThat(page.hasInstallButton()).isTrue();
-    }
-
-    @Test
-    void after_the_first_time_only_the_button_shows_the_hint_again() {
+    void the_install_hint_never_opens_by_itself_only_the_header_button_opens_it() {
         var page = resident(Locale.GERMAN).page;
-        page.browserIs("android", true);
-        assertThat(page.installHint()).isEmpty();
+        for (String platform : List.of("android", "desktop", "mac", "ios")) {
+            page.browserIs(platform); // what the browser tells the page on load
+
+            assertThat(page.hasInstallButton()).as(platform).isTrue();
+            assertThat(page.installHint()).as(platform).isEmpty(); // nothing covers the heating card
+        }
 
         page.clickInstall();
-        assertThat(page.installHint()).contains("App installieren");
+        assertThat(page.installHint()).contains("Zum Home-Bildschirm");
         page.closeInstallHint();
         assertThat(page.installHint()).isEmpty();
     }
@@ -723,7 +734,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         assertThat(page.hasInstallButton()).isFalse(); // until the browser says what it is
 
         for (String platform : List.of("installed", "")) {
-            page.browserIs(platform, false);
+            page.browserIs(platform);
             assertThat(page.hasInstallButton()).as(platform).isFalse();
             assertThat(page.installHint()).as(platform).isEmpty();
         }

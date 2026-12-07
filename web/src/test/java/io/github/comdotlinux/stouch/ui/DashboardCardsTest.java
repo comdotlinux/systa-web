@@ -32,6 +32,73 @@ class DashboardCardsTest extends BrowserlessStoryTest {
                 new Text(20, 134, "starts"), new Text(300, 133, starts)));
     }
 
+    private static Screen at(Screen screen, Instant readAt) {
+        return new Screen(screen.name(), screen.time(), screen.texts(), readAt);
+    }
+
+    private static final List<String> DE_DAYS = List.of("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So");
+    private static final List<String> EN_DAYS = List.of("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su");
+
+    /** What a card says for a read time: HH:mm today, else the weekday and HH:mm. */
+    private static String label(Instant at, List<String> days) {
+        var local = at.atZone(java.time.ZoneId.systemDefault());
+        String time = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(local);
+        return local.toLocalDate().equals(java.time.LocalDate.now()) ? time
+                : days.get(local.getDayOfWeek().getValue() - 1) + " " + time;
+    }
+
+    @Test
+    void a_card_shows_when_it_was_read_at_its_top_right_as_the_time_today_or_the_weekday_and_the_time() {
+        Instant now = Instant.now();
+        Instant threeDaysAgo = now.minus(Duration.ofDays(3));
+        controller.values.insertLast(at(HOT_WATER, now));
+        controller.values.insertLast(at(BOILER, threeDaysAgo));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.cardTime("hot-water")).isEqualTo(label(now, DE_DAYS)).matches("\\d\\d:\\d\\d");
+        assertThat(alice.page.cardTime("boiler")).isEqualTo(label(threeDaysAgo, DE_DAYS)).matches("[A-Z][a-z] \\d\\d:\\d\\d");
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.cardTime("hot-water")).isEqualTo(label(now, EN_DAYS));
+        assertThat(alice.page.cardTime("boiler")).isEqualTo(label(threeDaysAgo, EN_DAYS));
+    }
+
+    @Test
+    void a_card_shows_the_oldest_time_of_its_screens_so_a_half_updated_card_does_not_look_fresh() {
+        Instant now = Instant.now();
+        Instant older = now.minus(Duration.ofDays(2));
+        controller.values.insertLast(at(HOT_WATER, now));
+        controller.values.insertLast(at(TANK_3, older)); // one of the hot water card's screens
+        var alice = resident();
+
+        assertThat(alice.page.cardTime("hot-water")).isEqualTo(label(older, EN_DAYS)).contains(" ");
+    }
+
+    @Test
+    void a_screen_read_during_a_reading_updates_only_its_card_on_every_open_page() {
+        Instant now = Instant.now();
+        Instant before = now.minus(Duration.ofDays(1));
+        controller.values.insertLast(at(HOT_WATER, before));
+        controller.values.insertLast(at(BOILER, before));
+        var alice = resident();
+        var bob = viewer();
+        assertThat(bob.page.cardTime("hot-water")).isEqualTo(label(before, EN_DAYS));
+
+        // the tour reads "Hot water" again: 56,0 °C now
+        controller.values.peek().getFirst().set(at(new Screen("Hot water", "21:40", List.of(
+                new Text(20, 53, "Hot water temp."), new Text(300, 52, "56,0 °C"),
+                new Text(20, 87, "Hot water target"), new Text(300, 86, "50,0 °C"))), now));
+        alice.looksAgain();
+        bob.looksAgain();
+
+        for (var page : List.of(alice.page, bob.page)) {
+            assertThat(page.showsText("56.0 °C")).isTrue();
+            assertThat(page.cardTime("hot-water")).isEqualTo(label(now, EN_DAYS));
+            assertThat(page.cardTime("boiler")).isEqualTo(label(before, EN_DAYS)); // not read yet: its old time
+        }
+    }
+
     @Test
     void shows_the_boiler_meter_grouped_with_the_hours_in_years_and_months_and_the_run_per_start() {
         controller.values.insertLast(BOILER);
@@ -91,12 +158,12 @@ class DashboardCardsTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void shows_a_boiler_meter_that_is_no_whole_number_as_sent_without_derived_values() {
+    void shows_a_boiler_meter_that_is_no_whole_number_with_its_decimals_and_without_derived_values() {
         controller.values.insertLast(BOILER);
         controller.values.insertLast(meter("15931,5 h", "21445"));
         var alice = resident(Locale.GERMAN);
 
-        assertThat(alice.page.showsText("15931,5 h")).isTrue();
+        assertThat(alice.page.showsText("15.931,5 h")).isTrue();
         assertThat(alice.page.showsText("≈")).isFalse();
         assertThat(alice.page.showsText("Laufzeit je Start")).isFalse();
         assertThat(alice.page.showsText("21.445")).isTrue();
@@ -116,10 +183,10 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         var alice = resident();
 
         assertThat(alice.page.showsCard("Heating")).isTrue();
-        assertThat(alice.page.showsText("21,9 °C")).isTrue();
-        assertThat(alice.page.showsText("target 20,0 °C")).isTrue();
+        assertThat(alice.page.showsText("21.9 °C")).isTrue();
+        assertThat(alice.page.showsText("target 20.0 °C")).isTrue();
         assertThat(alice.page.showsText("Heating program 1")).isTrue();
-        assertThat(alice.page.gauges()).containsExactly("21,9 °C 10..30");
+        assertThat(alice.page.gauges()).containsExactly("21.9 °C 10..30");
     }
 
     @Test
@@ -130,8 +197,8 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         var alice = resident();
 
         assertThat(alice.page.showsCard("Tank")).isTrue();
-        assertThat(alice.page.showsText("64,8 °C")).isTrue();
-        assertThat(alice.page.showsText("67,1 °C")).isTrue();
+        assertThat(alice.page.showsText("64.8 °C")).isTrue();
+        assertThat(alice.page.showsText("67.1 °C")).isTrue();
     }
 
     @Test
@@ -143,19 +210,40 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         controller.values.insertLast(TANK_4);
         var alice = resident();
 
-        assertThat(alice.page.showsText("42,8 °C")).isTrue(); // heating water S1
-        assertThat(alice.page.showsText("0,0 l/min")).isTrue();
-        assertThat(alice.page.showsText("46,8 °C")).isTrue(); // drinking water S2
-        assertThat(alice.page.showsText("0,3 l/min")).isTrue();
-        assertThat(alice.page.showsText("41,5 °C")).isTrue(); // hot water outlet TWW
-        assertThat(alice.page.showsText("17,4 l/min")).isTrue();
+        assertThat(alice.page.showsText("42.8 °C")).isTrue(); // heating water S1
+        assertThat(alice.page.showsText("0.0 l/min")).isTrue();
+        assertThat(alice.page.showsText("46.8 °C")).isTrue(); // drinking water S2
+        assertThat(alice.page.showsText("0.3 l/min")).isTrue();
+        assertThat(alice.page.showsText("41.5 °C")).isTrue(); // hot water outlet TWW
+        assertThat(alice.page.showsText("17.4 l/min")).isTrue();
         // already on the page: the bottom tank layer and the hot water target
-        assertThat(alice.page.showsText("56,0 °C")).isFalse();
-        assertThat(alice.page.showsText("57,3 °C")).isFalse();
+        assertThat(alice.page.showsText("56.0 °C")).isFalse();
+        assertThat(alice.page.showsText("57.3 °C")).isFalse();
     }
 
     private static final Screen SOLAR = new Screen("Solar", "21:10", List.of(
             new Text(20, 53, "Collector"), new Text(300, 52, "12,4 °C")));
+
+    @Test
+    void shows_every_number_with_the_decimal_and_thousands_marks_of_the_language() {
+        controller.values.insertLast(new Screen("Solar", "21:10", List.of(
+                new Text(20, 53, "Collector"), new Text(300, 52, "5,7 °C"),
+                new Text(20, 87, "Today"), new Text(300, 86, "12,5 kWh"),
+                new Text(20, 121, "Total"), new Text(300, 120, "28509 kWh"))));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.showsText("5,7 °C")).isTrue();
+        assertThat(alice.page.showsText("12,5 kWh")).isTrue();
+        assertThat(alice.page.showsText("28.509 kWh")).isTrue();
+        assertThat(alice.page.gauges()).containsExactly("5,7 °C -20..120");
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.showsText("5.7 °C")).isTrue();
+        assertThat(alice.page.showsText("12.5 kWh")).isTrue();
+        assertThat(alice.page.showsText("28,509 kWh")).isTrue();
+        assertThat(alice.page.gauges()).containsExactly("5.7 °C -20..120");
+    }
 
     @Test
     void the_solar_card_shows_munichs_weather_and_sun_times_with_their_source_only_while_there_is_weather() {

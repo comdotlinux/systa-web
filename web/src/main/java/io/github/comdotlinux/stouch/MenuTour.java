@@ -90,8 +90,10 @@ final class MenuTour {
     /** A screen counts as drawn when it has not changed for this long. */
     static final Duration SETTLE = Duration.ofSeconds(1);
     /**
-     * A tap travels as one UDP packet and can get lost. It is repeated once, but only when the controller sent nothing
-     * at all for this long after it: a controller that started redrawing never gets the repeat on its next screen.
+     * A tap travels as one UDP packet and can get lost; a controller normally answers within 270-800 ms. It is
+     * repeated once when the screen has not changed at all this long after it, whether or not packets keep arriving
+     * (live values that do not change the texts). Any change of the screen counts as the answer, and the next
+     * step's button check decides whether it is the expected one.
      */
     static final Duration RETAP = Duration.ofSeconds(3);
     /** Longest wait for a screen to settle; the update screen after connecting never does. */
@@ -105,6 +107,7 @@ final class MenuTour {
 
     private int next;
     private String lastScreen = "";
+    private String previousScreen = ""; // the screen before lastScreen, to tell what keeps changing
     private boolean tapped; // the last tap has not changed the screen yet
     private Tap lastTap;
     private Instant tappedAt;
@@ -126,6 +129,21 @@ final class MenuTour {
         return next;
     }
 
+    /** The number of steps of a whole walk, for "step 5 of 52". */
+    static int size() {
+        return ROUTE.size();
+    }
+
+    /** The lines that differ between two screen descriptions ({@code +new, -gone}), at most 120 characters. */
+    static String changed(String before, String after) {
+        Set<String> was = Set.copyOf(before.lines().toList());
+        Set<String> is = Set.copyOf(after.lines().toList());
+        StringBuilder out = new StringBuilder();
+        after.lines().filter(l -> !was.contains(l)).forEach(l -> out.append(out.isEmpty() ? "" : ", ").append('+').append(l.strip()));
+        before.lines().filter(l -> !is.contains(l)).forEach(l -> out.append(out.isEmpty() ? "" : ", ").append('-').append(l.strip()));
+        return out.length() <= 120 ? out.toString() : out.substring(0, 117) + "...";
+    }
+
     /**
      * @param buttons the touch areas on the screen by button id
      * @param screen  anything that changes whenever the screen changes, such as {@code ScreenTexts.describe}
@@ -137,13 +155,16 @@ final class MenuTour {
     /** @param lastPacket when the controller last sent anything */
     Action next(Map<Integer, Area> buttons, String screen, Instant now, Instant lastPacket) {
         if (!screen.equals(lastScreen)) {
+            previousScreen = lastScreen;
             lastScreen = screen;
             changedAt = now;
             tapped = false;
             changes++;
         }
-        if (tapped && !retapped && now.isAfter(tappedAt.plus(RETAP)) && lastPacket.isBefore(tappedAt)) {
-            retapped = true; // silence since the tap: the controller never got it, the same button is still there
+        if (tapped && !retapped && now.isAfter(tappedAt.plus(RETAP))) {
+            // any change of the screen clears `tapped`, so the screen is byte-identical to the one at the tap: the
+            // controller never got the tap and the same button is still there
+            retapped = true;
             return lastTap;
         }
         if (tapped || now.isBefore(changedAt.plus(SETTLE))) {
@@ -155,7 +176,8 @@ final class MenuTour {
                     ? "the screen did not change after the tap at step " + next + (retapped ? " (repeated)" : "")
                             + ", last packet " + Duration.between(lastPacket, now).toMillis() + " ms ago"
                     : "the screen did not settle at step " + next + ", " + changes + " changes in "
-                            + Duration.between(stepStarted, now).toSeconds() + " s");
+                            + Duration.between(stepStarted, now).toSeconds() + " s, last change: "
+                            + changed(previousScreen, lastScreen));
         }
         if (next == ROUTE.size()) {
             return new Done();

@@ -31,7 +31,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,11 +59,20 @@ public class ControllerSession {
     /** The edit-lock holder while the server walks the menus to read the values. Tabs use UUIDs, so no clash. */
     public static final String TOUR = "menu-tour";
 
-    /** A value screen as last read by the menu tour: its texts with their positions. */
-    public record Screen(String name, String time, List<ScreenTexts.Text> texts) {
+    /**
+     * A value screen as last read by the menu tour: its texts with their positions, and when it was read ({@code time}
+     * as HH:mm; {@code readAt} is null in values files saved before it existed).
+     */
+    public record Screen(String name, String time, List<ScreenTexts.Text> texts, Instant readAt) {
+        public Screen(String name, String time, List<ScreenTexts.Text> texts) {
+            this(name, time, texts, null);
+        }
     }
 
-    /** The values of the last complete reading, as saved to {@code stouch.values-file}. */
+    /**
+     * The dashboard's screens as saved to {@code stouch.values-file}; {@code read} is the last COMPLETE reading, null
+     * when only a stopped one has read screens so far.
+     */
     record Saved(Instant read, List<Screen> screens) {
     }
 
@@ -134,8 +142,6 @@ public class ControllerSession {
     private static final int UPLOAD_BYTES = 668 * 128;
     // kept across sessions: a new viewer sees the last values at once
     private final SharedListSignal<Screen> values = new SharedListSignal<>(Screen.class);
-    // screens of the reading in progress; they replace the values only once the reading is complete
-    private final Map<String, Screen> pending = new LinkedHashMap<>();
     private final SharedValueSignal<String> lastTour = new SharedValueSignal<>(""); // HH:mm, empty before the first
     // whole minutes since the last complete reading, -1 before the first; the worker counts it up
     private final SharedValueSignal<Long> minutesSinceRead = new SharedValueSignal<>(-1L);
@@ -171,6 +177,10 @@ public class ControllerSession {
     // the tour's last tap until the screen after it is known, and when the screen first changed after it
     private SentTap sentTap;
     private Instant sentChanged;
+    // the button of the tour's last tap, -1 before the first, and the font upload mark (25/50/75) already in the log
+    private int lastButton = -1;
+    private int screensRead; // screens the running reading has put on the dashboard
+    private int uploadLogged;
 
     /** Optional: every new screen (PNG + texts + touch areas) and every tap is saved here, to map the menus. */
     private final Path recordDir;
@@ -224,15 +234,23 @@ public class ControllerSession {
 
     @PostConstruct
     void start() {
+        load();
+        worker.scheduleWithFixedDelay(this::tick, 0, 250, TimeUnit.MILLISECONDS);
+    }
+
+    /** Loads the saved values and the boiler meter history; package-private for tests, which start no worker. */
+    void load() {
         if (valuesFile != null && Files.exists(valuesFile)) {
             try {
                 Saved saved = json.readValue(valuesFile.toFile(), Saved.class);
                 saved.screens().forEach(values::insertLast);
-                lastTour.set(LocalTime.ofInstant(saved.read(), ZoneId.systemDefault()).truncatedTo(ChronoUnit.MINUTES)
-                        .toString());
-                log.info("Loaded the values read at {}", saved.read());
-                readAt = saved.read();
-                tourEnded = saved.read();
+                if (saved.read() != null) {
+                    lastTour.set(LocalTime.ofInstant(saved.read(), ZoneId.systemDefault())
+                            .truncatedTo(ChronoUnit.MINUTES).toString());
+                    readAt = saved.read();
+                    tourEnded = saved.read();
+                }
+                log.info("Loaded the values, last complete reading {}", saved.read());
                 gauges(HeatingValues.from(saved.screens()));
                 event("Loaded the values read at " + lastTour.peek());
             } catch (RuntimeException e) {
@@ -240,7 +258,6 @@ public class ControllerSession {
             }
         }
         loadMeters(Instant.now());
-        worker.scheduleWithFixedDelay(this::tick, 0, 250, TimeUnit.MILLISECONDS);
     }
 
     /** Counts a viewer until the returned registration is removed. */
@@ -391,9 +408,18 @@ public class ControllerSession {
                     var canvas = station.getDisplay().getCanvas();
                     int received = canvas.uploaded();
                     int percent = received < 0 ? -1 : (int) Math.min(99, received * 100L / UPLOAD_BYTES);
+                    for (int mark : new int[] { 25, 50, 75 }) {
+                        if (percent >= mark && uploadLogged < mark) {
+                            uploadLogged = mark;
+                            event("The controller is preparing its screen, " + mark + " %");
+                        }
+                    }
+                    if (percent < 0) {
+                        uploadLogged = 0;
+                    }
                     if (percent < 0 && upload.peek() >= 0) {
                         log.info("Controller fonts and symbols loaded, {} bytes", canvas.getResources().length);
-                        event("Fonts and symbols loaded");
+                        event("The controller screen is ready");
                     }
                     if (percent != upload.peek()) {
                         upload.set(percent);
@@ -468,8 +494,7 @@ public class ControllerSession {
         // upload and walk from the start
         if (canvas.uploaded() >= 0) {
             if (tour != null) {
-                tour = new MenuTour(now);
-                pending.clear();
+                tour = new MenuTour(now); // the screens it read stay on the dashboard
             }
             return;
         }
@@ -497,12 +522,17 @@ public class ControllerSession {
                 sentTap = new SentTap(tour.step(), tap.button(), brief(ScreenTexts.of(display), buttons.keySet()),
                         Duration.between(lastPacket, now).toMillis(), now, description);
                 sentChanged = null;
+                lastButton = tap.button();
                 if (!tap(TOUR, tap.x(), tap.y())) {
                     endTour(now, "lost the edit lock", tour.step());
                 }
             }
-            case Snapshot snapshot -> pending.put(snapshot.name(), new Screen(snapshot.name(),
-                    LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString(), ScreenTexts.positioned(display)));
+            case Snapshot snapshot -> {
+                // on the dashboard at once; the values file is saved when the reading ends
+                keepScreen(now, new Screen(snapshot.name(), LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString(),
+                        ScreenTexts.positioned(display), now));
+                event("Read \"" + snapshot.name() + "\" (step " + tour.step() + " of " + MenuTour.size() + ")");
+            }
             case Done _ -> endTour(now, null, null);
             case Abort abort -> endTour(now, abort.reason(), tour.step());
         }
@@ -514,8 +544,16 @@ public class ControllerSession {
             log.info("Reading the values from the menus");
             event("Reading the values from the menus");
             tour = new MenuTour(now);
-            pending.clear();
+            screensRead = 0;
+            lastButton = -1;
         }
+    }
+
+    /** {@code Reading stopped at step 5 on "Heating circuit" after tapping button 8: the screen did not change ...} */
+    static String stopText(Integer step, String screenTitle, int button, String failure) {
+        return "Reading stopped" + (step == null ? "" : " at step " + step)
+                + (screenTitle == null ? "" : " on \"" + screenTitle + "\"")
+                + (button < 0 ? "" : " after tapping button " + button) + ": " + failure;
     }
 
     private void keep(Screen latest) {
@@ -523,19 +561,24 @@ public class ControllerSession {
                 .ifPresentOrElse(s -> s.set(latest), () -> values.insertLast(latest));
     }
 
-    /** Puts a complete reading on every viewer's dashboard and its boiler meter into the history. */
-    void keepReading(Instant now, Map<String, Screen> read) {
-        // one change for every viewer's dashboard instead of one per screen
-        Signal.runInTransaction(() -> read.values().forEach(this::keep));
-        Screen meter = read.get("Boiler meter");
-        if (meter != null) {
-            // outside that transaction: Vaadin refuses two shared signals in one, which failed every reading (2026-12-06)
-            addMeter(new Meter(now, meter));
+    /**
+     * Puts one screen of the running reading on every viewer's dashboard, and the boiler meter into its history. The
+     * two shared signals change one after the other: Vaadin refuses two in one transaction, which failed every
+     * reading (2026-12-06).
+     */
+    void keepScreen(Instant now, Screen screen) {
+        keep(screen);
+        screensRead++;
+        if (screen.name().equals("Boiler meter")) {
+            addMeter(new Meter(now, screen));
             saveMeters();
         }
     }
 
-    /** Ends the tour: keeps a complete reading, or says on every viewer's page that it stopped at {@code step}. */
+    /**
+     * Ends the tour: a complete reading counts as the last read, a stopped one says on every viewer's page that it
+     * stopped at {@code step}; the screens it did read stay on the dashboard.
+     */
     void endTour(Instant now, String failure, Integer step) {
         if (tour == null) {
             return;
@@ -546,22 +589,20 @@ public class ControllerSession {
         tourFailed = failure != null;
         readNowAsked = false;
         if (failure == null) {
-            keepReading(now, pending);
-            pending.clear();
             lastTour.set(LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString());
             readAt = now;
             log.info("Read the values");
             event("Read the values");
-            save(now);
+            save();
             var reading = HeatingValues.from(screens());
             gauges(reading);
             append(now, reading);
         } else {
             log.warn("Reading the values stopped: {}", failure);
-            event("Reading stopped: " + failure + "; tried again in " + TOUR_RETRY.toMinutes()
-                    + " min while someone watches");
-            pending.clear(); // the last complete reading stays on the dashboard
             Station current = station;
+            String title = current == null ? null : ScreenTexts.of(current.getDisplay()).lines().findFirst().orElse("");
+            event(stopText(step, title, lastButton, failure) + "; tried again in " + TOUR_RETRY.toMinutes()
+                    + " min while someone watches");
             if (current != null) {
                 var display = current.getDisplay();
                 var buttons = ScreenTexts.buttons(display).keySet();
@@ -572,16 +613,19 @@ public class ControllerSession {
                         ScreenTexts.of(display).replace("\n", " | "));
             }
             stopped.set(new Stop(now, step, lastTour.peek()));
+            if (screensRead > 0) {
+                save(); // a restart keeps the screens it did read
+            }
         }
         sentTap = null;
     }
 
-    private void save(Instant read) {
+    private void save() {
         if (valuesFile == null) {
             return;
         }
         try {
-            json.writeValue(valuesFile.toFile(), new Saved(read, screens()));
+            json.writeValue(valuesFile.toFile(), new Saved(readAt, screens()));
         } catch (RuntimeException e) {
             log.warn("Could not save the values to {}", valuesFile, e);
         }
@@ -725,6 +769,7 @@ public class ControllerSession {
         screen.set("");
         texts.set("");
         upload.set(-1);
+        uploadLogged = 0;
         status.set(next);
         if (current != null) {
             byte[] uploaded = current.getDisplay().getCanvas().getResources();

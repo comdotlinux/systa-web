@@ -39,6 +39,7 @@ import jakarta.annotation.security.PermitAll;
 import java.io.Serializable;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
@@ -111,10 +112,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         whenAttached(ui -> {
             Registration viewer = session.addViewer();
-            // the browser remembers language, theme and whether the install hint was shown; German and light until
-            // chosen otherwise
+            // the browser remembers language and theme; German and light until chosen otherwise
             getElement().executeJs(PLATFORM + "return [localStorage.getItem('systa.lang'), "
-                    + "localStorage.getItem('systa.theme'), localStorage.getItem('systa.install'), platform]")
+                    + "localStorage.getItem('systa.theme'), platform]")
                     .then(String[].class, stored -> {
                         dark = "dark".equals(stored[1]);
                         if (theme != null) {
@@ -122,7 +122,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                         }
                         ui.getPage().setColorScheme(dark ? ColorScheme.Value.DARK : ColorScheme.Value.LIGHT);
                         ui.setLocale("en".equals(stored[0]) ? Locale.ENGLISH : Locale.GERMAN);
-                        installHint(stored[3], stored[2] != null);
+                        installHint(stored[2]);
                     });
             return () -> {
                 viewer.remove();
@@ -188,17 +188,26 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         var status = new Span();
         status.addClassName("status");
-        // while a reading is wanted the line says where it is; a busy or unreachable controller says so instead
+        // "<state> – <detail>": the state first (Live, Idle, Error); while a reading is wanted the detail says where
+        // it is (the last session event while it walks the menus); a busy or unreachable controller says so instead
         status.bindText(Signal.computed(() -> {
             Status s = session.status().get();
-            return switch (session.phase().get()) {
+            String state = getTranslation(s == Status.CONNECTED ? "status.short.live"
+                    : s == Status.BUSY || s == Status.UNREACHABLE ? "status.short.error" : "status.short.idle");
+            String detail = switch (session.phase().get()) {
                 // 5 % steps: every viewer gets this text pushed, the exact percent changed ~2x a second on the Pi Zero
                 case LOADING -> getTranslation("reading.loading", Math.max(0, session.upload().get()) / 5 * 5);
-                case READING -> getTranslation("reading.reading");
+                case READING -> {
+                    List<String> events = session.events().get();
+                    // event lines are "HH:mm:ss text" (or "HH:mm text"): drop the time
+                    yield events.isEmpty() ? getTranslation("reading.reading")
+                            : events.getLast().substring(events.getLast().indexOf(' ') + 1);
+                }
                 case CONNECTING -> getTranslation(
                         "status." + (s == Status.BUSY || s == Status.UNREACHABLE ? s : Status.CONNECTING));
-                case IDLE -> getTranslation("status." + s);
+                case IDLE -> s == Status.CONNECTED ? null : getTranslation("status." + s);
             };
+            return detail == null ? state : state + " – " + detail;
         }));
         status.getElement().getClassList().bind("live", session.status().map(s -> s == Status.CONNECTED));
         status.getElement().getClassList().bind("warn",
@@ -449,17 +458,13 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     }
 
     /**
-     * The browser's platform arrived: show the install button where installing works, and the hint itself once per
-     * browser. Package-private for tests, which have no browser to ask.
+     * The browser's platform arrived: show the install button where installing works. The hint opens only from that
+     * button, never by itself. Package-private for tests, which have no browser to ask.
      */
-    void installHint(String platform, boolean shownBefore) {
+    void installHint(String platform) {
         this.platform = platform == null ? "" : platform;
         if (install != null) {
             install.setVisible(installable());
-        }
-        if (installable() && !shownBefore) {
-            openInstallHint();
-            getElement().executeJs("localStorage.setItem('systa.install', 'shown')");
         }
     }
 

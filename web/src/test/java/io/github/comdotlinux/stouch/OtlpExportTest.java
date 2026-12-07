@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.registry.otlp.OtlpMeterRegistry;
 import io.micrometer.registry.otlp.OtlpMetricsSender;
+import java.lang.ref.Reference;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -76,9 +77,12 @@ class OtlpExportTest {
                 "MANAGEMENT_OTLP_METRICS_EXPORT_URL", "https://otlp.example.invalid/otlp/v1/metrics",
                 "MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION", "Basic dGVzdDp0ZXN0")).run(context -> {
                     var registry = context.getBean(MeterRegistry.class);
-                    new ControllerSession(new EditLock(), "", Duration.ofHours(3), Duration.ofHours(1), "", registry)
-                            .gauges(HeatingValues.from(HeatingValuesTest.READING));
+                    var session = new ControllerSession(new EditLock(), "", Duration.ofHours(3), Duration.ofHours(1),
+                            "", registry);
+                    session.gauges(HeatingValues.from(HeatingValuesTest.READING));
                     context.getBean(OtlpMeterRegistry.class).close(); // publishes once, to the recording sender
+                    // gauges hold the session weakly: without this a GC before the push made them NaN (CI, 2026-12-07)
+                    Reference.reachabilityFence(session);
                 });
 
         assertThat(sent).hasSize(1);

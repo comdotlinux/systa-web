@@ -46,7 +46,7 @@ class MenuTourTest {
             new Area(10, 210, 51, 237));
 
     /** A fake controller: which screen each button leads to. */
-    static final class Controller {
+    static class Controller {
         String screen;
         Map<Integer, Area> buttons;
         final List<Integer> pressed = new ArrayList<>();
@@ -175,10 +175,21 @@ class MenuTourTest {
         assertThat(taps).hasSize(2).allMatch(t -> t.equals(taps.getFirst()));
     }
 
+    /** Ticks until the tour taps, returns that tap; the screen is the one given. */
+    Tap firstTap(MenuTour tour, Map<Integer, Area> buttons, String screen) {
+        Action action;
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            action = tour.next(buttons, screen, now, now);
+        } while (!(action instanceof Tap));
+        return (Tap) action;
+    }
+
     @Test
-    void never_repeats_a_tap_once_the_controller_answered() {
+    void repeats_a_lost_tap_once_although_packets_keep_coming_and_the_screen_is_unchanged() {
         var tour = new MenuTour(now);
         var taps = new ArrayList<Tap>();
+        taps.add(firstTap(tour, HOME, "home"));
         Action action;
         do {
             now = now.plus(Duration.ofMillis(250));
@@ -188,7 +199,81 @@ class MenuTourTest {
             }
         } while (!(action instanceof Abort));
 
-        assertThat(taps).hasSize(1);
+        assertThat(taps).hasSize(2).allMatch(t -> t.equals(taps.getFirst()));
+        assertThat(((Abort) action).reason()).contains("(repeated)");
+    }
+
+    @Test
+    void a_paging_tap_to_a_screen_with_the_same_buttons_is_not_repeated() {
+        // the first NEXT on the hot water program only turns the page: same buttons, other texts
+        var controller = new Controller("home", HOME) {
+            @Override
+            void tap(int x, int y) {
+                if (screen.equals("program") && buttons == PROGRAM && pressed.size() == 5) {
+                    pressed.add(25);
+                    show("program page 2", PROGRAM);
+                } else if (screen.equals("program page 2")) {
+                    pressed.add(25);
+                    show("times", TIMES);
+                } else {
+                    super.tap(x, y);
+                }
+            }
+        };
+
+        assertThat(run(new MenuTour(now), controller)).isInstanceOf(Done.class);
+
+        // 11, 33, 8, 32, 51, then exactly one 25 per page (two NEXT), never a repeat on the same page
+        assertThat(controller.pressed).startsWith(11, 33, 8, 32, 51, 25, 25, 8);
+    }
+
+    @Test
+    void a_screen_with_other_buttons_after_the_tap_is_never_repeated_on_and_goes_through_the_button_check() {
+        var tour = new MenuTour(now);
+        firstTap(tour, HOME, "home"); // taps the menu button
+        var taps = new ArrayList<Tap>();
+        Action action;
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            action = tour.next(VALUES, "somewhere", now, now); // not the main menu, no button 33
+            if (action instanceof Tap tap) {
+                taps.add(tap);
+            }
+        } while (action instanceof MenuTour.Wait || action instanceof Tap);
+
+        assertThat(taps).isEmpty();
+        assertThat(action).isInstanceOf(Abort.class);
+        assertThat(((Abort) action).reason()).contains("button 33 is not on the screen");
+    }
+
+    @Test
+    void repeats_a_lost_tap_only_once_then_continues_when_the_screen_changes() {
+        var controller = new Controller("home", HOME);
+        var tour = new MenuTour(now);
+        int taps = 0;
+        Instant redrawAt = null;
+        int[] pending = null;
+        Action action = null;
+        for (int tick = 0; tick < 2000 && !(action instanceof Done || action instanceof Abort); tick++) {
+            now = now.plus(Duration.ofMillis(250));
+            if (pending != null && !now.isBefore(redrawAt)) {
+                if (taps == 1) { // the first tap is lost, the repeat arrives
+                    pending = null;
+                } else {
+                    controller.tap(pending[0], pending[1]);
+                    pending = null;
+                }
+            }
+            action = tour.next(controller.buttons, controller.screen, now, now);
+            if (action instanceof Tap tap) {
+                taps++;
+                pending = new int[] { tap.x(), tap.y() };
+                redrawAt = now.plus(Duration.ofMillis(500));
+            }
+        }
+
+        assertThat(action).isInstanceOf(Done.class);
+        assertThat(controller.pressed).startsWith(11, 33, 8); // 11 was tapped twice but arrived once
     }
 
     @Test
@@ -263,5 +348,33 @@ class MenuTourTest {
         } while (!(action instanceof Abort));
 
         assertThat(taps).hasSize(1 + MenuTour.LOST_TAP_REPEATS);
+    }
+
+    @Test
+    void a_screen_that_does_not_settle_names_the_texts_that_keep_changing() {
+        var tour = new MenuTour(now);
+        Action action;
+        int clock = 0;
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            action = tour.next(HOME, "Home\nClock 12:" + (10 + clock++), now, now);
+        } while (!(action instanceof Abort));
+
+        assertThat(((Abort) action).reason()).startsWith("the screen did not settle at step 0")
+                .contains("last change: +Clock 12:").contains(", -Clock 12:");
+        assertThat(MenuTour.changed("a\nb", "a\nc")).isEqualTo("+c, -b");
+        assertThat(MenuTour.changed("a", "a")).isEmpty();
+        assertThat(MenuTour.changed("", "x".repeat(300))).hasSize(120).endsWith("...");
+    }
+
+    @Test
+    void a_walk_has_one_snapshot_per_read_step_of_the_route_size() {
+        var controller = new Controller("home", HOME);
+
+        run(new MenuTour(now), controller);
+
+        // 16 reads in a route of MenuTour.size() steps: the log gets one line per read, not per tap
+        assertThat(snapshots).hasSize(16);
+        assertThat(MenuTour.size()).isGreaterThan(snapshots.size());
     }
 }
