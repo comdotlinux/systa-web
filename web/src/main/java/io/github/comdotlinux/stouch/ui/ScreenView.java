@@ -111,7 +111,19 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         setSpacing(false);
 
         whenAttached(ui -> {
-            Registration viewer = session.addViewer();
+            var viewer = session.addViewer();
+            // only a visible page asks for a stale-values reading; the page reports every change
+            var visibility = getElement().addEventListener("systa-visible",
+                    e -> viewer.visible(e.getEventData().path("event.detail.v").asBoolean(false)))
+                    .addEventData("event.detail.v");
+            getElement().executeJs("""
+                    if (this._systaReport) { document.removeEventListener('visibilitychange', this._systaReport); }
+                    const report = this._systaReport = () => {
+                        if (!this.isConnected) { document.removeEventListener('visibilitychange', report); return; }
+                        this.dispatchEvent(new CustomEvent('systa-visible', { detail: { v: document.visibilityState === 'visible' } }));
+                    };
+                    document.addEventListener('visibilitychange', report);
+                    report();""");
             // the browser remembers language and theme; German and light until chosen otherwise
             getElement().executeJs(PLATFORM + "return [localStorage.getItem('systa.lang'), "
                     + "localStorage.getItem('systa.theme'), platform]")
@@ -125,6 +137,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                         installHint(stored[2]);
                     });
             return () -> {
+                visibility.remove();
                 viewer.remove();
                 lock.release(me); // a closed tab must not keep the lock until it expires
             };
@@ -205,7 +218,15 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                 }
                 case CONNECTING -> getTranslation(
                         "status." + (s == Status.BUSY || s == Status.UNREACHABLE ? s : Status.CONNECTING));
-                case IDLE -> s == Status.CONNECTED ? null : getTranslation("status." + s);
+                case IDLE -> {
+                    long wait = session.readsIn().get();
+                    List<String> events = session.events().get();
+                    // a failed reading is repeated soon: the newest log line says so, then the new reading's lines follow
+                    yield wait >= 0 ? getTranslation("reading.in", wait / 60 + "m " + String.format("%02d", wait % 60) + "s")
+                            : session.retryPending().get() && !events.isEmpty()
+                                    ? events.getLast().substring(events.getLast().indexOf(' ') + 1)
+                                    : s == Status.CONNECTED ? null : getTranslation("status." + s);
+                }
             };
             return detail == null ? state : state + " – " + detail;
         }));
@@ -249,7 +270,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         var facts = new Div();
         facts.addClassName("facts");
         // the values read by the server's menu tour while nobody has control
-        var values = new Dashboard(session.values(), session.meters(), facts, weather);
+        var values = new Dashboard(session.values(), session.meters(), facts, weather, session.readingSince());
         // while a reading is wanted screen readers hear it, the screen shows arrows round the icons
         var readingNote = new Div(new Span(getTranslation("tour.reading")));
         readingNote.addClassName("reading");

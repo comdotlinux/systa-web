@@ -151,7 +151,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void shows_how_often_the_values_are_read_and_no_last_read_before_the_first_reading() {
         var alice = resident();
 
-        assertThat(alice.page.showsText("Values are read every 3 hours, and refreshed when the page opens and they are more than 1 hour old")).isTrue();
+        assertThat(alice.page.showsText("Values are read every 6 hours, and refreshed when the page opens and they are more than 2 hours old")).isTrue();
         assertThat(alice.page.showsLastRead()).isFalse();
     }
 
@@ -203,7 +203,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsLastRead()).isTrue();
         assertThat(alice.page.lastRead()).isEqualTo("21:09");
-        assertThat(alice.page.showsText("Values are read every 3 hours, and refreshed when the page opens and they are more than 1 hour old")).isTrue();
+        assertThat(alice.page.showsText("Values are read every 6 hours, and refreshed when the page opens and they are more than 2 hours old")).isTrue();
     }
 
     // read now
@@ -402,6 +402,38 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.status()).startsWith("Error – Another S-Touch app is connected");
         assertThat(alice.page.valuesAreBusy()).isTrue();
+    }
+
+    @Test
+    void after_a_stopped_reading_the_status_shows_the_newest_log_line_while_the_retry_is_pending() {
+        var alice = resident();
+
+        controller.events.set(List.of("10:00:01 Reading stopped at step 15: x", "10:00:02 Reading again in 1 minute"));
+        controller.retryPending.set(true);
+        alice.looksAgain();
+        assertThat(alice.page.status()).endsWith("Reading again in 1 minute");
+
+        controller.retryPending.set(false); // the retry started: the phase's own lines take over
+        controller.phase.set(Phase.CONNECTING);
+        alice.looksAgain();
+        assertThat(alice.page.status()).doesNotContain("Reading again in 1 minute");
+    }
+
+    @Test
+    void the_status_counts_down_to_a_page_open_reading_in_minutes_and_seconds() {
+        var alice = resident();
+
+        controller.readsIn.set(59L);
+        alice.looksAgain();
+        assertThat(alice.page.status()).endsWith("Reading the values in 0m 59s");
+
+        controller.readsIn.set(119L);
+        alice.looksAgain();
+        assertThat(alice.page.status()).endsWith("Reading the values in 1m 59s");
+
+        controller.readsIn.set(-1L); // someone took control, or it started
+        alice.looksAgain();
+        assertThat(alice.page.status()).doesNotContain("Reading the values in");
     }
 
     @Test

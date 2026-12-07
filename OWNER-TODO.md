@@ -38,7 +38,7 @@ The app can push the heating values to your Grafana Cloud stack every minute. It
    EnvironmentFile=/etc/systa-web/grafana.env
    ```
    After a minute, `journalctl -u systa-web --since -5min` should show no "Failed to publish metrics to OTLP receiver".
-4. [ ] **Look at it:** Grafana → Explore → the stack's Prometheus data source → `systa_temperature_celsius{job="systa-web"}` (one series per `sensor`). Also `systa_flow_liters_per_minute`, `systa_energy_kilowatt_hours`, `systa_pressure_bar`, `systa_boiler_on`, `systa_boiler_operating_hours`, `systa_boiler_starts`, and `time() - systa_reading_last_seconds` for the age of the last reading. The names follow Grafana's OTLP conversion (dots become underscores, the unit is appended); if one doesn't show, search for `systa` in the metrics browser. Values change only with each reading (every 3 h, or sooner when someone opens the page).
+4. [ ] **Look at it:** Grafana → Explore → the stack's Prometheus data source → `systa_temperature_celsius{job="systa-web"}` (one series per `sensor`). Also `systa_flow_liters_per_minute`, `systa_energy_kilowatt_hours`, `systa_pressure_bar`, `systa_boiler_on`, `systa_boiler_operating_hours`, `systa_boiler_starts`, and `time() - systa_reading_last_seconds` for the age of the last reading. The names follow Grafana's OTLP conversion (dots become underscores, the unit is appended); if one doesn't show, search for `systa` in the metrics browser. Values change only with each reading (every 6 h, or sooner when someone opens the page).
 
 ## How to let people in
 
