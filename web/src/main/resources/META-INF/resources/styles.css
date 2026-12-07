@@ -263,6 +263,16 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     margin: 0.25rem 0 0;
 }
 
+/* the language warning, in the banner and under the loading bar */
+.screen-view .language-note {
+    display: block;
+    font-weight: 600;
+}
+
+.screen-view .danger .language-note {
+    margin-top: 0.25rem;
+}
+
 /* switching between viewing and operating: what appears fades and slides in */
 .screen-view .danger,
 .screen-view .values,

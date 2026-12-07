@@ -252,7 +252,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         progress.bindValue(upload.map(p -> (double) Math.max(0, p)));
         var waitingText = new Span();
         waitingText.bindText(upload.map(p -> p < 0 ? getTranslation("screen.waiting") : getTranslation("screen.loading", p)));
-        var waiting = new Div(spinner, progress, waitingText);
+        var waiting = new Div(spinner, progress, waitingText, languageNote());
         waiting.addClassName("waiting");
         waiting.bindVisible(liveScreen.map(String::isEmpty));
 
@@ -345,7 +345,8 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         // shown instead of the values while this tab has control: it operates the real heating
         var danger = new Div(VaadinIcon.WARNING.create(),
-                new Div(new H2(getTranslation("danger.title")), new Paragraph(getTranslation("danger.text"))));
+                new Div(new H2(getTranslation("danger.title")), new Paragraph(getTranslation("danger.text")),
+                        languageNote()));
         danger.addClassName("danger");
         danger.getElement().setAttribute("role", "alert");
         danger.bindVisible(editing);
@@ -582,4 +583,11 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                 : getTranslation("duration.minutes", d.toMinutes());
     }
 
+
+    /** The readings find their screens by English titles: whoever operates must not switch the controller's language. */
+    private Span languageNote() {
+        var note = new Span(getTranslation("danger.language"));
+        note.addClassName("language-note");
+        return note;
+    }
 }
