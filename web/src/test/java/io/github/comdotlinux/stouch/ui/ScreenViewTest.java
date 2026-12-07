@@ -110,7 +110,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         alice.switchesLanguage();
 
         assertThat(alice.page.controllerTitle()).isEqualTo("Controller");
-        assertThat(alice.page.controllerFacts()).containsExactly("Su 6.12.2026", "14:50", "Room 21,5 °C", "Outside -1,6 °C");
+        assertThat(alice.page.controllerFacts()).containsExactly("Su 6.12.2026", "14:50", "Room 21.5 °C", "Outside -1.6 °C");
     }
 
     @Test
@@ -131,7 +131,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.values.insertLast(HOME);
         alice.looksAgain();
 
-        assertThat(alice.page.controllerFacts()).contains("14:50", "Room 21,5 °C");
+        assertThat(alice.page.controllerFacts()).contains("14:50", "Room 21.5 °C");
     }
 
     @Test
@@ -142,7 +142,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         alice.takesControl();
 
         assertThat(alice.page.showsValues()).isFalse();
-        assertThat(alice.page.controllerFacts()).contains("14:50", "Outside -1,6 °C");
+        assertThat(alice.page.controllerFacts()).contains("14:50", "Outside -1.6 °C");
     }
 
     // last reading
@@ -337,7 +337,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.phase.set(Phase.LOADING);
         controller.upload.set(47); // shown in 5 % steps
         bob.looksAgain();
-        assertThat(bob.page.status()).isEqualTo("The controller is loading its fonts… 45 %");
+        assertThat(bob.page.status()).isEqualTo("The controller is preparing its screen… 45 %");
         assertThat(bob.page.valuesAreBusy()).isTrue();
 
         controller.upload.set(-1);
@@ -369,7 +369,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.phase.set(Phase.LOADING);
         controller.upload.set(45);
         alice.looksAgain();
-        assertThat(alice.page.status()).isEqualTo("Steuerung lädt Schriften … 45 %");
+        assertThat(alice.page.status()).isEqualTo("Steuerung bereitet Anzeige vor … 45 %");
 
         controller.phase.set(Phase.READING);
         alice.looksAgain();

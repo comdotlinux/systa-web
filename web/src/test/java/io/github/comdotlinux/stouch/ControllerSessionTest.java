@@ -110,7 +110,16 @@ class ControllerSessionTest {
         assertThat(lastRead).isNotEmpty();
         assertThat(lock.holder().peek()).isNull();
         assertThat(session.phaseAt(stop.plusSeconds(1))).isEqualTo(Phase.IDLE); // nobody watches: next in 3 h
-        assertThat(session.events().peek().getLast()).contains("Reading stopped: the screen did not change");
+        assertThat(session.events().peek().getLast()).contains("Reading stopped at step 15: the screen did not change");
+    }
+
+    @Test
+    void a_stop_text_has_the_step_the_screen_and_the_last_button() {
+        assertThat(ControllerSession.stopText(5, "Heating circuit", 8, "the screen did not change after the tap"))
+                .isEqualTo("Reading stopped at step 5 on \"Heating circuit\" after tapping button 8: "
+                        + "the screen did not change after the tap");
+        assertThat(ControllerSession.stopText(null, null, -1, "disconnected"))
+                .isEqualTo("Reading stopped: disconnected");
     }
 
     @Test

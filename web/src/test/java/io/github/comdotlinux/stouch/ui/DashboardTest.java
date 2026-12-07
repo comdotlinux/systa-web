@@ -192,6 +192,26 @@ class DashboardTest {
     }
 
     @Test
+    void numbers_follow_the_language_with_their_decimals_and_unit_and_everything_else_stays() {
+        assertThat(Dashboard.localized("5,7 °C", Locale.GERMAN)).isEqualTo("5,7 °C");
+        assertThat(Dashboard.localized("5,7 °C", Locale.ENGLISH)).isEqualTo("5.7 °C");
+        assertThat(Dashboard.localized("-2,2 °C", Locale.ENGLISH)).isEqualTo("-2.2 °C");
+        assertThat(Dashboard.localized("-2,2 °C", Locale.GERMAN)).isEqualTo("-2,2 °C");
+        assertThat(Dashboard.localized("28509 kWh", Locale.GERMAN)).isEqualTo("28.509 kWh");
+        assertThat(Dashboard.localized("28509 kWh", Locale.ENGLISH)).isEqualTo("28,509 kWh");
+        assertThat(Dashboard.localized("21445", Locale.GERMAN)).isEqualTo("21.445");
+        assertThat(Dashboard.localized("1234,50 kWh", Locale.GERMAN)).isEqualTo("1.234,50 kWh");
+        assertThat(Dashboard.localized("1234,50 kWh", Locale.ENGLISH)).isEqualTo("1,234.50 kWh");
+        assertThat(Dashboard.localized("0,0 l/min", Locale.ENGLISH)).isEqualTo("0.0 l/min");
+        assertThat(Dashboard.localized("07:48", Locale.ENGLISH)).isEqualTo("07:48");
+        assertThat(Dashboard.localized("6.12.2026", Locale.GERMAN)).isEqualTo("6.12.2026");
+        assertThat(Dashboard.localized("06.12.2026", Locale.ENGLISH)).isEqualTo("06.12.2026");
+        assertThat(Dashboard.localized("↑ 07:48 ↓ 16:20", Locale.ENGLISH)).isEqualTo("↑ 07:48 ↓ 16:20");
+        assertThat(Dashboard.localized("Heating program 1", Locale.GERMAN)).isEqualTo("Heating program 1");
+        assertThat(Dashboard.localized("On", Locale.GERMAN)).isEqualTo("On");
+    }
+
+    @Test
     void numbers_use_the_decimal_comma() {
         assertThat(HeatingValues.number("-2,2 °C")).isEqualTo(-2.2);
         assertThat(HeatingValues.number("28508 kWh")).isEqualTo(28508);

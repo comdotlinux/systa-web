@@ -25,6 +25,7 @@ import io.github.comdotlinux.stouch.ControllerSession.Meter;
 import io.github.comdotlinux.stouch.ControllerSession.Screen;
 import io.github.comdotlinux.stouch.HeatingValues;
 import io.github.comdotlinux.stouch.Weather;
+import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.Duration;
 import java.time.Instant;
@@ -53,6 +54,8 @@ class Dashboard extends Div {
     private static final Pattern PROGRAM = Pattern.compile("Heating program (\\d+)");
     /** The home screen's date, such as "Su   6.12.2026". */
     private static final Pattern DATE = Pattern.compile("([A-Z][a-z])\\s+(\\d{1,2}\\.\\d{1,2}\\.\\d{4})");
+    /** A whole value that is a number, optionally followed by a space and a unit; the controller sends a decimal comma. */
+    private static final Pattern NUMBER = Pattern.compile("(-?\\d+)(?:[.,](\\d+))?( .+)?");
     /** The controller's own value words with a translation; anything else is shown as sent. */
     private static final Set<String> DAYS = Set.of("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su");
     private static final Set<String> WORDS = Set.of("Comfort", "Normal", "Locked", "Unlocked", "On", "Off");
@@ -125,7 +128,7 @@ class Dashboard extends Div {
         if (circuit != null) {
             var room = beside(circuit, "Room temperature");
             var target = beside(circuit, "Room temp. target");
-            room.ifPresent(r -> card.add(gauge(r, number(r), 10, 30, target.map(t -> getTranslation("gauge.target", t)).orElse(""),
+            room.ifPresent(r -> card.add(gauge(r, number(r), 10, 30, target.map(t -> getTranslation("gauge.target", localized(t))).orElse(""),
                     "#ef4444")));
             below(circuit, "Operating mode").ifPresent(mode -> card.add(chip(VaadinIcon.CALENDAR_CLOCK, word(mode))));
         }
@@ -147,7 +150,7 @@ class Dashboard extends Div {
         var temperature = beside(water, "Hot water temp.");
         var target = beside(water, "Hot water target");
         temperature.ifPresent(t -> card.add(gauge(t, number(t), 20, 80,
-                target.map(v -> getTranslation("gauge.target", v)).orElse(""), "#0d9488")));
+                target.map(v -> getTranslation("gauge.target", localized(v))).orElse(""), "#0d9488")));
         // the fresh water side of the tank: the flows are what runs at the moment of the reading, mostly 0
         tankRow(card, screens, "Tank measurement 4", "Temperature hot water", VaadinIcon.LEVEL_DOWN, "row.hot-water-outlet");
         tankRow(card, screens, "Tank measurement 3", "Temperature drinking water", VaadinIcon.DROP, "row.drinking-water");
@@ -243,7 +246,7 @@ class Dashboard extends Div {
                     .collect(Collectors.joining(", ")) + ")");
             var labels = new Div();
             labels.addClassName("tank-layers");
-            layers.forEach(l -> labels.add(new Span(l.text())));
+            layers.forEach(l -> labels.add(new Span(localized(l.text()))));
             var tankRow = new Div(graphic, labels);
             tankRow.addClassName("tank-row");
             card.add(tankRow);
@@ -284,7 +287,7 @@ class Dashboard extends Div {
             var hours = beside(meter, "boilers");
             var starts = beside(meter, "starts");
             hours.ifPresent(v -> {
-                var row = row(VaadinIcon.HOURGLASS, getTranslation("row.operating-hours"), grouped(v));
+                var row = row(VaadinIcon.HOURGLASS, getTranslation("row.operating-hours"), v);
                 count(v).map(h -> duration(h, (key, n) -> getTranslation(key, n))).filter(d -> !d.isEmpty())
                         .ifPresent(d -> {
                             var hint = new Span(d);
@@ -293,14 +296,14 @@ class Dashboard extends Div {
                         });
                 card.add(row);
             });
-            starts.ifPresent(v -> card.add(row(VaadinIcon.RECYCLE, getTranslation("row.starts"), grouped(v))));
+            starts.ifPresent(v -> card.add(row(VaadinIcon.RECYCLE, getTranslation("row.starts"), v)));
             hours.flatMap(HeatingValues::count).ifPresent(h -> starts.flatMap(HeatingValues::count).filter(s -> s > 0)
                     .ifPresent(s -> card.add(row(VaadinIcon.TIMER, getTranslation("row.per-start"),
-                            perStart(h, s, getLocale())))));
+                            perStart(h, s, Locale.ROOT)))));
             startsWithin(history, Duration.ofDays(1)).ifPresent(n -> card.add(
-                    row(VaadinIcon.CALENDAR_CLOCK, getTranslation("row.starts-day"), grouped(Long.toString(n)))));
+                    row(VaadinIcon.CALENDAR_CLOCK, getTranslation("row.starts-day"), Long.toString(n))));
             startsWithin(history, Duration.ofDays(7)).ifPresent(n -> card.add(
-                    row(VaadinIcon.CALENDAR, getTranslation("row.starts-week"), grouped(Long.toString(n)))));
+                    row(VaadinIcon.CALENDAR, getTranslation("row.starts-week"), Long.toString(n))));
         }
         return Optional.of(card);
     }
@@ -325,11 +328,22 @@ class Dashboard extends Div {
         return beside(meter.screen(), "starts").flatMap(HeatingValues::count);
     }
 
-    /** "15931 h" as "15.931 h" in German, "15,931 h" in English; anything but a counter as the controller sent it. */
-    private String grouped(String text) {
-        Matcher m = HeatingValues.COUNT.matcher(text);
-        return m.matches() ? NumberFormat.getIntegerInstance(getLocale()).format(Long.parseLong(m.group(1))) + m.group(2)
-                : text;
+    /** "5,7 °C" as "5.7 °C" in English, "15931 h" as "15.931 h" in German; decimals and unit stay, anything else too. */
+    static String localized(String text, Locale locale) {
+        Matcher m = NUMBER.matcher(text);
+        if (!m.matches()) {
+            return text;
+        }
+        int decimals = m.group(2) == null ? 0 : m.group(2).length();
+        var format = NumberFormat.getInstance(locale);
+        format.setMinimumFractionDigits(decimals);
+        format.setMaximumFractionDigits(decimals);
+        return format.format(new BigDecimal(m.group(1) + (decimals > 0 ? "." + m.group(2) : "")))
+                + (m.group(3) == null ? "" : m.group(3));
+    }
+
+    private String localized(String text) {
+        return localized(text, getLocale());
     }
 
     /**
@@ -410,15 +424,15 @@ class Dashboard extends Div {
     }
 
     /** A 270° ring filled from {@code min} to {@code max}, with the value in the middle and the scale at its ends. */
-    private static Component gauge(String value, double number, double min, double max, String caption,
+    private Component gauge(String value, double number, double min, double max, String caption,
             String color) {
-        var ring = new Div(new Span(value), scaleEnd("gauge-min", min), scaleEnd("gauge-max", max), new Span(caption));
+        var ring = new Div(new Span(localized(value)), scaleEnd("gauge-min", min), scaleEnd("gauge-max", max), new Span(caption));
         ring.addClassName("gauge");
         ring.getElement().setAttribute("role", "meter")
                 .setAttribute("aria-valuemin", String.valueOf(min))
                 .setAttribute("aria-valuemax", String.valueOf(max))
                 .setAttribute("aria-valuenow", String.valueOf(number))
-                .setAttribute("aria-valuetext", value);
+                .setAttribute("aria-valuetext", localized(value));
         ring.getStyle().set("--p", String.format(Locale.ROOT, "%.3f", clamp((number - min) / (max - min))))
                 .set("--c", color);
         return ring;
@@ -431,15 +445,15 @@ class Dashboard extends Div {
         return end;
     }
 
-    private static Div row(VaadinIcon icon, String label, String value) {
-        var row = new Div(icon.create(), new Span(label), new Span(value));
+    private Div row(VaadinIcon icon, String label, String value) {
+        var row = new Div(icon.create(), new Span(label), new Span(localized(value)));
         row.addClassName("value-row");
         return row;
     }
 
     /** A value side by side with others on one line; the label may be empty. */
-    private static Component fact(VaadinIcon icon, String label, String value) {
-        var text = new Span(value);
+    private Component fact(VaadinIcon icon, String label, String value) {
+        var text = new Span(localized(value));
         text.addClassName("value");
         var fact = label.isEmpty() ? new Span(icon.create(), text) : new Span(icon.create(), new Span(label), text);
         fact.addClassName("fact");

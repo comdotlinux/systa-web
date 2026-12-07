@@ -171,6 +171,9 @@ public class ControllerSession {
     // the tour's last tap until the screen after it is known, and when the screen first changed after it
     private SentTap sentTap;
     private Instant sentChanged;
+    // the button of the tour's last tap, -1 before the first, and the font upload mark (25/50/75) already in the log
+    private int lastButton = -1;
+    private int uploadLogged;
 
     /** Optional: every new screen (PNG + texts + touch areas) and every tap is saved here, to map the menus. */
     private final Path recordDir;
@@ -391,9 +394,18 @@ public class ControllerSession {
                     var canvas = station.getDisplay().getCanvas();
                     int received = canvas.uploaded();
                     int percent = received < 0 ? -1 : (int) Math.min(99, received * 100L / UPLOAD_BYTES);
+                    for (int mark : new int[] { 25, 50, 75 }) {
+                        if (percent >= mark && uploadLogged < mark) {
+                            uploadLogged = mark;
+                            event("The controller is preparing its screen, " + mark + " %");
+                        }
+                    }
+                    if (percent < 0) {
+                        uploadLogged = 0;
+                    }
                     if (percent < 0 && upload.peek() >= 0) {
                         log.info("Controller fonts and symbols loaded, {} bytes", canvas.getResources().length);
-                        event("Fonts and symbols loaded");
+                        event("The controller screen is ready");
                     }
                     if (percent != upload.peek()) {
                         upload.set(percent);
@@ -497,12 +509,16 @@ public class ControllerSession {
                 sentTap = new SentTap(tour.step(), tap.button(), brief(ScreenTexts.of(display), buttons.keySet()),
                         Duration.between(lastPacket, now).toMillis(), now, description);
                 sentChanged = null;
+                lastButton = tap.button();
                 if (!tap(TOUR, tap.x(), tap.y())) {
                     endTour(now, "lost the edit lock", tour.step());
                 }
             }
-            case Snapshot snapshot -> pending.put(snapshot.name(), new Screen(snapshot.name(),
-                    LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString(), ScreenTexts.positioned(display)));
+            case Snapshot snapshot -> {
+                pending.put(snapshot.name(), new Screen(snapshot.name(),
+                        LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString(), ScreenTexts.positioned(display)));
+                event("Read \"" + snapshot.name() + "\" (step " + tour.step() + " of " + MenuTour.size() + ")");
+            }
             case Done _ -> endTour(now, null, null);
             case Abort abort -> endTour(now, abort.reason(), tour.step());
         }
@@ -515,7 +531,15 @@ public class ControllerSession {
             event("Reading the values from the menus");
             tour = new MenuTour(now);
             pending.clear();
+            lastButton = -1;
         }
+    }
+
+    /** {@code Reading stopped at step 5 on "Heating circuit" after tapping button 8: the screen did not change ...} */
+    static String stopText(Integer step, String screenTitle, int button, String failure) {
+        return "Reading stopped" + (step == null ? "" : " at step " + step)
+                + (screenTitle == null ? "" : " on \"" + screenTitle + "\"")
+                + (button < 0 ? "" : " after tapping button " + button) + ": " + failure;
     }
 
     private void keep(Screen latest) {
@@ -558,10 +582,11 @@ public class ControllerSession {
             append(now, reading);
         } else {
             log.warn("Reading the values stopped: {}", failure);
-            event("Reading stopped: " + failure + "; tried again in " + TOUR_RETRY.toMinutes()
+            Station current = station;
+            String title = current == null ? null : ScreenTexts.of(current.getDisplay()).lines().findFirst().orElse("");
+            event(stopText(step, title, lastButton, failure) + "; tried again in " + TOUR_RETRY.toMinutes()
                     + " min while someone watches");
             pending.clear(); // the last complete reading stays on the dashboard
-            Station current = station;
             if (current != null) {
                 var display = current.getDisplay();
                 var buttons = ScreenTexts.buttons(display).keySet();
@@ -725,6 +750,7 @@ public class ControllerSession {
         screen.set("");
         texts.set("");
         upload.set(-1);
+        uploadLogged = 0;
         status.set(next);
         if (current != null) {
             byte[] uploaded = current.getDisplay().getCanvas().getResources();

@@ -91,12 +91,12 @@ class DashboardCardsTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void shows_a_boiler_meter_that_is_no_whole_number_as_sent_without_derived_values() {
+    void shows_a_boiler_meter_that_is_no_whole_number_with_its_decimals_and_without_derived_values() {
         controller.values.insertLast(BOILER);
         controller.values.insertLast(meter("15931,5 h", "21445"));
         var alice = resident(Locale.GERMAN);
 
-        assertThat(alice.page.showsText("15931,5 h")).isTrue();
+        assertThat(alice.page.showsText("15.931,5 h")).isTrue();
         assertThat(alice.page.showsText("≈")).isFalse();
         assertThat(alice.page.showsText("Laufzeit je Start")).isFalse();
         assertThat(alice.page.showsText("21.445")).isTrue();
@@ -116,10 +116,10 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         var alice = resident();
 
         assertThat(alice.page.showsCard("Heating")).isTrue();
-        assertThat(alice.page.showsText("21,9 °C")).isTrue();
-        assertThat(alice.page.showsText("target 20,0 °C")).isTrue();
+        assertThat(alice.page.showsText("21.9 °C")).isTrue();
+        assertThat(alice.page.showsText("target 20.0 °C")).isTrue();
         assertThat(alice.page.showsText("Heating program 1")).isTrue();
-        assertThat(alice.page.gauges()).containsExactly("21,9 °C 10..30");
+        assertThat(alice.page.gauges()).containsExactly("21.9 °C 10..30");
     }
 
     @Test
@@ -130,8 +130,8 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         var alice = resident();
 
         assertThat(alice.page.showsCard("Tank")).isTrue();
-        assertThat(alice.page.showsText("64,8 °C")).isTrue();
-        assertThat(alice.page.showsText("67,1 °C")).isTrue();
+        assertThat(alice.page.showsText("64.8 °C")).isTrue();
+        assertThat(alice.page.showsText("67.1 °C")).isTrue();
     }
 
     @Test
@@ -143,19 +143,40 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         controller.values.insertLast(TANK_4);
         var alice = resident();
 
-        assertThat(alice.page.showsText("42,8 °C")).isTrue(); // heating water S1
-        assertThat(alice.page.showsText("0,0 l/min")).isTrue();
-        assertThat(alice.page.showsText("46,8 °C")).isTrue(); // drinking water S2
-        assertThat(alice.page.showsText("0,3 l/min")).isTrue();
-        assertThat(alice.page.showsText("41,5 °C")).isTrue(); // hot water outlet TWW
-        assertThat(alice.page.showsText("17,4 l/min")).isTrue();
+        assertThat(alice.page.showsText("42.8 °C")).isTrue(); // heating water S1
+        assertThat(alice.page.showsText("0.0 l/min")).isTrue();
+        assertThat(alice.page.showsText("46.8 °C")).isTrue(); // drinking water S2
+        assertThat(alice.page.showsText("0.3 l/min")).isTrue();
+        assertThat(alice.page.showsText("41.5 °C")).isTrue(); // hot water outlet TWW
+        assertThat(alice.page.showsText("17.4 l/min")).isTrue();
         // already on the page: the bottom tank layer and the hot water target
-        assertThat(alice.page.showsText("56,0 °C")).isFalse();
-        assertThat(alice.page.showsText("57,3 °C")).isFalse();
+        assertThat(alice.page.showsText("56.0 °C")).isFalse();
+        assertThat(alice.page.showsText("57.3 °C")).isFalse();
     }
 
     private static final Screen SOLAR = new Screen("Solar", "21:10", List.of(
             new Text(20, 53, "Collector"), new Text(300, 52, "12,4 °C")));
+
+    @Test
+    void shows_every_number_with_the_decimal_and_thousands_marks_of_the_language() {
+        controller.values.insertLast(new Screen("Solar", "21:10", List.of(
+                new Text(20, 53, "Collector"), new Text(300, 52, "5,7 °C"),
+                new Text(20, 87, "Today"), new Text(300, 86, "12,5 kWh"),
+                new Text(20, 121, "Total"), new Text(300, 120, "28509 kWh"))));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.showsText("5,7 °C")).isTrue();
+        assertThat(alice.page.showsText("12,5 kWh")).isTrue();
+        assertThat(alice.page.showsText("28.509 kWh")).isTrue();
+        assertThat(alice.page.gauges()).containsExactly("5,7 °C -20..120");
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.showsText("5.7 °C")).isTrue();
+        assertThat(alice.page.showsText("12.5 kWh")).isTrue();
+        assertThat(alice.page.showsText("28,509 kWh")).isTrue();
+        assertThat(alice.page.gauges()).containsExactly("5.7 °C -20..120");
+    }
 
     @Test
     void the_solar_card_shows_munichs_weather_and_sun_times_with_their_source_only_while_there_is_weather() {
