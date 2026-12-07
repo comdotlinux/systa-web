@@ -11,7 +11,9 @@ import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.GrantedAuthority;
@@ -30,7 +32,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Decides on every request who the caller is, before Spring Security runs, and refuses everyone else (fail closed).
  * <ul>
  * <li>a valid Cloudflare Access JWT: its {@code email}, USER, plus ADMIN while the HTTP session holds an elevation for
- * the same email ({@code GET /elevate} sets it, only with the admin app's JWT)</li>
+ * the same email (a GET on one of {@link #ELEVATE_PATHS} sets it, only with an admin app's JWT)</li>
  * <li>no JWT, from the home LAN: {@code lan}, USER only; never admin</li>
  * <li>no JWT, the PWA manifest or an icon ({@link #PWA_FILES}), or the sign-in page ({@link SignInPage#PATH}, {@link SignInPage#ALIAS}): no
  * identity; Spring Security lets only these through</li>
@@ -43,6 +45,8 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
 
     static final String HEADER = "Cf-Access-Jwt-Assertion";
     static final String ELEVATE = "/elevate";
+    /** {@value #ELEVATE}: the admin app with Cloudflare's login picker; the others: one admin app per login method. */
+    static final Set<String> ELEVATE_PATHS = Set.of(ELEVATE, ELEVATE + "/apple", ELEVATE + "/google", ELEVATE + "/email");
     static final String ELEVATION = CloudflareAccessFilter.class.getName() + ".elevation";
     static final Duration ELEVATION_MAX = Duration.ofMinutes(15); // the Cloudflare admin app's session, too
     /** The PWA manifest and its icons: public, no identity. Strict, so no {@code ..} or other path can match. */
@@ -61,14 +65,15 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
     }
 
     private final JwtDecoder decoder;
-    private final String adminAud;
+    /** The admin apps' AUDs; their JWTs elevate on {@link #ELEVATE_PATHS} and count as viewers elsewhere. */
+    private final Set<String> adminAuds;
     private final IpAddressMatcher lan;
     /** Roles for loopback callers without a JWT; {@code null} unless the dev profile is active. */
     private final List<GrantedAuthority> devRoles;
 
-    CloudflareAccessFilter(JwtDecoder decoder, String adminAud, String lanCidr, List<String> devRoles) {
+    CloudflareAccessFilter(JwtDecoder decoder, List<String> adminAuds, String lanCidr, List<String> devRoles) {
         this.decoder = decoder;
-        this.adminAud = adminAud;
+        this.adminAuds = adminAuds.stream().filter(a -> !a.isBlank()).collect(Collectors.toUnmodifiableSet());
         this.lan = new IpAddressMatcher(lanCidr);
         this.devRoles = devRoles == null ? null
                 : AuthorityUtils.createAuthorityList(devRoles.stream().map(r -> "ROLE_" + r.trim()).toList());
@@ -95,12 +100,12 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
             }
         }
         String email = jwt == null ? null : jwt.getClaimAsString("email");
-        if (request.getRequestURI().equals(request.getContextPath() + ELEVATE)) {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (ELEVATE_PATHS.contains(path)) {
             elevate(request, response, jwt, email);
             return;
         }
 
-        String path = request.getRequestURI().substring(request.getContextPath().length());
         if (jwt == null && (PWA_FILES.matcher(path).matches() || SignInPage.isPath(path))) {
             // browsers fetch these without cookies when installing the app; Cloudflare bypasses Access for them too.
             // Cloudflare sends people without a session to the sign-in page, so it can have no identity either
@@ -130,10 +135,10 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    /** Cloudflare lets only the admins' group through to this path, with the admin app's JWT. */
+    /** Cloudflare lets only the admins' group through to these paths, each with its admin app's JWT. */
     private void elevate(HttpServletRequest request, HttpServletResponse response, Jwt jwt, String email)
             throws IOException {
-        if (jwt == null || adminAud.isBlank() || !jwt.getAudience().contains(adminAud) || email == null
+        if (jwt == null || jwt.getAudience().stream().noneMatch(adminAuds::contains) || email == null
                 || email.isBlank()) {
             log.info("Refused an elevation from {}{}", request.getRemoteAddr(),
                     email == null ? "" : " for " + email);

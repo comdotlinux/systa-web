@@ -38,6 +38,16 @@ Zone `munich-tech.de` = `3ccf8bfeb5dd45f8ee857712d57968f9`. All commands use the
 
 8. **Catch-all rule** (owner: "add the catch-all redirect rule too", after a working Apple login; ruleset version 4, all three rules saved next to this file as `redirect-rules.json`): host `wds3331.munich-tech.de`, no `CF_Authorization` cookie, path not `/anmelden`, `/login`, `/manifest.webmanifest`, not starting with `/signin/`, `/icons/`, `/cdn-cgi/` → 302 to `/anmelden`. Checked: a fresh browser opening `/` lands on `/anmelden`; with a cookie, `/` and `/elevate` go to Access as before.
 
+9. **Admin login without Cloudflare's page** (owner, after "Log in as admin" still showed the Cloudflare picker: the admin app `843a87fb-…` has three IdPs and no instant auth, and the owner is already signed in, so the redirect trick can't apply). Three Access apps, admin policy `systa-web admins` (`81690cfb-62bb-4d92-aba8-99b5eb4b5eb6`), one IdP each, instant auth, session 15m like the admin app:
+
+   | App id | Name | Path | AUD |
+   |---|---|---|---|
+   | `49299e21-e26e-48c1-b95e-3ad3c77b9f04` | Heizung Admin · Apple | `/elevate/apple` | `6b75f94cf2f83c1f13f34b96ddf4537dc410599b9dc5bb0bbaca999a881ec1a7` |
+   | `ad7a490a-363d-43d9-a5ca-f0faf8b270cd` | Heizung Admin · Google | `/elevate/google` | `8dce679fd0f1d7e75327c7760fcc66e6f2e7492dd6fe759318a3a8de3ca0182e` |
+   | `2277779c-7168-4f84-a962-afbc84d0f60a` | Heizung Admin · E-Mail | `/elevate/email` | `150bbe787ab599499bfd58ef23019f15217d17e90acdb3089bdd95751e21bdb9` |
+
+   Tunnel (config version 6, saved as `tunnel-config-now.json`): the three AUDs added to the Access check of the main ingress rule (`audTag`, now 5). The app accepts them as admin tokens only on `/elevate/{apple,google,email}` (`systa.access.admin-aud`, a list), and "Log in as admin" opens our page at `/admin` (the same page, its buttons go to `/elevate/*`). `/admin` needs no Cloudflare change: the main app covers it, so the viewer's own token reaches the app. The three apps then got the old admin app's deny URL `https://wds3331.munich-tech.de/?admin=denied` and deny message (`cf zero-trust access applications update <id> --body @<app with custom_deny_url>`), so a refused admin sees our dialog, not Cloudflare's deny page.
+
 ## Known limits
 
 - Someone whose `CF_Authorization` cookie is still there but no longer valid gets Cloudflare's login page from `/` (the rule only sees whether the cookie exists).
@@ -54,6 +64,9 @@ cf rulesets entrypoint update http_request_dynamic_redirect --zone $Z --rules '[
 cf zero-trust access applications delete ad4a37f6-e449-4f41-80b9-0c51ede7d295
 cf zero-trust access applications delete b26f6cce-7867-4680-ab93-93b66dc4d0c3
 cf zero-trust access applications delete 0115272c-6ae4-4f8c-a1fd-41693db13893
+cf zero-trust access applications delete 49299e21-e26e-48c1-b95e-3ad3c77b9f04   # admin apple
+cf zero-trust access applications delete ad7a490a-363d-43d9-a5ca-f0faf8b270cd   # admin google
+cf zero-trust access applications delete 2277779c-7168-4f84-a962-afbc84d0f60a   # admin email
 # 3. /anmelden no longer public: the bypass app as it was (saved next to this file)
 cf zero-trust access applications update 66dc1554-3e4d-4ab7-975c-64fb3bcf9855 --body @cloudflare/login-page/pwa-app-before.json
 # 4. tunnel: the public path rule without /anmelden (saved next to this file)

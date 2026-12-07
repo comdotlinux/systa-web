@@ -101,7 +101,8 @@ class SecurityHttpTest {
     void other_networks_get_403_for_pages_framework_requests_and_static_files() throws Exception {
         for (String from : List.of("10.0.0.1", "192.168.10.20", PI, "127.0.0.1")) {
             for (String uri : List.of("/", "/?v-r=init", "/?v-r=uidl", "/VAADIN/build/index.js", "/styles.css",
-                    "/sw.js", "/offline.html", "/elevate", "/icons/../sw.js", "/icons/icon.png/../../sw.js",
+                    "/sw.js", "/offline.html", "/elevate", "/elevate/apple", "/elevate/google", "/elevate/email",
+                    "/admin", "/icons/../sw.js", "/icons/icon.png/../../sw.js",
                     "/manifest.webmanifest/x", "/icons/sub/icon.png", "/icons/icon.svg", "/xicons/icon.png",
                     "/anmelden/", "/anmelden/x", "/anmeldenx", "/anmelden.html", "/xanmelden", "/anmelden/../sw.js",
                     "/login/", "/login/x", "/loginx", "/login.html", "/xlogin")) {
@@ -165,6 +166,22 @@ class SecurityHttpTest {
         // the LAN in the same session (another URL, so in real life another cookie) stays view only
         assertThat(get("/", "192.168.0.50", null).getStatus()).isEqualTo(200);
         assertThat(roles(caller)).containsExactly("ROLE_USER");
+    }
+
+    @Test
+    void each_admin_sign_in_app_from_the_properties_elevates_on_its_path_and_a_viewer_jwt_does_not() throws Exception {
+        for (var app : CloudflareTokens.ADMIN_BY_PATH.entrySet()) {
+            httpSession.removeAttribute(CloudflareAccessFilter.ELEVATION);
+            assertThat(get(app.getKey(), PI, viewer("bob@example.com")).getStatus()).as(app.getKey()).isEqualTo(403);
+            assertThat(httpSession.getAttribute(CloudflareAccessFilter.ELEVATION)).as(app.getKey()).isNull();
+
+            assertThat(get(app.getKey(), PI, admin(app.getValue(), "alice@example.com")).getStatus()).as(app.getKey())
+                    .isEqualTo(302);
+            assertThat(response.getRedirectedUrl()).as(app.getKey()).isEqualTo("/");
+
+            assertThat(get("/?v-r=uidl", PI, viewer("alice@example.com")).getStatus()).isEqualTo(200);
+            assertThat(roles(caller)).as(app.getKey()).containsExactly("ROLE_ADMIN", "ROLE_USER");
+        }
     }
 
     @Test

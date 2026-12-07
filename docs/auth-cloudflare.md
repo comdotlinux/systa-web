@@ -78,7 +78,7 @@ Browsers fetch the manifest and its icons without cookies when installing the ap
 |---|---|
 | `systa.access.team-domain` | `kulkarni.cloudflareaccess.com` |
 | `systa.access.aud` | viewer AUD (empty: no JWT accepted) |
-| `systa.access.admin-aud` | admin AUD (empty: nobody can elevate) |
+| `systa.access.admin-aud` | admin AUDs, comma separated: `/elevate` and `/elevate/{apple,google,email}` (the admin sign-in page `/admin`); each elevates on any of these paths only (empty: nobody can elevate) |
 | `systa.lan-cidr` | `192.168.0.0/24` |
 | `systa.dev-roles` | `USER,ADMIN` (dev profile only) |
 

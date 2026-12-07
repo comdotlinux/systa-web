@@ -1,6 +1,7 @@
 package io.github.comdotlinux;
 
 import static io.github.comdotlinux.CloudflareTokens.ADMIN;
+import static io.github.comdotlinux.CloudflareTokens.ADMIN_BY_PATH;
 import static io.github.comdotlinux.CloudflareTokens.FORGER;
 import static io.github.comdotlinux.CloudflareTokens.ISSUER;
 import static io.github.comdotlinux.CloudflareTokens.KEY;
@@ -20,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -33,8 +35,10 @@ class CloudflareAccessFilterTest {
 
     static final String PI = "192.168.0.108";
 
-    final CloudflareAccessFilter filter = new CloudflareAccessFilter(CloudflareTokens.decoder(VIEWER, ADMIN), ADMIN,
-            "192.168.0.0/24", null);
+    static final List<String> ADMINS = Stream.concat(Stream.of(ADMIN), ADMIN_BY_PATH.values().stream()).toList();
+
+    final CloudflareAccessFilter filter = new CloudflareAccessFilter(
+            CloudflareTokens.decoder(SecurityConfig.audiences(VIEWER, ADMINS)), ADMINS, "192.168.0.0/24", null);
     final MockHttpSession session = new MockHttpSession();
     MockHttpServletResponse response;
     MockFilterChain chain;
@@ -107,7 +111,7 @@ class CloudflareAccessFilterTest {
 
     @Test
     void with_empty_auds_no_jwt_passes() throws Exception {
-        var closed = new CloudflareAccessFilter(CloudflareTokens.decoder("", ""), "", "192.168.0.0/24", null);
+        var closed = new CloudflareAccessFilter(CloudflareTokens.decoder("", ""), List.of(""), "192.168.0.0/24", null);
         var request = request("/", PI, viewer("bob@example.com"));
         response = new MockHttpServletResponse();
         chain = new MockFilterChain();
@@ -167,7 +171,7 @@ class CloudflareAccessFilterTest {
 
     @Test
     void the_dev_profile_makes_loopback_a_dev_user_but_not_the_lan_or_others() throws Exception {
-        var dev = new CloudflareAccessFilter(CloudflareTokens.decoder(VIEWER, ADMIN), ADMIN, "192.168.0.0/24",
+        var dev = new CloudflareAccessFilter(CloudflareTokens.decoder(VIEWER, ADMIN), List.of(ADMIN), "192.168.0.0/24",
                 List.of("USER", "ADMIN"));
         var request = request("/", "127.0.0.1", null);
         response = new MockHttpServletResponse();
@@ -214,6 +218,51 @@ class CloudflareAccessFilterTest {
         var auth = send(request("/", PI, viewer("alice@example.com")));
         assertThat(auth.getName()).isEqualTo("alice@example.com");
         assertThat(roles(auth)).containsExactly("ROLE_ADMIN", "ROLE_USER");
+    }
+
+    @Test
+    void each_admin_sign_in_app_elevates_on_its_path() throws Exception {
+        for (var app : ADMIN_BY_PATH.entrySet()) {
+            session.removeAttribute(CloudflareAccessFilter.ELEVATION);
+
+            assertThat(send(request(app.getKey(), PI, admin(app.getValue(), "alice@example.com")))).as(app.getKey())
+                    .isNull();
+
+            assertThat(response.getStatus()).as(app.getKey()).isEqualTo(302);
+            assertThat(response.getRedirectedUrl()).as(app.getKey()).isEqualTo("/");
+            assertThat(((Elevation) session.getAttribute(CloudflareAccessFilter.ELEVATION)).email()).as(app.getKey())
+                    .isEqualTo("alice@example.com");
+            assertThat(roles(send(request("/", PI, viewer("alice@example.com"))))).as(app.getKey())
+                    .containsExactly("ROLE_ADMIN", "ROLE_USER");
+        }
+    }
+
+    @Test
+    void an_admin_sign_in_jwt_elevates_nowhere_but_the_elevate_paths() throws Exception {
+        String jwt = admin(ADMIN_BY_PATH.get("/elevate/apple"), "alice@example.com");
+        for (String path : List.of("/", "/elevate/", "/elevate/x", "/elevate/apple/", "/elevate/apple/x",
+                "/elevate/applex", "/elevateapple", "/admin", "/signin/apple", "/anmelden")) {
+            var auth = send(request(path, PI, jwt));
+
+            assertThat(roles(auth)).as(path).containsExactly("ROLE_USER");
+            assertThat(session.getAttribute(CloudflareAccessFilter.ELEVATION)).as(path).isNull();
+        }
+    }
+
+    @Test
+    void the_elevate_paths_refuse_a_viewer_jwt_and_an_admin_jwt_sent_directly_from_the_lan() throws Exception {
+        for (String path : ADMIN_BY_PATH.keySet()) {
+            assertThat(send(request(path, PI, viewer("bob@example.com")))).as(path).isNull();
+            assertThat(response.getStatus()).as(path).isEqualTo(403);
+
+            assertThat(send(request(path, "192.168.0.50", admin(ADMIN_BY_PATH.get(path), "alice@example.com"))))
+                    .as(path).isNull();
+            assertThat(response.getStatus()).as(path).isEqualTo(403);
+
+            assertThat(send(request(path, "192.168.0.50", null))).as(path).isNull();
+            assertThat(response.getStatus()).as(path).isEqualTo(403);
+        }
+        assertThat(session.getAttribute(CloudflareAccessFilter.ELEVATION)).isNull();
     }
 
     @Test

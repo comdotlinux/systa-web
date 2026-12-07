@@ -96,6 +96,19 @@ class ContainerAccessTest {
     }
 
     @Test
+    void the_admin_sign_in_page_links_the_three_admin_apps_and_needs_a_jwt() throws Exception {
+        var response = get("/admin", CloudflareTokens.viewer("bob@example.com"));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type").orElse("")).isEqualToIgnoringCase("text/html;charset=UTF-8");
+        assertThat(response.body()).contains("<html lang=\"de\" class=\"admin\">", "Als Admin anmelden",
+                "href=\"/elevate/apple\"", "href=\"/elevate/google\"", "href=\"/elevate/email\"")
+                .doesNotContain("href=\"/signin/");
+        assertThat(get("/admin", null).statusCode()).isEqualTo(403);
+        assertThat(get("/anmelden", null).body()).doesNotContain("<html lang=\"de\" class=\"admin\">", "href=\"/elevate/");
+    }
+
+    @Test
     void loopback_with_a_valid_jwt_gets_through() throws Exception {
         assertThat(get(CloudflareTokens.viewer("bob@example.com"))).isEqualTo(200);
     }

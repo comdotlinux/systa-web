@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- The public sign-in page at /anmelden (SignInPage). Static: no Vaadin, nothing from other hosts. German and light
-     show without JavaScript; the scripts only pick and switch language and theme, with the app's keys
+<!-- The public sign-in page at /anmelden (SignInPage). Static: no Vaadin, nothing from other hosts. At /admin the
+     app serves it with class="admin" on <html> and the links on /elevate/* instead of /signin/*: the admin login.
+     German and light show without JavaScript; the scripts only pick and switch language and theme, with the app's keys
      (localStorage 'systa.lang' = de/en, 'systa.theme' = light/dark, see Application.configurePage). -->
 <html lang="de">
 <head>
@@ -75,6 +76,8 @@
   }
   /* one language at a time; without JavaScript the html lang stays "de" */
   html[lang="de"] body [lang="en"]:not(button), html[lang="en"] body [lang="de"]:not(button) { display: none !important; }
+  /* the admin login (SignInPage.ADMIN) shows its own texts */
+  html:not(.admin) .admin-only, html.admin .viewer-only { display: none !important; }
 
   /* the color field: warm (the boiler) flowing into cool slate, blurred, with the app icon dissolved in it */
   .field { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
@@ -139,13 +142,14 @@
   .btn svg { width: 18px; height: 18px; flex: none; }
   .btn:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, .14); }
   @media (prefers-reduced-motion: no-preference) { .btn:hover { transform: translateY(-1px); } }
-  .btn:focus-visible, .switch button:focus-visible, footer a:focus-visible {
+  .btn:focus-visible, .switch button:focus-visible, footer a:focus-visible, .note a:focus-visible {
     outline: 3px solid var(--focus); outline-offset: 3px;
   }
   .apple { background: var(--apple-bg); color: var(--apple-fg); border-color: var(--apple-line); }
   .google { background: var(--google-bg); color: var(--google-fg); border-color: var(--google-line); }
   .mail { background: transparent; color: var(--mail-fg); border-color: var(--mail-line); font-weight: 500; }
   .note { margin: 14px 4px 0; font-size: .84rem; color: var(--muted); text-align: center; }
+  .note a { color: var(--ink); }
 
   .overview { margin: 56px auto 0; }
   .overview h2 {
@@ -216,15 +220,22 @@
   <main>
     <section class="hero" aria-labelledby="title">
       <h1 id="title"><span lang="de">Unsere Heizung</span><span lang="en">Our heating</span></h1>
-      <p class="lead">
+      <p class="lead viewer-only">
         <span lang="de">Hier siehst du, was die Heizung gerade macht, ohne in den Keller zu gehen. Die Werte kommen
           direkt von der Steuerung (SystaComfort&nbsp;II).</span>
         <span lang="en">See what the heating is doing right now, without going down to the basement. The values come
           straight from the controller (SystaComfort&nbsp;II).</span>
       </p>
+      <p class="lead admin-only">
+        <span lang="de">Werte jetzt lesen und Einstellungen ändern dürfen nur Admins. Melde dich mit deinem Admin-Konto
+          an, danach geht es direkt weiter.</span>
+        <span lang="en">Only admins can read the values now or change settings. Sign in with your admin account, then
+          you carry on right away.</span>
+      </p>
 
       <div class="signin">
-        <h2><span lang="de">Anmelden</span><span lang="en">Sign in</span></h2>
+        <h2 class="viewer-only"><span lang="de">Anmelden</span><span lang="en">Sign in</span></h2>
+        <h2 class="admin-only"><span lang="de">Als Admin anmelden</span><span lang="en">Sign in as admin</span></h2>
         <div class="buttons">
           <a class="btn apple" href="/signin/apple">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-2.99-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.24-.02 2.02-1.12 2.77-2.23.88-1.28 1.24-2.52 1.26-2.59-.03-.01-2.41-.92-2.42-3.65zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>
@@ -239,15 +250,19 @@
             <span lang="de">Code per E-Mail</span><span lang="en">Email me a code</span>
           </a>
         </div>
-        <p class="note">
+        <p class="note viewer-only">
           <span lang="de">Noch kein Zugang? Melde dich trotzdem an und sag dem Admin Bescheid, dann wirst du
             freigeschaltet.</span>
           <span lang="en">No access yet? Sign in once anyway, then ask the admin to add you.</span>
         </p>
+        <p class="note admin-only">
+          <a href="/"><span lang="de">Abbrechen, zurück zur Heizung</span><span lang="en">Cancel, back to the
+            heating</span></a>
+        </p>
       </div>
     </section>
 
-    <section class="overview" aria-labelledby="overview">
+    <section class="overview viewer-only" aria-labelledby="overview">
       <h2 id="overview"><span lang="de">Was du siehst</span><span lang="en">What you see</span></h2>
       <ul class="cards">
         <li class="heating"><b><span lang="de">Heizung</span><span lang="en">Heating</span></b>
@@ -289,7 +304,8 @@
       var root = document.documentElement;
       var buttons = document.querySelectorAll('.langs button');
       var theme = document.querySelector('.theme button');
-      var titles = { de: 'Unsere Heizung · Anmelden', en: 'Our heating · Sign in' };
+      var titles = root.classList.contains('admin') ? { de: 'Unsere Heizung · Als Admin anmelden', en: 'Our heating · Sign in as admin' }
+        : { de: 'Unsere Heizung · Anmelden', en: 'Our heating · Sign in' };
       var themeLabels = { de: 'Hell oder dunkel', en: 'Light or dark' }; // the app's header.theme
       function show(lang) {
         root.lang = lang;

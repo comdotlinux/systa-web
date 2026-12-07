@@ -46,7 +46,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The controller screen, live for everyone. Only the edit-lock holder's taps reach the controller, and only admins can
- * hold the lock: Cloudflare viewers are sent to {@code /elevate} for it, the home LAN only views.
+ * hold the lock: Cloudflare viewers are sent to the admin sign-in page {@code /admin} for it, the home LAN only views.
  */
 @Route(value = "", autoLayout = false)
 @PermitAll
@@ -105,8 +105,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         this.lock = lock;
         this.weather = weather.now();
         this.admin = auth.hasRole("ADMIN");
-        this.lan = !admin && auth.getPrincipalName().filter(CloudflareAccessFilter.LAN_USER::equals).isPresent();
-        addClassName("screen-view");
+        this.lan = !admin && auth.getPrincipalName().filter(CloudflareAccessFilter.LAN_USER::equals).isPresent();        addClassName("screen-view");
         setPadding(false);
         setSpacing(false);
 
@@ -524,13 +523,13 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         }
     }
 
-    /** Says what the admin login is for before Cloudflare's login page, which can't explain it. */
+    /** Says what the admin login is for before the admin sign-in page. */
     private void openElevateHint(Wish wish) {
         var dialog = hint("elevate-dialog", "elevate.title", getTranslation("elevate.text"));
-        // Cloudflare asks for the admin login there and sends the browser back elevated
+        // the admin sign-in page; its buttons log in on /elevate/*, which sends the browser back elevated
         var go = new Button(getTranslation("elevate.go"), e -> {
             VaadinSession.getCurrent().setAttribute(AFTER_LOGIN, new AfterLogin(wish, Instant.now())); // see beforeEnter
-            UI.getCurrent().getPage().setLocation("/elevate");
+            UI.getCurrent().getPage().setLocation("/admin");
         });
         go.addThemeVariants(ButtonVariant.PRIMARY);
         dialog.getFooter().add(new Button(getTranslation("elevate.cancel"), e -> dialog.close()), go);
