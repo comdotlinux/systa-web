@@ -102,7 +102,9 @@ class SecurityHttpTest {
         for (String from : List.of("10.0.0.1", "192.168.10.20", PI, "127.0.0.1")) {
             for (String uri : List.of("/", "/?v-r=init", "/?v-r=uidl", "/VAADIN/build/index.js", "/styles.css",
                     "/sw.js", "/offline.html", "/elevate", "/icons/../sw.js", "/icons/icon.png/../../sw.js",
-                    "/manifest.webmanifest/x", "/icons/sub/icon.png", "/icons/icon.svg", "/xicons/icon.png")) {
+                    "/manifest.webmanifest/x", "/icons/sub/icon.png", "/icons/icon.svg", "/xicons/icon.png",
+                    "/anmelden/", "/anmelden/x", "/anmeldenx", "/anmelden.html", "/xanmelden", "/anmelden/../sw.js",
+                    "/login/", "/login/x", "/loginx", "/login.html", "/xlogin")) {
                 assertThat(get(uri, from, null).getStatus()).as(from + " " + uri).isEqualTo(403);
                 assertThat(caller).as(from + " " + uri).isNull();
             }
@@ -113,6 +115,17 @@ class SecurityHttpTest {
     void the_pwa_manifest_and_icons_are_public_without_an_identity() throws Exception {
         for (String from : List.of("10.0.0.1", "192.168.0.50", PI, "127.0.0.1")) {
             for (String uri : List.of("/manifest.webmanifest", "/icons/icon.png", "/icons/icon-192x192.png")) {
+                assertThat(get(uri, from, null).getStatus()).as(from + " " + uri).isEqualTo(200);
+                assertThat(caller == null || !caller.isAuthenticated() || "anonymousUser".equals(caller.getName()))
+                        .as(from + " " + uri + " " + caller).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void the_sign_in_page_is_public_without_an_identity() throws Exception {
+        for (String from : List.of("10.0.0.1", "192.168.0.50", PI, "127.0.0.1")) {
+            for (String uri : List.of("/anmelden", "/login")) {
                 assertThat(get(uri, from, null).getStatus()).as(from + " " + uri).isEqualTo(200);
                 assertThat(caller == null || !caller.isAuthenticated() || "anonymousUser".equals(caller.getName()))
                         .as(from + " " + uri + " " + caller).isTrue();

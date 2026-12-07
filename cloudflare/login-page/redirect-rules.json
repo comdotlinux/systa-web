@@ -1,0 +1,47 @@
+[
+ {
+  "description": "systa-web: after a sign-in via /signin/* (Access sets CF_Authorization) go to the app",
+  "enabled": true,
+  "action": "redirect",
+  "expression": "(http.host eq \"wds3331.munich-tech.de\" and starts_with(http.request.uri.path, \"/signin/\") and http.cookie contains \"CF_Authorization=\")",
+  "action_parameters": {
+   "from_value": {
+    "status_code": 302,
+    "target_url": {
+     "value": "https://wds3331.munich-tech.de/"
+    },
+    "preserve_query_string": false
+   }
+  }
+ },
+ {
+  "description": "systa-web: signed-in people skip the sign-in page",
+  "enabled": true,
+  "action": "redirect",
+  "expression": "(http.host eq \"wds3331.munich-tech.de\" and http.request.uri.path in {\"/anmelden\" \"/login\"} and http.cookie contains \"CF_Authorization=\")",
+  "action_parameters": {
+   "from_value": {
+    "status_code": 302,
+    "target_url": {
+     "value": "https://wds3331.munich-tech.de/"
+    },
+    "preserve_query_string": false
+   }
+  }
+ },
+ {
+  "description": "systa-web: everyone without an Access session goes to our sign-in page",
+  "enabled": true,
+  "action": "redirect",
+  "expression": "(http.host eq \"wds3331.munich-tech.de\" and not (http.cookie contains \"CF_Authorization=\") and not (http.request.uri.path in {\"/anmelden\" \"/login\" \"/manifest.webmanifest\"}) and not starts_with(http.request.uri.path, \"/signin/\") and not starts_with(http.request.uri.path, \"/icons/\") and not starts_with(http.request.uri.path, \"/cdn-cgi/\"))",
+  "action_parameters": {
+   "from_value": {
+    "status_code": 302,
+    "target_url": {
+     "value": "https://wds3331.munich-tech.de/anmelden"
+    },
+    "preserve_query_string": false
+   }
+  }
+ }
+]

@@ -196,7 +196,7 @@ class Dashboard extends Div {
         if (circuit == null && home == null) {
             return Optional.empty();
         }
-        var card = card(getTranslation("card.heating"), VaadinIcon.FIRE, "heating");
+        var card = card(getTranslation("card.heating"), flame(), "heating");
         if (circuit != null) {
             var room = beside(circuit, "Room temperature");
             var target = beside(circuit, "Room temp. target");
@@ -218,7 +218,7 @@ class Dashboard extends Div {
         if (water == null) {
             return Optional.empty();
         }
-        var card = card(getTranslation("card.hot-water"), VaadinIcon.DROP, "hot-water");
+        var card = card(getTranslation("card.hot-water"), drop(), "hot-water");
         var temperature = beside(water, "Hot water temp.");
         var target = beside(water, "Hot water target");
         temperature.ifPresent(t -> card.add(gauge(t, number(t), 20, 80,
@@ -342,7 +342,7 @@ class Dashboard extends Div {
         if (boiler == null) {
             return Optional.empty();
         }
-        var card = card(getTranslation("card.boiler"), VaadinIcon.FIRE, "boiler");
+        var card = card(getTranslation("card.boiler"), boilerIcon(), "boiler");
         below(boiler, "Status").ifPresent(s -> {
             card.add(chip(VaadinIcon.POWER_OFF, word(s)));
             card.setClassName("on", s.equals("On")); // the flame only flickers while the boiler burns
@@ -464,24 +464,46 @@ class Dashboard extends Div {
                 .collect(Collectors.joining(" "));
     }
 
-    private static Div card(String title, VaadinIcon icon, String theme) {
-        return card(title, icon.create(), theme);
+    /** The opening of every card icon: one rounded line style, in the card's colour (styles.css). */
+    private static final String LINE_SVG = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" "
+            + "stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" class=\"";
+
+    /** A flame with a small one inside; the flame flickers, see styles.css. */
+    private static Html flame() {
+        return new Html(LINE_SVG + """
+                flame-icon"><g class="flame">\
+                <path d="M12 21a6.5 6.5 0 0 1-6.5-6.5c0-2.6 1.3-4.5 2.9-6 .2 1.6 1 2.8 2.2 3.4C10.2 8.4 11.6 5.2 14.2 3\
+                c.3 2.6 1.6 4.4 2.9 6 1.1 1.4 1.4 3.1 1.4 5.5A6.5 6.5 0 0 1 12 21z"/>\
+                <path d="M12 21a2.6 2.6 0 0 1-2.6-2.6c0-1.5 1.2-2.6 2.6-4.2 1.4 1.6 2.6 2.7 2.6 4.2A2.6 2.6 0 0 1 12 21z"/>\
+                </g></svg>""");
+    }
+
+    /** A drop of water; the drop drips, see styles.css. */
+    private static Html drop() {
+        return new Html(LINE_SVG + """
+                drop-icon"><path d="M12 3c3.5 4.2 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.5-6.8 6-11z"/>\
+                <path d="M9.3 14.6a2.9 2.9 0 0 0 2.4 2.8"/></svg>""");
+    }
+
+    /** The boiler: its casing with a display and a flame that flickers only while it burns, see styles.css. */
+    private static Html boilerIcon() {
+        return new Html(LINE_SVG + """
+                boiler-icon"><rect x="5" y="2.5" width="14" height="19" rx="3.5"/><path d="M9 6.5h6"/>\
+                <g class="flame"><path d="M12 18.5a2.8 2.8 0 0 1-2.8-2.8c0-1.7 1.3-2.8 2.8-4.7 1.5 1.9 2.8 3 2.8 4.7\
+                A2.8 2.8 0 0 1 12 18.5z"/></g></svg>""");
     }
 
     /** The tank graphic in small: a capsule that fills up from empty, see styles.css. */
     private static Html tankIcon() {
-        return new Html("""
-                <svg class="tank-icon" viewBox="0 0 24 24" aria-hidden="true">\
-                <rect class="tank-fill" x="8.5" y="3.5" width="7" height="17" rx="3.5"/>\
-                <rect x="7" y="2" width="10" height="20" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>\
-                </svg>""");
+        return new Html(LINE_SVG + """
+                tank-icon"><rect class="tank-fill" x="8.6" y="4.1" width="6.8" height="15.8" rx="3.4" stroke="none"/>\
+                <rect x="6.5" y="2" width="11" height="20" rx="5.5"/></svg>""");
     }
 
     /** A plain sun; only the rays move, see styles.css. */
     private static Html sun() {
-        return new Html("""
-                <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" \
-                stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/>\
+        return new Html(LINE_SVG + """
+                sun"><circle cx="12" cy="12" r="4"/>\
                 <g class="sun-rays"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4\
                 M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg>""");
     }
@@ -593,7 +615,7 @@ class Dashboard extends Div {
             case "Comfort" -> "#f97316";
             case "Normal" -> "#facc15";
             case "Unlocked" -> "#14b8a6";
-            default -> "#e5e7eb"; // Locked and anything unknown
+            default -> "var(--mode-off, #e5e7eb)"; // Locked and anything unknown; a light or dark empty stretch, styles.css
         };
     }
 

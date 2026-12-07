@@ -1,0 +1,135 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Cloudflare Access login page for the heating app (Liquid template, see README.md). No JavaScript: Access forbids it. -->
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Heizung · Anmelden</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #f8fafc;
+    background: #0f172a;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  /* blurred background: the app icon, very large, plus warm and cool glows */
+  .bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
+  .bg img {
+    position: absolute; left: 50%; top: 50%;
+    width: 140vmax; height: 140vmax; transform: translate(-50%, -50%);
+    filter: blur(60px) saturate(1.4); opacity: .55;
+  }
+  .bg .glow { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .5; }
+  .bg .warm { width: 50vmax; height: 50vmax; left: -10vmax; bottom: -15vmax; background: #f97316; }
+  .bg .cool { width: 45vmax; height: 45vmax; right: -12vmax; top: -12vmax; background: #0d9488; }
+  .bg .shade { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); }
+
+  .page {
+    position: relative; z-index: 1;
+    max-width: 1040px; margin: 0 auto; padding: 32px 20px 24px;
+    display: grid; gap: 24px; grid-template-columns: 1fr;
+    align-items: start; min-height: 100vh;
+  }
+  @media (min-width: 880px) {
+    .page { grid-template-columns: 1.15fr 1fr; align-items: center; padding-top: 48px; }
+  }
+  .glass {
+    background: rgba(15, 23, 42, .55);
+    border: 1px solid rgba(248, 250, 252, .14);
+    border-radius: 20px;
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .35);
+  }
+  .intro { padding: 28px; }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .brand img { width: 56px; height: 56px; border-radius: 14px; }
+  h1 { margin: 0; font-size: 1.7rem; line-height: 1.2; }
+  .sub { margin: 2px 0 0; color: #cbd5e1; font-size: .95rem; }
+  .lead { color: #e2e8f0; line-height: 1.55; margin: 0 0 18px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 18px; padding: 0; list-style: none; }
+  .cards li {
+    border-radius: 14px; padding: 12px 14px;
+    background: rgba(248, 250, 252, .06);
+    border-left: 4px solid var(--c);
+  }
+  .cards b { display: block; font-size: .95rem; margin-bottom: 4px; }
+  .cards span { color: #cbd5e1; font-size: .82rem; line-height: 1.4; }
+  .heating   { --c: #ef4444; }
+  .hot-water { --c: #0d9488; }
+  .solar     { --c: #eab308; }
+  .tank      { --c: #f97316; }
+  .boiler    { --c: #2563eb; }
+
+  .facts { margin: 0; padding-left: 18px; color: #e2e8f0; line-height: 1.6; font-size: .92rem; }
+  .facts li::marker { color: #f97316; }
+
+  .signin { padding: 28px; order: -1; } /* phones: sign in first, the overview below */
+  @media (min-width: 880px) { .signin { order: 0; } }
+  .signin h2 { margin: 0 0 6px; font-size: 1.25rem; }
+  .signin p { margin: 0 0 16px; color: #cbd5e1; font-size: .92rem; line-height: 1.5; }
+  .message { border-radius: 12px; padding: 10px 12px; margin: 0 0 14px; background: rgba(234, 179, 8, .15); border: 1px solid rgba(234, 179, 8, .45); color: #fde68a; }
+  .note { margin-top: 16px; font-size: .82rem; color: #94a3b8; }
+
+  footer { grid-column: 1 / -1; text-align: center; font-size: .8rem; color: #94a3b8; }
+  footer a { color: #cbd5e1; }
+</style>
+</head>
+<body>
+  <div class="bg" aria-hidden="true">
+    <img src="https://wds3331.munich-tech.de/icons/icon-512x512.png" alt="" />
+    <div class="glow warm"></div>
+    <div class="glow cool"></div>
+    <div class="shade"></div>
+  </div>
+
+  <main class="page">
+    <section class="intro glass">
+      <div class="brand">
+        <img src="https://wds3331.munich-tech.de/icons/icon-192x192.png" alt="" />
+        <div>
+          <h1>Unsere Heizung</h1>
+          <p class="sub">Live-Werte der Paradigma-Heizung · heating of our house</p>
+        </div>
+      </div>
+      <p class="lead">
+        Hier siehst du, was die Heizung gerade macht, ohne in den Keller zu gehen.
+        Die Werte kommen direkt von der Steuerung (SystaComfort&nbsp;II).
+      </p>
+      <ul class="cards">
+        <li class="heating"><b>Heizung</b><span>Raum und außen, Vorlauf und Rücklauf, Heizprogramm</span></li>
+        <li class="hot-water"><b>Warmwasser</b><span>Temperatur, Zeitprogramm, Zirkulation</span></li>
+        <li class="solar"><b>Solar</b><span>Kollektor, Ertrag heute und gesamt, Wetter</span></li>
+        <li class="tank"><b>Speicher</b><span>Puffer oben und unten, Trink- und Heizungswasser</span></li>
+        <li class="boiler"><b>Kessel</b><span>Betriebsstunden, Starts, Laufzeit je Start</span></li>
+      </ul>
+      <ul class="facts">
+        <li>Die Werte werden alle 6&nbsp;Stunden gelesen und beim Öffnen aufgefrischt, wenn sie älter als 2&nbsp;Stunden sind.</li>
+        <li>Ansehen dürfen alle Freigeschalteten. Einstellungen ändern nur Admins, immer nur eine Person.</li>
+        <li>Die offizielle S-Touch-App funktioniert weiterhin, wenn hier niemand bedient.</li>
+      </ul>
+    </section>
+
+    <section class="signin glass">
+      <h2>Anmelden</h2>
+      <p>Mit Apple, Google oder einem Code per E-Mail. Sign in with Apple, Google or an email code.</p>
+      {% if message.text.size > 0 %}
+      <p class="message" role="status">{{ message.text }}</p>
+      {% endif %}
+      <cf-access-authbox></cf-access-authbox>
+      <p class="note">
+        Noch kein Zugang? Melde dich trotzdem an und sag dem Admin Bescheid, dann wirst du freigeschaltet.
+        No access yet? Sign in once, then ask the admin to add you.
+      </p>
+    </section>
+
+    <footer>
+      Open Source: <a href="https://github.com/comdotlinux/systa-web">github.com/comdotlinux/systa-web</a> · GPL-3.0
+    </footer>
+  </main>
+</body>
+</html>

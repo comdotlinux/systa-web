@@ -76,6 +76,8 @@ public class SecurityConfig {
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         // the identity comes from the filter's request attribute and is never saved in the HTTP session
         http.securityContext(context -> context.securityContextRepository(CloudflareAccessFilter.CONTEXTS));
+        // the static sign-in page; before vaadin(), which ends with anyRequest
+        http.authorizeHttpRequests(auth -> auth.requestMatchers(SignInPage.PATH, SignInPage.ALIAS).permitAll());
         return http.with(vaadin(), vaadin -> vaadin.anyRequest(AuthorizedUrl::authenticated)).build();
     }
 

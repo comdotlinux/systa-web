@@ -1,0 +1,31 @@
+{
+ "uid": "66dc1554-3e4d-4ab7-975c-64fb3bcf9855",
+ "type": "self_hosted",
+ "name": "systa-web PWA files (public)",
+ "domain": "wds3331.munich-tech.de/manifest.webmanifest",
+ "destinations": [
+  {
+   "type": "public",
+   "uri": "wds3331.munich-tech.de/manifest.webmanifest"
+  },
+  {
+   "type": "public",
+   "uri": "wds3331.munich-tech.de/icons/*"
+  }
+ ],
+ "app_launcher_visible": false,
+ "allowed_idps": [],
+ "tags": [],
+ "auto_redirect_to_identity": false,
+ "session_duration": "24h",
+ "enable_binding_cookie": false,
+ "http_only_cookie_attribute": true,
+ "options_preflight_bypass": false,
+ "eager_redirect_cookie_setting": true,
+ "policies": [
+  {
+   "id": "50f732ef-9c3f-4781-9a6e-3eb38676fc1d",
+   "precedence": 1
+  }
+ ]
+}

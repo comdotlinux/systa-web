@@ -32,7 +32,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <li>a valid Cloudflare Access JWT: its {@code email}, USER, plus ADMIN while the HTTP session holds an elevation for
  * the same email ({@code GET /elevate} sets it, only with the admin app's JWT)</li>
  * <li>no JWT, from the home LAN: {@code lan}, USER only; never admin</li>
- * <li>no JWT, the PWA manifest or an icon ({@link #PWA_FILES}): no identity; Spring Security lets only these through</li>
+ * <li>no JWT, the PWA manifest or an icon ({@link #PWA_FILES}), or the sign-in page ({@link SignInPage#PATH}, {@link SignInPage#ALIAS}): no
+ * identity; Spring Security lets only these through</li>
  * <li>a JWT not sent by cloudflared on this host: 403; an invalid JWT: 401, never the LAN rule; anything else: 403</li>
  * </ul>
  * The identity lives in a request attribute only, never in the HTTP session: push websocket frames carry none, so the
@@ -99,9 +100,10 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (jwt == null && PWA_FILES.matcher(request.getRequestURI().substring(request.getContextPath().length()))
-                .matches()) {
-            // browsers fetch these without cookies when installing the app; Cloudflare bypasses Access for them too
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (jwt == null && (PWA_FILES.matcher(path).matches() || SignInPage.isPath(path))) {
+            // browsers fetch these without cookies when installing the app; Cloudflare bypasses Access for them too.
+            // Cloudflare sends people without a session to the sign-in page, so it can have no identity either
             chain.doFilter(request, response);
             return;
         }
