@@ -17,6 +17,7 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.shared.Tooltip;
 import com.vaadin.flow.signals.Signal;
 import com.vaadin.flow.signals.shared.SharedListSignal;
 import com.vaadin.flow.signals.shared.SharedValueSignal;
@@ -86,6 +87,7 @@ class Dashboard extends Div {
             Signal<Instant> readingSince) {
         this.weather = weather;
         addClassName("dashboard");
+        var factsTip = Tooltip.forComponent(facts);
         Signal.effect(this, () -> {
             Map<String, Screen> screens = values.get().stream().map(SharedValueSignal::get)
                     .collect(Collectors.toMap(Screen::name, Function.identity(), (a, b) -> b));
@@ -100,11 +102,8 @@ class Dashboard extends Div {
             facts.removeAll();
             controllerFacts(screens).forEach(facts::add);
             Screen home = screens.get("Home");
-            if (home == null) {
-                facts.getElement().removeAttribute("title");
-            } else {
-                facts.getElement().setAttribute("title", readAt(List.of(home)).map(t -> getTranslation("card.read-at", t)).orElse(""));
-            }
+            factsTip.setText(home == null ? null
+                    : readAt(List.of(home)).map(t -> getTranslation("card.read-at", t)).orElse(null));
             // a card is rebuilt only when its own screens changed: the others keep their DOM (and their gauges)
             cached("heating", List.of("Heating circuit", "Home"), screens, null, () -> heating(screens)).ifPresent(this::add);
             cached("hot-water", List.of("Hot water", "Tank measurement 3", "Tank measurement 4", "Hot water times 1",
@@ -145,7 +144,7 @@ class Dashboard extends Div {
         card.ifPresent(c -> readAt(read).ifPresent(t -> {
             var stamp = new Span(t);
             stamp.addClassName("card-time");
-            stamp.getElement().setAttribute("title", getTranslation("card.read-at", t));
+            Tooltip.forComponent(stamp).setText(getTranslation("card.read-at", t));
             stamp.getElement().setAttribute("aria-label", getTranslation("card.read-at", t));
             ((Div) c).add(stamp);
         }));
@@ -599,7 +598,7 @@ class Dashboard extends Div {
             stops.add(modeColor(mode) + " " + percent(from) + " 100%");
             bar.getStyle().set("background", "linear-gradient(to right, " + String.join(", ", stops) + ")");
         }
-        bar.getElement().setAttribute("title", s.stream()
+        Tooltip.forComponent(bar).setText(s.stream()
                 .map(x -> String.format("%d:%02d %s", x.minute() / 60, x.minute() % 60, x.mode()))
                 .collect(Collectors.joining(", ")));
         var label = new Span(what + " · " + days);
