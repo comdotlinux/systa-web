@@ -283,9 +283,9 @@ class HeatingPage {
 
     // install hint
 
-    /** What the browser tells the page on load: its platform and whether this browser saw the hint before. */
-    void browserIs(String platform, boolean hintShownBefore) {
-        ((ScreenView) window.getCurrentView()).installHint(platform, hintShownBefore);
+    /** What the browser tells the page on load: its platform. */
+    void browserIs(String platform) {
+        ((ScreenView) window.getCurrentView()).installHint(platform);
     }
 
     boolean hasInstallButton() {

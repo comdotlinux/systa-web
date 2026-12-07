@@ -112,10 +112,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         whenAttached(ui -> {
             Registration viewer = session.addViewer();
-            // the browser remembers language, theme and whether the install hint was shown; German and light until
-            // chosen otherwise
+            // the browser remembers language and theme; German and light until chosen otherwise
             getElement().executeJs(PLATFORM + "return [localStorage.getItem('systa.lang'), "
-                    + "localStorage.getItem('systa.theme'), localStorage.getItem('systa.install'), platform]")
+                    + "localStorage.getItem('systa.theme'), platform]")
                     .then(String[].class, stored -> {
                         dark = "dark".equals(stored[1]);
                         if (theme != null) {
@@ -123,7 +122,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                         }
                         ui.getPage().setColorScheme(dark ? ColorScheme.Value.DARK : ColorScheme.Value.LIGHT);
                         ui.setLocale("en".equals(stored[0]) ? Locale.ENGLISH : Locale.GERMAN);
-                        installHint(stored[3], stored[2] != null);
+                        installHint(stored[2]);
                     });
             return () -> {
                 viewer.remove();
@@ -459,17 +458,13 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     }
 
     /**
-     * The browser's platform arrived: show the install button where installing works, and the hint itself once per
-     * browser. Package-private for tests, which have no browser to ask.
+     * The browser's platform arrived: show the install button where installing works. The hint opens only from that
+     * button, never by itself. Package-private for tests, which have no browser to ask.
      */
-    void installHint(String platform, boolean shownBefore) {
+    void installHint(String platform) {
         this.platform = platform == null ? "" : platform;
         if (install != null) {
             install.setVisible(installable());
-        }
-        if (installable() && !shownBefore) {
-            openInstallHint();
-            getElement().executeJs("localStorage.setItem('systa.install', 'shown')");
         }
     }
 

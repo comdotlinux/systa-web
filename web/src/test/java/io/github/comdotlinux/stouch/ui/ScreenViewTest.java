@@ -713,22 +713,17 @@ class ScreenViewTest extends BrowserlessStoryTest {
     // install hint
 
     @Test
-    void shows_the_install_hint_once_with_the_steps_for_the_phone() {
-        var page = viewer().page;
-        page.browserIs("ios", false);
-
-        assertThat(page.installHint()).contains("Add to Home Screen");
-        assertThat(page.hasInstallButton()).isTrue();
-    }
-
-    @Test
-    void after_the_first_time_only_the_button_shows_the_hint_again() {
+    void the_install_hint_never_opens_by_itself_only_the_header_button_opens_it() {
         var page = resident(Locale.GERMAN).page;
-        page.browserIs("android", true);
-        assertThat(page.installHint()).isEmpty();
+        for (String platform : List.of("android", "desktop", "mac", "ios")) {
+            page.browserIs(platform); // what the browser tells the page on load
+
+            assertThat(page.hasInstallButton()).as(platform).isTrue();
+            assertThat(page.installHint()).as(platform).isEmpty(); // nothing covers the heating card
+        }
 
         page.clickInstall();
-        assertThat(page.installHint()).contains("App installieren");
+        assertThat(page.installHint()).contains("Zum Home-Bildschirm");
         page.closeInstallHint();
         assertThat(page.installHint()).isEmpty();
     }
@@ -739,7 +734,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         assertThat(page.hasInstallButton()).isFalse(); // until the browser says what it is
 
         for (String platform : List.of("installed", "")) {
-            page.browserIs(platform, false);
+            page.browserIs(platform);
             assertThat(page.hasInstallButton()).as(platform).isFalse();
             assertThat(page.installHint()).as(platform).isEmpty();
         }
