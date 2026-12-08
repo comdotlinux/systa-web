@@ -88,7 +88,7 @@ must exist before the Worker is deployed (step 3), so the Worker is never reacha
    certificate from the deploy; no tunnel. Check: `curl -s -o /dev/null -w '%{http_code}\n'
    https://wds3331-names.munich-tech.de/names/x%40example.com` gives 403 (or Access's login redirect), never 404/200.
    **Revert:** Workers & Pages → `wds3331-names` → Settings → delete the Worker (or remove its custom domain).
-4. **Give the app the service token**, on the Pi (as with `grafana.env`, root-only). The file
+4. [x] **Give the app the service token**, done 2026-12-08: drop-in `/etc/systemd/system/systa-web.service.d/names.conf` (`[Service]` + `EnvironmentFile=/etc/systa-web/names.env`), app deployed from branch `user-names`. Revert: `sudo mv` that drop-in out of the directory, `sudo systemctl daemon-reload`, restart., on the Pi (as with `grafana.env`, root-only). The file
    `/etc/systa-web/names.env` (600, root) was written on 2026-12-08 by the token command of step 2; by hand it is:
    ```
    sudo install -m 600 /dev/null /etc/systa-web/names.env
