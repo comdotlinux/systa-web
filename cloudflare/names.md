@@ -83,7 +83,7 @@ must exist before the Worker is deployed (step 3), so the Worker is never reacha
    `cf zero-trust access policies delete 37d66bc7-e013-4144-9a69-cbbe78249d43`,
    `cf zero-trust access service-tokens delete 11e12be5-e4fa-46bb-bdf7-d733b4218626` (owner-run). Without Access's
    JWT the Worker answers 403 to everything.
-3. **Deploy the Worker** (`cloudflare/names-worker/README.md`, Deploy): `mise x node@26 -- npm ci`, then
+3. [x] **Deploy the Worker**, done 2026-12-08 (version `f4e29641-5214-4c05-817d-ba075745f330`): without a token 401, on workers.dev 404, with the Pi's token a GET for an unknown email 404 (through Access and the Worker's checks). (`cloudflare/names-worker/README.md`, Deploy): `mise x node@26 -- npm ci`, then
    `mise x node@26 -- npx cf deploy`. Its custom domain `wds3331-names.munich-tech.de` gets its DNS record and
    certificate from the deploy; no tunnel. Check: `curl -s -o /dev/null -w '%{http_code}\n'
    https://wds3331-names.munich-tech.de/names/x%40example.com` gives 403 (or Access's login redirect), never 404/200.
