@@ -430,7 +430,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         if (name != null && !name.isEmpty()) {
             hello = new Span(getTranslation("header.hello", name)); // text, never HTML: the name is untrusted
             hello.addClassName("hello");
-            statusRow.addComponentAsFirst(hello);
+            statusRow.add(hello); // last, pushed to the right end of the line by its CSS
         }
         // who has control and the button to take it, at the end of line 2
         var control = new Div(lockInfo, toggle, lanNote);

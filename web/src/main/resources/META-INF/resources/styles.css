@@ -1055,6 +1055,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
 /* "Hallo Anna" at the start of the status line, in the headings' serif */
 .screen-view .status-row .hello {
+    margin-inline-start: auto; /* the right end of the first line */
     font-family: var(--serif);
     font-size: 1rem;
     font-weight: 600;
