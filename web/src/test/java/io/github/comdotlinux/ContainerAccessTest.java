@@ -87,7 +87,9 @@ class ContainerAccessTest {
                     .isEqualToIgnoringCase("text/html;charset=UTF-8");
             assertThat(response.headers().firstValue("Cache-Control").orElse("")).as(page).contains("no-cache");
             assertThat(response.body()).as(page).contains("<h1", "Unsere Heizung", "href=\"/signin/apple\"",
-                    "href=\"/signin/google\"", "href=\"/signin/email\"").doesNotContain("VAADIN");
+                    "href=\"/signin/google\"", "href=\"/signin/email\"")
+                    .contains("Vaadin-Refresh") // an expired dashboard's UIDL request gets this page: the client reloads
+                    .doesNotContain("VAADIN");
         }
         for (String path : List.of("/anmelden/", "/anmelden/x", "/anmeldenx", "/anmelden.html", "/login/", "/login/x",
                 "/loginx", "/login.html")) {
