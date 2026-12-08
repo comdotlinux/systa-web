@@ -122,6 +122,35 @@ class CloudflareAccessFilterTest {
         assertThat(chain.getRequest()).isNull();
     }
 
+    // the login provider's name, for the greeting only
+
+    @Test
+    void a_jwt_caller_carries_the_login_providers_name_cleaned_and_cut() throws Exception {
+        var auth = send(request("/", PI, viewer("anna@example.com", "Anna Beispiel")));
+
+        assertThat(auth.getName()).isEqualTo("anna@example.com");
+        assertThat(auth.getDetails()).isEqualTo(new CloudflareAccessFilter.Login("Anna Beispiel"));
+        assertThat(send(request("/", PI, viewer("anna@example.com", " An\u0000na\n "))).getDetails())
+                .isEqualTo(new CloudflareAccessFilter.Login("Anna"));
+        assertThat(send(request("/", PI, viewer("anna@example.com", "\u202EAn\u009bna"))).getDetails())
+                .isEqualTo(new CloudflareAccessFilter.Login("Anna"));
+        assertThat(((CloudflareAccessFilter.Login) send(request("/", PI, viewer("anna@example.com", "x".repeat(500))))
+                .getDetails()).providerName()).hasSize(Names.MAX);
+    }
+
+    @Test
+    void a_jwt_caller_without_a_usable_provider_name_carries_none() throws Exception {
+        for (String jwt : List.of(viewer("bob@example.com"), viewer("bob@example.com", "  "),
+                viewer("bob@example.com", 42))) {
+            assertThat(send(request("/", PI, jwt)).getDetails()).isEqualTo(new CloudflareAccessFilter.Login(null));
+        }
+    }
+
+    @Test
+    void the_lan_is_no_login() throws Exception {
+        assertThat(send(request("/", "192.168.0.50", null)).getDetails()).isNull();
+    }
+
     // home LAN and everyone else
 
     @Test

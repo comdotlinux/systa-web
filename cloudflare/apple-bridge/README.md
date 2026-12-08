@@ -25,8 +25,10 @@ Known limits:
 - A code can be replayed until it expires (60 s). That is accepted because only Cloudflare holds the
   client secret (`shortcut:` comment in `src/index.ts`).
 - No PKCE: keep `pkce_enabled` off in Access.
-- Apple's `user` form field (the name, sent on first sign-in only) is ignored; only `sub` and the
-  verified email are passed on.
+- Apple's `user` form field (the name, sent on first sign-in only) is not signed by Apple. The bridge
+  passes its first and last name on as the claim `name` (id_token, `/userinfo`) for display only
+  (type and length checked, control characters dropped); nothing decides on it. Otherwise only `sub`
+  and the verified email are passed on. Greeting design: `cloudflare/names.md`.
 
 ## Files
 
@@ -118,11 +120,15 @@ API / `npx cf zero-trust identity-providers update <idp-id> --body '<json>'`:
     "token_url": "https://wds3331-login.munich-tech.de/token",
     "certs_url": "https://wds3331-login.munich-tech.de/keys",
     "email_claim_name": "email",
+    "claims": ["name"],
     "scopes": ["openid", "email"],
     "pkce_enabled": false
   }
 }
 ```
+
+`claims` makes Access pass the bridge's `name` (first sign-in only) on in the JWT's `custom` claim;
+leave it out and nothing else changes.
 
 Access reads the claims from the id_token (it has no userinfo setting); the bridge still serves
 `/userinfo`. The token endpoint accepts both `client_secret_basic` and `client_secret_post`.

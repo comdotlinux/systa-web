@@ -114,7 +114,7 @@ const callback = (fields: Record<string, string>, binding?: string, headers: Rec
   call('POST', '/apple/callback', { body: form(fields), headers: binding ? { cookie: `other=1; __Host-ab=${binding}`, ...headers } : headers });
 
 // Browser trip through /authorize and Apple's form_post, with Apple's id_token claims overridable.
-async function signIn({ claims = {}, key, kid = 'apple-kid' }: { claims?: Record<string, unknown>; key?: CryptoKey; kid?: string } = {}) {
+async function signIn({ claims = {}, key, kid = 'apple-kid', fields = {} }: { claims?: Record<string, unknown>; key?: CryptoKey; kid?: string; fields?: Record<string, string> } = {}) {
   const { state, appleNonce, binding } = await authorize();
   const t = nowSec();
   nextIdToken = await signJwt(
@@ -122,7 +122,7 @@ async function signIn({ claims = {}, key, kid = 'apple-kid' }: { claims?: Record
     { iss: APPLE, aud: env.APPLE_SERVICES_ID, sub: 'apple-sub', email: 'user@example.com', email_verified: 'true', nonce: appleNonce, iat: t, exp: t + 600, ...claims },
     key ?? appleRsa.privateKey,
   );
-  return callback({ code: 'apple-code', state }, binding);
+  return callback({ code: 'apple-code', state, ...fields }, binding);
 }
 
 async function codeFromSignIn() {
@@ -367,4 +367,52 @@ test('discovery document and 404s', async () => {
   assert.equal((await call('GET', '/token')).status, 404);
   assert.equal((await call('GET', '/apple/callback')).status, 404);
   assert.equal((await call('GET', '/nope')).status, 404);
+});
+
+// The id_token's claims and /userinfo after a sign-in with these extra form fields from Apple.
+async function claimsAfter(fields: Record<string, string>) {
+  const cb = await signIn({ fields });
+  assert.equal(cb.status, 302);
+  const body = await (await tokenRequest({ code: new URL(cb.headers.get('location')!).searchParams.get('code')! })).json();
+  const info = await (await call('GET', '/userinfo', { headers: { authorization: `Bearer ${body.access_token}` } })).json();
+  return { idToken: json64(body.id_token.split('.')[1]), info };
+}
+
+test("Apple's name from a first sign-in goes into the id_token and /userinfo as name", async () => {
+  const user = JSON.stringify({ name: { firstName: ' Änne\u0007 ', lastName: 'Beispiel' }, email: 'user@example.com' });
+  const { idToken, info } = await claimsAfter({ user });
+  assert.equal(idToken.name, 'Änne Beispiel');
+  assert.equal(idToken.email, 'user@example.com');
+  assert.equal(info.name, 'Änne Beispiel');
+
+  assert.equal((await claimsAfter({ user: JSON.stringify({ name: { firstName: 'Anna' } }) })).idToken.name, 'Anna');
+  // C1 control U+009B and the right-to-left override U+202E are dropped too
+  const tricky = JSON.stringify({ name: { firstName: '\u202EAnna\u009b', lastName: 'B\u200Bee' } });
+  assert.equal((await claimsAfter({ user: tricky })).idToken.name, 'Anna Bee');
+});
+
+test('without a usable user field there is no name claim and the sign-in still works', async () => {
+  const unusable = [
+    'not json',
+    'null',
+    '[]',
+    JSON.stringify({ email: 'user@example.com' }),
+    JSON.stringify({ name: { firstName: 42, lastName: { x: 1 } } }),
+    JSON.stringify({ name: { firstName: '   ', lastName: '' } }),
+    JSON.stringify({ name: { firstName: 'x'.repeat(65) } }),
+    JSON.stringify({ name: { firstName: 'Anna', pad: 'x'.repeat(1100) } }),
+  ];
+  for (const user of unusable) {
+    const { idToken, info } = await claimsAfter({ user });
+    assert.equal(idToken.sub, 'apple-sub', user);
+    assert.ok(!('name' in idToken), user);
+    assert.ok(!('name' in info), user);
+  }
+  assert.ok(!('name' in (await claimsAfter({})).idToken));
+});
+
+test('discovery lists the name claim', async () => {
+  const d = await (await call('GET', '/.well-known/openid-configuration')).json();
+  assert.ok(d.claims_supported.includes('name'));
+  assert.deepEqual(d.scopes_supported, ['openid', 'email']);
 });

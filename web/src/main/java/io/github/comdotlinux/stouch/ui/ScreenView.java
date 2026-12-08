@@ -28,7 +28,11 @@ import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.flow.signals.Signal;
 import com.vaadin.flow.shared.Registration;
 import com.vaadin.flow.spring.security.AuthenticationContext;
+import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.component.Key;
 import io.github.comdotlinux.CloudflareAccessFilter;
+import io.github.comdotlinux.CloudflareAccessFilter.Login;
+import io.github.comdotlinux.Names;
 import io.github.comdotlinux.stouch.ControllerSession;
 import io.github.comdotlinux.stouch.ControllerSession.Phase;
 import io.github.comdotlinux.stouch.ControllerSession.Status;
@@ -42,6 +46,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -88,6 +93,15 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     /** Who opened the page, from CloudflareAccessFilter; the edit lock checks again on every click. */
     private final boolean admin;
     private final boolean lan;
+    private final Names names;
+    /** The email of someone logged in through Cloudflare; null for the LAN and dev. Only ever their own. */
+    private final String email;
+    /** The name to greet them with: from KV, else from the login provider, else the email before the @. */
+    private String name;
+    /** Neither KV nor the login provider has a name: ask once, unless this browser was asked before. */
+    private boolean askName;
+    private Span hello;
+    private Dialog nameDialog;
     private boolean dark;
     private Dialog logDialog;
     /** The current build's theme button; the stored scheme arrives after the first build. */
@@ -100,12 +114,24 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     private Button install;
     private Dialog installDialog;
 
-    ScreenView(ControllerSession session, EditLock lock, Weather weather, AuthenticationContext auth) {
+    ScreenView(ControllerSession session, EditLock lock, Weather weather, AuthenticationContext auth, Names names) {
         this.session = session;
         this.lock = lock;
         this.weather = weather.now();
         this.admin = auth.hasRole("ADMIN");
-        this.lan = !admin && auth.getPrincipalName().filter(CloudflareAccessFilter.LAN_USER::equals).isPresent();        addClassName("screen-view");
+        this.lan = !admin && auth.getPrincipalName().filter(CloudflareAccessFilter.LAN_USER::equals).isPresent();
+        this.names = names;
+        var caller = SecurityContextHolder.getContext().getAuthentication();
+        if (caller != null && caller.getDetails() instanceof Login login) {
+            email = caller.getName();
+            Names.Lookup stored = names.of(email);
+            name = stored.name() != null ? stored.name() : login.providerName() != null ? login.providerName()
+                    : email.substring(0, Math.max(email.indexOf('@'), 0));
+            askName = names.enabled() && !stored.failed() && stored.name() == null && login.providerName() == null;
+        } else {
+            email = null;
+        }
+        addClassName("screen-view");
         setPadding(false);
         setSpacing(false);
 
@@ -125,7 +151,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                     report();""");
             // the browser remembers language and theme; German and light until chosen otherwise
             getElement().executeJs(PLATFORM + "return [localStorage.getItem('systa.lang'), "
-                    + "localStorage.getItem('systa.theme'), platform]")
+                    + "localStorage.getItem('systa.theme'), platform, localStorage.getItem('systa.name-asked')]")
                     .then(String[].class, stored -> {
                         dark = "dark".equals(stored[1]);
                         if (theme != null) {
@@ -134,6 +160,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                         ui.getPage().setColorScheme(dark ? ColorScheme.Value.DARK : ColorScheme.Value.LIGHT);
                         ui.setLocale("en".equals(stored[0]) ? Locale.ENGLISH : Locale.GERMAN);
                         installHint(stored[2]);
+                        nameAsked(stored[3] != null);
                     });
             return () -> {
                 visibility.remove();
@@ -184,6 +211,12 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         }
         if (adminDenied) {
             openAdminDenied();
+        }
+        if (nameDialog != null) {
+            var old = nameDialog;
+            nameDialog = null; // not an answer: asked again below in the new language
+            old.close();
+            openNameDialog();
         }
     }
 
@@ -393,6 +426,12 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         // line 1: the note follows the idle status on the same line, no footnote marker needed
         var statusRow = new Div(status, appNote);
         statusRow.addClassName("status-row");
+        hello = null;
+        if (name != null && !name.isEmpty()) {
+            hello = new Span(getTranslation("header.hello", name)); // text, never HTML: the name is untrusted
+            hello.addClassName("hello");
+            statusRow.addComponentAsFirst(hello);
+        }
         // who has control and the button to take it, at the end of line 2
         var control = new Div(lockInfo, toggle, lanNote);
         control.addClassName("control");
@@ -487,6 +526,57 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         if (install != null) {
             install.setVisible(installable());
         }
+    }
+
+    /** What the browser says on load: whether it was asked for a name before ("Later"). */
+    void nameAsked(boolean asked) {
+        if (askName && !asked && nameDialog == null) {
+            openNameDialog();
+        }
+    }
+
+    /** "What should we call you?": saves a name for the logged-in person's own email, or "Later" for this browser. */
+    private void openNameDialog() {
+        var field = new TextField(getTranslation("name.label"));
+        field.setMaxLength(Names.MAX);
+        field.setWidthFull();
+        field.setPlaceholder(email.substring(0, Math.max(email.indexOf('@'), 0)));
+        var dialog = hint("name-dialog", "name.title", getTranslation("name.text"));
+        dialog.add(field);
+        var save = new Button(getTranslation("name.save"), e -> {
+            var valid = Names.valid(field.getValue());
+            if (valid.isEmpty()) {
+                field.setErrorMessage(getTranslation("name.invalid", Names.MAX));
+                field.setInvalid(true);
+            } else if (!names.save(email, valid.get())) { // the server's email, never one from the browser
+                field.setErrorMessage(getTranslation("name.failed"));
+                field.setInvalid(true);
+            } else {
+                name = valid.get();
+                askName = false;
+                if (hello != null) {
+                    hello.setText(getTranslation("header.hello", name));
+                }
+                dialog.close();
+            }
+        });
+        save.addThemeVariants(ButtonVariant.PRIMARY);
+        save.addClickShortcut(Key.ENTER);
+        var later = new Button(getTranslation("name.later"), e -> dialog.close());
+        dialog.getFooter().add(later, save);
+        dialog.addDialogCloseActionListener(e -> dialog.close()); // Esc counts as Later
+        dialog.addOpenedChangeListener(e -> {
+            if (!e.isOpened() && nameDialog == dialog) {
+                nameDialog = null;
+                if (askName) { // closed without a saved name: don't ask this browser again
+                    askName = false;
+                    getElement().executeJs("localStorage.setItem('systa.name-asked', '1')");
+                }
+            }
+        });
+        nameDialog = dialog;
+        dialog.open();
+        field.focus();
     }
 
     private boolean installable() {

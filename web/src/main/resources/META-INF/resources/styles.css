@@ -1052,3 +1052,11 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
         flex: 1;
     }
 }
+
+/* "Hallo Anna" at the start of the status line, in the headings' serif */
+.screen-view .status-row .hello {
+    font-family: var(--serif);
+    font-size: 1rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}

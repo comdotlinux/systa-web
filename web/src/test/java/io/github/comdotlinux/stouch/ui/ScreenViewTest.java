@@ -5,10 +5,12 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.freaklamarsch.systarest.ScreenTexts.Text;
+import io.github.comdotlinux.Names;
 import io.github.comdotlinux.stouch.ControllerSession;
 import io.github.comdotlinux.stouch.ControllerSession.Phase;
 import io.github.comdotlinux.stouch.ControllerSession.Screen;
@@ -28,6 +30,162 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void runs_against_a_mocked_controller_session_never_the_real_one() {
         assertThat(mockingDetails(session).isMock()).isTrue();
         assertThat(spring.getBeansOfType(ControllerSession.class).values()).containsExactly(session);
+    }
+
+    // greeting
+
+    @Test
+    void greets_a_logged_in_person_by_name_in_their_language() {
+        var anna = named(Locale.ENGLISH, "anna@example.com", "Anna", "USER");
+        var anne = named(Locale.GERMAN, "anne@example.com", "Änne", "USER", "ADMIN");
+
+        assertThat(anna.page.greeting()).isEqualTo("Hello Anna");
+        assertThat(anne.page.greeting()).isEqualTo("Hallo Änne");
+
+        anna.switchesLanguage();
+        assertThat(anna.page.greeting()).isEqualTo("Hallo Anna");
+    }
+
+    @Test
+    void greets_nobody_on_the_home_lan_or_without_a_cloudflare_login() {
+        assertThat(lanViewer().page.greeting()).isEmpty();
+        assertThat(viewer().page.greeting()).isEmpty();
+    }
+
+    @Test
+    void shows_a_name_as_text_never_as_markup() {
+        var mallory = named(Locale.ENGLISH, "m@example.com", "<b>Mallory</b>", "USER");
+
+        assertThat(mallory.page.greeting()).isEqualTo("Hello <b>Mallory</b>");
+    }
+
+    @Test
+    void never_shows_one_persons_name_to_another() {
+        named(Locale.ENGLISH, "anna@example.com", "Anna", "USER", "ADMIN").takesControl();
+        var bob = named(Locale.ENGLISH, "bob@example.com", "Bob", "USER");
+        bob.looksAgain();
+
+        assertThat(bob.page.greeting()).isEqualTo("Hello Bob");
+        assertThat(bob.page.lockInfo()).doesNotContain("Anna", "anna@");
+    }
+
+    @Test
+    void a_name_in_kv_comes_before_the_providers_and_the_email_comes_last() {
+        when(names.of("anna@example.com")).thenReturn(new Names.Lookup("Änne", false));
+
+        assertThat(named(Locale.ENGLISH, "anna@example.com", "Anna Apple", "USER").page.greeting())
+                .isEqualTo("Hello Änne");
+        assertThat(named(Locale.ENGLISH, "bob.b@example.com", null, "USER").page.greeting())
+                .isEqualTo("Hello bob.b");
+    }
+
+    @Test
+    void kv_failing_still_greets_from_the_provider_or_the_email() {
+        when(names.enabled()).thenReturn(true);
+        when(names.of(anyString())).thenReturn(new Names.Lookup(null, true));
+
+        assertThat(named(Locale.ENGLISH, "anna@example.com", "Anna", "USER").page.greeting()).isEqualTo("Hello Anna");
+        var bob = named(Locale.ENGLISH, "bob@example.com", null, "USER");
+        bob.page.browserWasAskedForAName(false);
+        assertThat(bob.page.greeting()).isEqualTo("Hello bob");
+        assertThat(bob.page.asksForAName()).isFalse(); // saving would fail too
+    }
+
+    // asking for a name
+
+    @Test
+    void asks_a_logged_in_person_without_any_name_once_and_saves_it_for_their_own_email_only() {
+        when(names.enabled()).thenReturn(true);
+        when(names.save(anyString(), anyString())).thenReturn(true);
+        var bob = named(Locale.ENGLISH, "bob@example.com", null, "USER");
+
+        assertThat(bob.page.asksForAName()).isFalse(); // until the browser says it wasn't asked before
+        bob.page.browserWasAskedForAName(false);
+        assertThat(bob.page.asksForAName()).isTrue();
+        assertThat(bob.page.greeting()).isEqualTo("Hello bob");
+
+        bob.page.typesName("  Bob Builder ");
+        bob.page.savesName();
+
+        verify(names).save("bob@example.com", "Bob Builder");
+        verify(names, times(1)).save(anyString(), anyString());
+        assertThat(bob.page.asksForAName()).isFalse();
+        assertThat(bob.page.greeting()).isEqualTo("Hello Bob Builder");
+    }
+
+    @Test
+    void asks_in_german_by_default() {
+        when(names.enabled()).thenReturn(true);
+        var bob = named(Locale.GERMAN, "bob@example.com", null, "USER", "ADMIN");
+        bob.page.browserWasAskedForAName(false);
+
+        assertThat(bob.page.asksForAName()).isTrue();
+        assertThat(bob.page.dialogTitle()).isEqualTo("Wie dürfen wir dich nennen?");
+    }
+
+    @Test
+    void does_not_ask_when_a_name_exists_the_browser_said_later_the_feature_is_off_or_on_the_lan() {
+        when(names.enabled()).thenReturn(true);
+        when(names.of("kv@example.com")).thenReturn(new Names.Lookup("Kay", false));
+        var people = List.of(named(Locale.ENGLISH, "kv@example.com", null, "USER"),
+                named(Locale.ENGLISH, "apple@example.com", "Anna Apple", "USER"), lanViewer(), viewer());
+        for (var person : people) {
+            person.page.browserWasAskedForAName(false);
+            assertThat(person.page.asksForAName()).isFalse();
+        }
+
+        var later = named(Locale.ENGLISH, "bob@example.com", null, "USER");
+        later.page.browserWasAskedForAName(true);
+        assertThat(later.page.asksForAName()).isFalse();
+
+        when(names.enabled()).thenReturn(false);
+        var off = named(Locale.ENGLISH, "carl@example.com", null, "USER");
+        off.page.browserWasAskedForAName(false);
+        assertThat(off.page.asksForAName()).isFalse();
+    }
+
+    @Test
+    void later_closes_without_saving_and_keeps_the_email_greeting() {
+        when(names.enabled()).thenReturn(true);
+        var bob = named(Locale.ENGLISH, "bob@example.com", null, "USER");
+        bob.page.browserWasAskedForAName(false);
+
+        bob.page.answersLater();
+
+        assertThat(bob.page.asksForAName()).isFalse();
+        assertThat(bob.page.greeting()).isEqualTo("Hello bob");
+        verify(names, never()).save(anyString(), anyString());
+    }
+
+    @Test
+    void refuses_an_empty_too_long_or_control_character_name_on_the_server() {
+        when(names.enabled()).thenReturn(true);
+        var bob = named(Locale.ENGLISH, "bob@example.com", null, "USER");
+        bob.page.browserWasAskedForAName(false);
+
+        for (String bad : List.of("", "   ", "x".repeat(Names.MAX + 1), "Bob\u0000", "Bo\nb", "Bob\u009b", "\u202EboB")) {
+            bob.page.typesName(bad);
+            bob.page.savesName();
+            assertThat(bob.page.nameError()).as(bad).startsWith("Please enter a name of 1 to 40 characters");
+            assertThat(bob.page.asksForAName()).isTrue();
+        }
+        verify(names, never()).save(anyString(), anyString());
+        assertThat(bob.page.greeting()).isEqualTo("Hello bob");
+    }
+
+    @Test
+    void a_failed_save_says_so_keeps_the_dialog_and_the_greeting() {
+        when(names.enabled()).thenReturn(true);
+        when(names.save(anyString(), anyString())).thenReturn(false);
+        var bob = named(Locale.ENGLISH, "bob@example.com", null, "USER");
+        bob.page.browserWasAskedForAName(false);
+
+        bob.page.typesName("Bob");
+        bob.page.savesName();
+
+        assertThat(bob.page.nameError()).isEqualTo("Could not be saved right now. Please try again later.");
+        assertThat(bob.page.asksForAName()).isTrue();
+        assertThat(bob.page.greeting()).isEqualTo("Hello bob");
     }
 
     // status
