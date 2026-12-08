@@ -67,23 +67,29 @@ must exist before the Worker is deployed (step 3), so the Worker is never reacha
    **Revert** (owner-run; drops every stored name, the Worker then answers 500 and the page greets without KV names):
    `mise x npm:cf@1.0.0-rc.7 -- cf kv namespaces delete --namespace-id 968f5f14206043ba8d4fe3ea0fa56e05`, then put the placeholder back in both
    files.
-2. **Access app for the Worker.** Zero Trust → Access controls → Applications → Add → Self-hosted. Name
-   `wds3331-names`, domain `wds3331-names.munich-tech.de`, session duration short (e.g. 15 min). Policy: action
-   **Service Auth**, include **Service Token** `systa-web names` (create it first under Access controls → Service
-   credentials → Service tokens → Create, duration e.g. 1 year; copy the Client ID and Client Secret straight into
-   step 4, the secret is shown once). No other policy, no identity providers needed. Copy the app's **AUD** into
-   `cloudflare/names-worker/cloudflare.config.ts` (replacing `SYSTA_NAMES_ACCESS_AUD`), and the service token's
-   **Client ID** (not the secret; it ends in `.access`) there too (replacing `SYSTA_NAMES_SERVICE_CLIENT_ID`): the
-   Worker lets in only that token. While either is still a placeholder, the Worker answers 403 to everything.
-   A new service token later (rotation) means a new Client ID: update the config and deploy again (step 3).
-   **Revert:** delete the Access app and revoke the service token (Service tokens → the token → Delete). Undeploy or
-   leave the Worker: without Access's JWT it answers 403 to everything.
+2. [x] **Access app for the Worker**, done 2026-12-08 with the `cf` CLI:
+   - Service token `wds3331-names-pi` (id `11e12be5-e4fa-46bb-bdf7-d733b4218626`, Client ID
+     `bc4efaacc6e2d3d97bacdf3a35131150.access`, expires 2027-12-08), created by the owner with a command that wrote the
+     Client ID and secret straight into `/etc/systa-web/names.env` on the Pi (step 4); the secret was never shown.
+   - Reusable policy `wds3331-names: Pi service token only` (`37d66bc7-e013-4144-9a69-cbbe78249d43`): decision
+     `non_identity` (Service Auth), include only that service token.
+   - Access app `Heizung · Namen (Pi)` (`6628464f-b630-4718-8f8d-2112f47213a9`), self-hosted, domain
+     `wds3331-names.munich-tech.de`, that policy only, not in the app launcher, AUD
+     `11b22029d2ab127a5eb190f940076d70415dd95290fbedf5dcdda79dead33cb9`.
+   - The AUD and the Client ID are in `cloudflare/names-worker/cloudflare.config.ts`: the Worker lets in only that
+     token. A new service token later (rotation) means a new Client ID: update the config and deploy again (step 3),
+     and rewrite `names.env`.
+   **Revert:** `cf zero-trust access applications delete 6628464f-b630-4718-8f8d-2112f47213a9`,
+   `cf zero-trust access policies delete 37d66bc7-e013-4144-9a69-cbbe78249d43`,
+   `cf zero-trust access service-tokens delete 11e12be5-e4fa-46bb-bdf7-d733b4218626` (owner-run). Without Access's
+   JWT the Worker answers 403 to everything.
 3. **Deploy the Worker** (`cloudflare/names-worker/README.md`, Deploy): `mise x node@26 -- npm ci`, then
    `mise x node@26 -- npx cf deploy`. Its custom domain `wds3331-names.munich-tech.de` gets its DNS record and
    certificate from the deploy; no tunnel. Check: `curl -s -o /dev/null -w '%{http_code}\n'
    https://wds3331-names.munich-tech.de/names/x%40example.com` gives 403 (or Access's login redirect), never 404/200.
    **Revert:** Workers & Pages → `wds3331-names` → Settings → delete the Worker (or remove its custom domain).
-4. **Give the app the service token**, on the Pi (as with `grafana.env`, root-only):
+4. **Give the app the service token**, on the Pi (as with `grafana.env`, root-only). The file
+   `/etc/systa-web/names.env` (600, root) was written on 2026-12-08 by the token command of step 2; by hand it is:
    ```
    sudo install -m 600 /dev/null /etc/systa-web/names.env
    sudoedit /etc/systa-web/names.env

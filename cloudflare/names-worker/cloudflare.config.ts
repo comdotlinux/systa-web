@@ -12,9 +12,9 @@ export default defineConfig({
       NAMES: bindings.kv({ id: "968f5f14206043ba8d4fe3ea0fa56e05" }),
       ACCESS_TEAM: bindings.text("https://kulkarni.cloudflareaccess.com"),
       // the AUD of the Access app in front of this Worker; placeholder until that app exists
-      ACCESS_AUD: bindings.text("SYSTA_NAMES_ACCESS_AUD"),
+      ACCESS_AUD: bindings.text("11b22029d2ab127a5eb190f940076d70415dd95290fbedf5dcdda79dead33cb9"),
       // the Client ID (not the secret) of the Pi's service token: the only caller let in; placeholder until created
-      SERVICE_CLIENT_ID: bindings.text("SYSTA_NAMES_SERVICE_CLIENT_ID"),
+      SERVICE_CLIENT_ID: bindings.text("bc4efaacc6e2d3d97bacdf3a35131150.access"),
     },
   },
 });
