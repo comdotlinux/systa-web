@@ -1,0 +1,5 @@
+[
+ {"id":"u1","uid":"u1","name":"Alice Cloud","email":"alice@example.com","created_at":"2026-01-02T03:04:05.123Z","updated_at":"2026-12-01T10:00:00Z","last_successful_login":"2026-12-01T10:00:00Z","access_seat":true,"gateway_seat":false,"seat_uid":"s1"},
+ {"id":"u2","uid":"u2","name":"Bob Cloud","email":"bob@example.com","created_at":"2026-02-03T04:05:06Z","updated_at":"2026-02-03T04:05:06Z","last_successful_login":null,"access_seat":true,"gateway_seat":false,"seat_uid":"s2"},
+ {"id":"u3","uid":"u3","name":"Eve Cloud","email":"Eve@Example.com","created_at":"2026-11-05T12:00:00Z","updated_at":"2026-11-06T12:30:00Z","last_successful_login":"2026-11-06T12:30:00Z","access_seat":false,"gateway_seat":false,"seat_uid":"s3"}
+]

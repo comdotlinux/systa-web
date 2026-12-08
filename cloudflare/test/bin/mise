@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Fake `mise` for manage-access.bats: stands in for `mise x npm:cf@1.0.0-rc.7 -- cf ...`. Logs every cf call to
+# $CALLS and answers from $FX fixtures. Any call it does not know exits 99, so nothing can reach Cloudflare.
+fail() { echo "FAKE MISE: unmocked call, NOT sent to Cloudflare: $*" >&2; exit 99; }
+[ -n "${FX:-}" ] && [ -n "${CALLS:-}" ] || fail "FX/CALLS unset: $*"
+[ "${1:-}" = x ] && [ "${3:-}" = -- ] && [ "${4:-}" = cf ] || fail "$*"
+shift 4
+
+line= prev=
+for a in "$@"; do
+    shown=$a
+    [ "$prev" = --body ] && shown=$(jq -c . <<<"$a" 2>/dev/null || printf '%s' "$a")
+    line+="${line:+ }$shown"; prev=$a
+done
+printf '%s\n' "$line" >> "$CALLS"
+
+# cf may print notices before the JSON (the script strips them)
+if [ -n "${FAKE_NOTICE:-}" ]; then echo "A new version of cf is available (fake notice)"; fi
+
+case "$1 $2 $3 $4" in
+    "zero-trust access rule-groups get") [ -f "$FX/group-$5.json" ] || fail "$*"; cat "$FX/group-$5.json" ;;
+    "zero-trust access rule-groups update") echo '{}' ;;
+    "zero-trust access users list")
+        page=1
+        while [ $# -gt 0 ]; do [ "$1" = --page ] && page=$2; shift; done
+        if [ -f "$FX/users-$page.json" ]; then cat "$FX/users-$page.json"; else echo '[]'; fi ;;
+    "zero-trust access logs access-requests") cat "$FX/logs.json" ;;
+    "kv keys list "*) cat "$FX/kv-keys.json" ;;
+    "kv keys bulk-get "*) cat "$FX/kv-values.json" ;;
+    "kv keys put "* | "kv keys delete "*) echo '{}' ;;
+    *) fail "$*" ;;
+esac

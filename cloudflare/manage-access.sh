@@ -16,6 +16,7 @@
 #
 # awaiting-approvals shows the exact email a person used (Apple relay addresses too) after they tried to log in;
 # the dashboard has the same under Zero Trust -> Logs -> Access. Uses the cf CLI from mise and its login (`cf auth login` if a command says you are not logged in).
+# Tests (a fake cf, nothing reaches Cloudflare): bats cloudflare/test/
 set -euo pipefail
 
 export CLOUDFLARE_ACCOUNT_ID=9e23ef4f5a3f91e7ec62ad4ad3f4cc2b
@@ -61,7 +62,7 @@ names() {
     [ -n "$NAMES_NS" ] || { echo '{}'; return; }
     local keys out
     keys=$(json kv keys list --namespace-id "$NAMES_NS" --limit 1000 |
-        jq -c '(.result // .) | if type == "array" then map(.name) else [] end' 2>/dev/null) || keys=
+        jq -c 'if type == "array" then . else .result end | if type == "array" then map(.name) else [] end' 2>/dev/null) || keys=
     [ -n "$keys" ] && [ "$keys" != "[]" ] || { echo '{}'; return; }
     out=$(json kv keys bulk-get --namespace-id "$NAMES_NS" --body "$(jq -c '{keys: .[:100]}' <<<"$keys")" |
         jq -c '.result.values // .values // {} | objects' 2>/dev/null) || out=
