@@ -1,9 +1,12 @@
 package io.github.comdotlinux.stouch.ui;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.vaadin.browserless.SecuredBrowserlessApplicationContext;
 import com.vaadin.browserless.BrowserlessUserContext;
+import io.github.comdotlinux.CloudflareAccessFilter.Login;
+import io.github.comdotlinux.Names;
 import io.github.comdotlinux.stouch.ControllerSession;
 import com.vaadin.flow.signals.shared.SharedValueSignal;
 import io.github.comdotlinux.stouch.EditLock;
@@ -11,6 +14,7 @@ import io.github.comdotlinux.stouch.Weather;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +22,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.vaadin.browserless.TreeOnFailureExtension;
 
@@ -40,6 +46,9 @@ abstract class BrowserlessStoryTest {
     ControllerSession session;
     @MockitoBean
     Weather openMeteo;
+    /** Cloudflare KV with the names: off and empty until a test says otherwise, so no test calls Cloudflare. */
+    @MockitoBean
+    Names names;
 
     FakeController controller;
     /** Munich's weather as the page gets it; none until a test sets it. */
@@ -50,6 +59,7 @@ abstract class BrowserlessStoryTest {
     void connectAFakeController() {
         controller = new FakeController().wireInto(session);
         when(openMeteo.now()).thenReturn(weather.asReadonly());
+        when(names.of(anyString())).thenReturn(new Names.Lookup(null, false));
         String leftOver = lock.holder().peek(); // the lock is a singleton shared by all tests
         if (leftOver != null) {
             lock.release(leftOver);
@@ -82,6 +92,16 @@ abstract class BrowserlessStoryTest {
 
     Resident person(Locale language, String name, String... roles) {
         var user = app.newUser(name, roles);
+        users.add(user);
+        return new Resident(new HeatingPage(user.newWindow()), language);
+    }
+
+    /** Logged in through Cloudflare, with the name their login provider sent (or null), as CloudflareAccessFilter. */
+    Resident named(Locale language, String email, String providerName, String... roles) {
+        var login = new PreAuthenticatedAuthenticationToken(email, null,
+                AuthorityUtils.createAuthorityList(Stream.of(roles).map(r -> "ROLE_" + r).toList()));
+        login.setDetails(new Login(providerName));
+        var user = app.newUser(login);
         users.add(user);
         return new Resident(new HeatingPage(user.newWindow()), language);
     }

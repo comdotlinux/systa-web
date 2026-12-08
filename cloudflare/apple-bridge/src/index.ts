@@ -52,6 +52,8 @@ const COOKIE_ATTRS = 'Path=/; Secure; HttpOnly; SameSite=None';
 const MAX_CALLBACK_BODY = 16 * 1024; // bytes
 const MAX_APPLE_CODE = 512;
 const MAX_STATE = 2048;
+const MAX_USER = 1024; // Apple's `user` form field
+const MAX_NAME_PART = 64;
 const sha256b64u = async (v: string): Promise<string> => b64u(await crypto.subtle.digest('SHA-256', enc.encode(v)));
 const cookie = (request: Request, name: string): string | null =>
   new RegExp(`(?:^|;\\s*)${name}=([^;]*)`).exec(request.headers.get('cookie') ?? '')?.[1] || null;
@@ -178,6 +180,23 @@ async function safeEqual(a: unknown, b: unknown): Promise<boolean> {
   return diff === 0;
 }
 
+// Apple posts the person's name only on their first sign-in, as the form field `user`
+// ({"name":{"firstName","lastName"},"email"}), outside the signed id_token. Unverified, so it is only ever a
+// display name: passed on as the `name` claim, never used to decide anything. Returns undefined when unusable.
+function appleName(user: string | null): string | undefined {
+  if (!user || user.length > MAX_USER) return undefined;
+  try {
+    const name = JSON.parse(user)?.name;
+    const parts = [name?.firstName, name?.lastName]
+      .filter((p): p is string => typeof p === 'string')
+      .map((p) => p.replace(/[\p{Cc}\p{Cf}]/gu, '').trim()) // control and format characters (C1, bidi overrides)
+      .filter((p) => p !== '' && p.length <= MAX_NAME_PART);
+    return parts.length ? parts.join(' ') : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // --- endpoints ---
 
 async function authorize(url: URL, env: Env): Promise<Response> {
@@ -254,6 +273,7 @@ async function appleCallback(request: Request, env: Env): Promise<Response> {
     sub: apple.sub,
     email: apple.email,
     email_verified: true,
+    name: appleName(form.get('user')), // dropped from the JSON when undefined
     n: st.n,
     ru: env.CF_REDIRECT_URI,
     exp: now() + 60,
@@ -285,14 +305,15 @@ async function token(request: Request, env: Env): Promise<Response> {
   if (!c || form.get('redirect_uri') !== c.ru) return oauthError(400, 'invalid_grant');
 
   const t = now();
+  const name = typeof c.name === 'string' ? c.name : undefined; // only on a first sign-in, see appleName
   const { jwk, key } = await signingKey(env);
   const id_token = await signJwt(
     { alg: 'RS256', typ: 'JWT', kid: jwk.kid },
-    { iss: env.BRIDGE_ORIGIN, aud: env.CF_CLIENT_ID, sub: c.sub, email: c.email, email_verified: true, nonce: c.n ?? undefined, iat: t, exp: t + 300 },
+    { iss: env.BRIDGE_ORIGIN, aud: env.CF_CLIENT_ID, sub: c.sub, email: c.email, email_verified: true, name, nonce: c.n ?? undefined, iat: t, exp: t + 300 },
     key,
     RS256,
   );
-  const access_token = await seal(env, 'access', { sub: c.sub, email: c.email, email_verified: true, exp: t + 300 });
+  const access_token = await seal(env, 'access', { sub: c.sub, email: c.email, email_verified: true, name, exp: t + 300 });
   return json(200, { access_token, token_type: 'Bearer', expires_in: 300, id_token });
 }
 
@@ -300,7 +321,7 @@ async function userinfo(request: Request, env: Env): Promise<Response> {
   const m = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '');
   const c = m && (await unseal(env, 'access', m[1]));
   if (!c) return json(401, { error: 'invalid_token' }, { 'www-authenticate': 'Bearer error="invalid_token"' });
-  return json(200, { sub: c.sub, email: c.email, email_verified: c.email_verified });
+  return json(200, { sub: c.sub, email: c.email, email_verified: c.email_verified, name: c.name });
 }
 
 async function keys(env: Env): Promise<Response> {
@@ -322,7 +343,7 @@ function discovery(env: Env): Response {
     id_token_signing_alg_values_supported: ['RS256'],
     scopes_supported: ['openid', 'email'],
     token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
-    claims_supported: ['iss', 'aud', 'sub', 'email', 'email_verified', 'nonce', 'iat', 'exp'],
+    claims_supported: ['iss', 'aud', 'sub', 'email', 'email_verified', 'name', 'nonce', 'iat', 'exp'],
   });
 }
 

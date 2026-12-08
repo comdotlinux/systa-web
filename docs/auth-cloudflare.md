@@ -30,6 +30,7 @@ home LAN 192.168.0.0/24 ----------^  (no Cloudflare, no header)
 | Header from this host but invalid (or JWKS unreachable) | none | 401 |
 | Anything else: other subnets (wavlink 192.168.10.x), the Pi's own address or loopback without a header, a valid JWT without `email` | none | 403 |
 
+- A JWT caller's authentication carries `CloudflareAccessFilter.Login` as its details, with the login provider's name: the JWT's `custom.name` (an identity provider's OIDC claim, e.g. Apple through the bridge), control characters dropped, cut at 40 characters, or none. The page greets with the name in Workers KV (`Names`, through the names Worker with an Access service token; KV API tokens are account-wide, a Worker binding reaches one namespace), else that one, else the email's part before the @; only on that person's page, as text; nothing decides on it. Without either name it asks once and saves to KV for the server's own principal email only. The LAN and dev callers have no `Login`: no greeting, no dialog. See `cloudflare/names.md`.
 - The identity goes into a request attribute (`RequestAttributeSecurityContextRepository`, also set as the chain's repository). Nothing is saved in the HTTP session except the elevation.
 - Vaadin's `VaadinAwareSecurityContextHolderStrategy.getContext()` looks first for `SPRING_SECURITY_CONTEXT` in the HTTP session of the current `VaadinSession`, then in its thread-local (read in vaadin-spring 25.3.9 source). The session attribute is never set (the HTTP test asserts this), so:
   - during an XHR request, the thread-local holds what the filter decided
@@ -81,11 +82,13 @@ Browsers fetch the manifest and its icons without cookies when installing the ap
 | `systa.access.admin-aud` | admin AUDs, comma separated: `/elevate` and `/elevate/{apple,google,email}` (the admin sign-in page `/admin`); each elevates on any of these paths only (empty: nobody can elevate) |
 | `systa.lan-cidr` | `192.168.0.0/24` |
 | `systa.dev-roles` | `USER,ADMIN` (dev profile only) |
+| `systa.names.url` | env `SYSTA_NAMES_URL`, the names Worker (`https://wds3331-names.munich-tech.de`; empty: names off) |
+| `systa.names.client-id`, `systa.names.client-secret` | env `SYSTA_NAMES_CLIENT_ID` / `SYSTA_NAMES_CLIENT_SECRET`, the Access service token of the names Worker's Access app; the secret is never logged (empty: names off). On the Pi all three come from `/etc/systa-web/names.env` (600, `EnvironmentFile=`) |
 
 - **Never set `server.forward-headers-strategy`.** The LAN rule trusts the TCP peer address; with forwarded headers a client could claim another address.
 - JWKS is fetched on the first JWT, not at startup. The LAN works without internet.
 - Dev: `--spring.profiles.active=dev` makes loopback requests without a JWT the user `dev` with `systa.dev-roles`. Startup fails if `server.address` is not a loopback address.
-- Pi: no unit change needed (`SERVER_ADDRESS=192.168.0.108` stays).
+- Pi: `SERVER_ADDRESS=192.168.0.108` stays; for names add `EnvironmentFile=/etc/systa-web/names.env` (owner step in `cloudflare/names.md`).
 
 ## Tests (`./gradlew test`, 117)
 

@@ -11,6 +11,7 @@ import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -39,7 +40,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <li>a JWT not sent by cloudflared on this host: 403; an invalid JWT: 401, never the LAN rule; anything else: 403</li>
  * </ul>
  * The identity lives in a request attribute only, never in the HTTP session: push websocket frames carry none, so the
- * edit lock refuses them.
+ * edit lock refuses them. A JWT caller's authentication carries a {@link Login} as its details: what the page needs
+ * to greet them; for display only, never for any decision.
  */
 public class CloudflareAccessFilter extends OncePerRequestFilter {
 
@@ -70,6 +72,13 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
     private final IpAddressMatcher lan;
     /** Roles for loopback callers without a JWT; {@code null} unless the dev profile is active. */
     private final List<GrantedAuthority> devRoles;
+
+    /**
+     * Someone logged in through Cloudflare, with the name their login provider sent (an IdP's OIDC claim {@code name},
+     * which Cloudflare passes in {@code custom}; see {@link Names#cut}), or {@code null}.
+     */
+    public record Login(String providerName) {
+    }
 
     CloudflareAccessFilter(JwtDecoder decoder, List<String> adminAuds, String lanCidr, List<String> devRoles) {
         this.decoder = decoder;
@@ -130,7 +139,12 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
             return;
         }
         SecurityContext context = SecurityContextHolder.getContextHolderStrategy().createEmptyContext();
-        context.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null, roles));
+        var authentication = new PreAuthenticatedAuthenticationToken(principal, null, roles);
+        if (jwt != null) {
+            Object custom = jwt.getClaim("custom");
+            authentication.setDetails(new Login(custom instanceof Map<?, ?> c ? Names.cut(c.get("name")) : null));
+        }
+        context.setAuthentication(authentication);
         CONTEXTS.saveContext(context, request, response);
         chain.doFilter(request, response);
     }

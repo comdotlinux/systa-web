@@ -66,3 +66,38 @@ jobs:
       - name: Test report
         if: ${{ !cancelled() }}
         run: python3 ../../.github/scripts/test-summary.py "apple-bridge tests" junit.xml >> "$GITHUB_STEP_SUMMARY"
+
+  names-worker:
+    name: names-worker (Worker tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cloudflare/names-worker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # the tests use only Node built-ins and run the TypeScript directly, so no npm install
+      - run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit.xml
+      - name: Test report
+        if: ${{ !cancelled() }}
+        run: python3 ../../.github/scripts/test-summary.py "names-worker tests" junit.xml >> "$GITHUB_STEP_SUMMARY"
+
+  manage-access:
+    name: manage-access (bats tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # the tests put a fake mise first on PATH, so no cf login and no mise; jq and column are on the runner image
+      - run: sudo apt-get install -y --no-install-recommends bats bsdextrautils
+      - run: bats --report-formatter junit --output . cloudflare/test/
+      - name: Test report
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "manage-access tests" report.xml >> "$GITHUB_STEP_SUMMARY"

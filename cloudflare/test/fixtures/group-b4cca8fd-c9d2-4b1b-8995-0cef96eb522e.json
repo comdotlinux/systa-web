@@ -1,0 +1,1 @@
+{"id":"b4cca8fd-c9d2-4b1b-8995-0cef96eb522e","name":"Heating viewers","uid":"b4cca8fd-c9d2-4b1b-8995-0cef96eb522e","include":[{"email":{"email":"alice@example.com"}},{"email":{"email":"bob@example.com"}},{"email":{"email":"carol@example.com"}}],"require":[],"exclude":[],"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}

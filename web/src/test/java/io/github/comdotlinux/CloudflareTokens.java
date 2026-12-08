@@ -74,11 +74,23 @@ public class CloudflareTokens {
         return token(KEY, ISSUER, aud, email, Instant.now().plus(Duration.ofMinutes(15)));
     }
 
+    /** A viewer JWT with the login provider's name, as Cloudflare passes an IdP's OIDC claims: in {@code custom}. */
+    public static String viewer(String email, Object name) {
+        return token(KEY, ISSUER, VIEWER, email, Instant.now().plus(Duration.ofHours(24)), Map.of("name", name));
+    }
+
     public static String token(RSAKey key, String issuer, String aud, String email, Instant expires) {
-        var claims = new JWTClaimsSet.Builder().issuer(issuer).audience(aud).subject("sub-" + email)
+        return token(key, issuer, aud, email, expires, null);
+    }
+
+    static String token(RSAKey key, String issuer, String aud, String email, Instant expires, Map<String, ?> custom) {
+        var builder = new JWTClaimsSet.Builder().issuer(issuer).audience(aud).subject("sub-" + email)
                 .claim("email", email).issueTime(Date.from(expires.minus(Duration.ofHours(25))))
-                .notBeforeTime(Date.from(expires.minus(Duration.ofHours(25)))).expirationTime(Date.from(expires))
-                .build();
+                .notBeforeTime(Date.from(expires.minus(Duration.ofHours(25)))).expirationTime(Date.from(expires));
+        if (custom != null) {
+            builder.claim("custom", custom);
+        }
+        var claims = builder.build();
         try {
             var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
             jwt.sign(new RSASSASigner(key));

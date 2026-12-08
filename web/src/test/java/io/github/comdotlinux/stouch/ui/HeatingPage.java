@@ -33,6 +33,43 @@ class HeatingPage {
 
     // header
 
+    /** What the browser tells the page on load: whether this browser answered "Later" before. */
+    void browserWasAskedForAName(boolean asked) {
+        ((ScreenView) window.getCurrentView()).nameAsked(asked);
+    }
+
+    boolean asksForAName() {
+        return window.findDialog().withClassName("name-dialog").exists();
+    }
+
+    void typesName(String name) {
+        window.findTextField().component().setValue(name); // as the browser sends it, maxlength or not
+    }
+
+    void savesName() {
+        window.findButton().withText("Save").click();
+    }
+
+    String dialogTitle() {
+        return window.findDialog().withClassName("name-dialog").component().getHeaderTitle();
+    }
+
+    void answersLater() {
+        window.findButton().withText("Later").click();
+    }
+
+    /** The name field's error, or "" while it has none. */
+    String nameError() {
+        var field = window.findTextField().component();
+        return field.isInvalid() ? field.getErrorMessage() : "";
+    }
+
+    /** "Hello Anna", or "" when the page greets nobody. */
+    String greeting() {
+        var hello = window.findSpan().withClassName("hello");
+        return hello.exists() ? hello.component().getText() : "";
+    }
+
     String status() {
         return window.findSpan().withClassName("status").component().getText();
     }

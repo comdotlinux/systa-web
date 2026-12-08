@@ -13,7 +13,8 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
 ## Now
 
 1. [ ] **Test the admin flow** (about 2 min): open `https://wds3331.munich-tech.de`, press **Take control**, log in again on the `/elevate` page. You should land on the live controller screen. Don't tap anything on it yet.
-2. [ ] **Apple portal clean-up:** Services ID `de.munich-tech.wds3331` → Sign in with Apple → Configure → Website URLs. Remove `kulkarni.cloudflareaccess.com` and its `/cdn-cgi/access/callback` return URL. Keep `wds3331-login.munich-tech.de` and `https://wds3331-login.munich-tech.de/apple/callback`.
+2. [ ] **Names for the greeting** ("Hallo Anna"): the KV namespace `wds3331-heating-system-names` exists (2026-12-08); create an Access app with a Service Auth policy and service token for `wds3331-names.munich-tech.de`, deploy `cloudflare/names-worker`, put the URL and the service token in `/etc/systa-web/names.env` on the Pi (`EnvironmentFile=`, like `grafana.env`). No KV API token: those are account-wide. Optionally the `name` claim for Google and Apple and the Apple bridge deploy. Steps and how to revert each: `cloudflare/names.md`.
+3. [ ] **Apple portal clean-up:** Services ID `de.munich-tech.wds3331` → Sign in with Apple → Configure → Website URLs. Remove `kulkarni.cloudflareaccess.com` and its `/cdn-cgi/access/callback` return URL. Keep `wds3331-login.munich-tech.de` and `https://wds3331-login.munich-tech.de/apple/callback`.
 
 ## Heating history in Grafana Cloud (optional)
 
@@ -43,17 +44,19 @@ The app can push the heating values to your Grafana Cloud stack every minute. It
 ## How to let people in
 
 1. They open `https://wds3331.munich-tech.de` and log in (Apple, Google or email PIN). Cloudflare shows them the deny page.
-2. From the repo root, see who tried (heating page only, last 7 days, people already in a group left out). It shows the exact email they used, including Apple relay addresses (`@privaterelay.appleid.com`). The dashboard has the same under Zero Trust → Logs → Access.
+2. From the repo root, see who tried (heating page only, last 7 days, people already in a group left out). It shows the exact email they used, including Apple relay addresses (`@privaterelay.appleid.com`), the name (from KV, else from the login provider), Cloudflare's first and last successful login (usually never), and the number and time of their denied tries, newest first, in local time. The dashboard has the same under Zero Trust → Logs → Access.
    ```
-   cloudflare/manage-access.sh awaiting-approvals       # or: awaiting-approvals 30  (days)
+   cloudflare/manage-access.sh awaiting-approvals       # or short: ap; ap 30 = last 30 days
    ```
 3. Let them in:
    ```
    cloudflare/manage-access.sh view    someone@example.com   # let them in, view only
+   cloudflare/manage-access.sh view    someone@example.com "Anna"  # the same, with the name the page greets them with
    cloudflare/manage-access.sh admin   someone@example.com   # promote: may operate (Take control)
+   cloudflare/manage-access.sh name    someone@example.com "Anna"  # set or change the name (cloudflare/names.md)
    cloudflare/manage-access.sh unadmin someone@example.com   # back to view only
    cloudflare/manage-access.sh remove  someone@example.com   # out completely
-   cloudflare/manage-access.sh list                          # who is in which group
+   cloudflare/manage-access.sh list                          # who is in which group: name, first and last login
    ```
    Admin takes effect the next time they press Take control. Taking it away ends their admin rights within 15 min.
 4. In the dashboard instead: Zero Trust → Access controls → Rule groups → **Heating viewers** / **Heating admins** → Edit → add or remove an "Emails" value.
