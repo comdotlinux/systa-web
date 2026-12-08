@@ -33,7 +33,7 @@ Pi (app) --HTTPS, Access service token--> Cloudflare Access app --> names Worker
   only this Worker, which can only read or write one name at a time (`GET` / `PUT /names/<email>`; no list, no
   delete). Details: `cloudflare/names-worker/README.md`.
 - The app (`Names`) sends `CF-Access-Client-Id` / `CF-Access-Client-Secret`, waits at most 3 s, caches each name for
-  10 minutes (a failed read for 1 minute) and never logs the secret. If the Worker can't be reached, it logs a warning
+  1 minute (also a failed read or "no name") and never logs the secret. If the Worker can't be reached, it logs a warning
   and greets with the provider's name or the email part.
 - The Worker checks Access's JWT itself too (signature, issuer, the app's AUD, expiry, and that its `common_name` is
   the Pi's service token Client ID), so a request that skipped Access, or came with another service token or a

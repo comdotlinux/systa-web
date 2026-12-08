@@ -32,8 +32,8 @@ public class Names {
 
     /** A name is one short line. */
     public static final int MAX = 40;
-    /** Names are read again after this, so the owner's changes show without a restart. */
-    static final Duration CACHE = Duration.ofMinutes(10);
+    /** Names (and "no name") are read again after this, so the owner's changes show within a minute. */
+    static final Duration CACHE = Duration.ofMinutes(1);
     /** After a failed read the next one waits this long, so an outage doesn't slow every page load. */
     static final Duration RETRY = Duration.ofMinutes(1);
     private static final Duration TIMEOUT = Duration.ofSeconds(3); // the page waits for it on load
