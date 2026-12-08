@@ -27,8 +27,8 @@ setup() { setup_sandbox; }
     has '^Heating viewers:'
     has '^Heating admins:'
     has 'EMAIL +NAME +CREATED +LAST LOGIN'
-    has 'alice@example.com +Alice KV +2026-01-02 03:04 +2026-12-01 10:00'
-    has 'bob@example.com +Bob Cloud \(Cloudflare\) +2026-02-03 04:05 +never'
+    has 'alice@example.com +Alice KV +2026-01-02 03:04 \(340 days ago\) +2026-12-01 10:00 \(7 days ago\)'
+    has 'bob@example.com +Bob Cloud \(Cloudflare\) +2026-02-03 04:05 \(308 days ago\) +never'
     has 'carol@example.com +- +never +never'
 }
 
@@ -67,10 +67,23 @@ setup() { setup_sandbox; }
     hasnt 'notice'
 }
 
+@test "list: how long ago, in the largest whole unit; an unreadable time is shown as it came" {
+    # now = 2026-12-08 10:00 UTC (FAKE_NOW)
+    echo '[{"name":"Carol Cloud","email":"carol@example.com","created_at":"2026-12-08T09:59:30.123Z","last_successful_login":"2026-12-08T09:59:00Z"},
+           {"name":"Bob Cloud","email":"bob@example.com","created_at":"2026-12-08T09:50:00Z","last_successful_login":"2026-12-08T10:05:00Z"},
+           {"name":"Alice Cloud","email":"alice@example.com","created_at":"2026-12-06T10:00:01Z","last_successful_login":"soon"}]' > "$FX/users-1.json"
+    run_script list
+    [ "$status" -eq 0 ]
+    has 'carol@example.com +Carol Cloud \(Cloudflare\) +2026-12-08 09:59 \(just now\) +2026-12-08 09:59 \(1 minute ago\)'
+    # a time ahead of this clock: "just now", never negative
+    has 'bob@example.com +Bob Cloud \(Cloudflare\) +2026-12-08 09:50 \(10 minutes ago\) +2026-12-08 10:05 \(just now\)'
+    has 'alice@example.com +Alice KV +2026-12-06 10:00 \(47 hours ago\) +soon$'
+}
+
 @test "list: reads more than one page of Access users" {
     echo '[{"name":"Carol Cloud","email":"carol@example.com","created_at":"2026-03-04T05:06:00Z","last_successful_login":null}]' > "$FX/users-2.json"
     run_script list
-    has 'carol@example.com +Carol Cloud \(Cloudflare\) +2026-03-04 05:06 +never'
+    has 'carol@example.com +Carol Cloud \(Cloudflare\) +2026-03-04 05:06 \(279 days ago\) +never'
     called "--page 3"
 }
 
@@ -80,9 +93,9 @@ setup() { setup_sandbox; }
     run_script ap
     [ "$status" -eq 0 ]
     has 'EMAIL +NAME +CREATED +LAST LOGIN +TRIES +LAST TRY +VIA'
-    has 'dave@example.com +- +never +never +2 +2026-12-08 09:00 +email PIN,google'
-    has 'Eve@Example.com +Eve Cloud \(Cloudflare\) +2026-11-05 12:00 +2026-11-06 12:30 +1 +2026-12-07 22:00 +apple'
-    has 'ivan@example.com +- +never +never +1 +2026-12-06 08:00 +github'
+    has 'dave@example.com +- +never +never +2 +2026-12-08 09:00 \(1 hour ago\) +email PIN,google'
+    has 'Eve@Example.com +Eve Cloud \(Cloudflare\) +2026-11-05 12:00 \(32 days ago\) +2026-11-06 12:30 \(31 days ago\) +1 +2026-12-07 22:00 \(12 hours ago\) +apple'
+    has 'ivan@example.com +- +never +never +1 +2026-12-06 08:00 \(2 days ago\) +github'
     [[ "$output" == *dave@example.com*Eve@Example.com*ivan@example.com* ]]
     hasnt 'alice'      # already in a group, matched case-insensitively
     hasnt 'frank'      # allowed

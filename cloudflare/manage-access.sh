@@ -97,15 +97,21 @@ seen() {
         l: .last_successful_login}}) | from_entries' <<<"$all" 2>/dev/null || echo '{}'
 }
 
-# jq: an ISO time from Cloudflare in local time, minutes ("2026-12-07 23:50"); null = "never"
-WHEN='def when: if . then sub("\\.[0-9]+"; "") | (try (fromdateiso8601 | strflocaltime("%Y-%m-%d %H:%M"))
-                                            catch (sub("T"; " ") | .[0:16])) else "never" end;'
+# jq: an ISO time from Cloudflare in local time, minutes, and how long ago ("2026-12-07 23:50 (10 minutes ago)");
+# null = "never". Needs --argjson now "$NOW".
+NOW=$(date +%s)
+WHEN='def n(u): "\(.) \(u)\(if . == 1 then "" else "s" end) ago";
+      def ago: ($now - .) | floor | if . < 60 then "just now" elif . < 3600 then ./60 | floor | n("minute")
+               elif . < 172800 then ./3600 | floor | n("hour") else ./86400 | floor | n("day") end;
+      def when: if . then sub("\\.[0-9]+"; "") as $t  # catch gets the error, not the time: hence $t
+                | try ($t | fromdateiso8601 | "\(strflocaltime("%Y-%m-%d %H:%M")) (\(ago))")
+                  catch ($t | sub("T"; " ") | .[0:16]) else "never" end;'
 
 # table <known> <seen> [extra headers]: one row per stdin line "email[<tab>extra columns]": the email as given, name
 # (KV, else Cloudflare's, marked), created and last login in local time ("never" = no login through Access yet), extras
 table() {
     { printf '  EMAIL\tNAME\tCREATED\tLAST LOGIN%s\n' "${3:+$'\t'$3}"
-      jq -Rr --argjson known "$1" --argjson seen "$2" "$WHEN"'
+      jq -Rr --argjson now "$NOW" --argjson known "$1" --argjson seen "$2" "$WHEN"'
         select(. != "") | split("\t") as $f | ($f[0] | ascii_downcase) as $e
         | ["  " + $f[0],
            ($known[$e] // (if ($seen[$e].n // "") != "" then $seen[$e].n + " (Cloudflare)" else "-" end)),
@@ -135,7 +141,7 @@ if [ "$cmd" = awaiting-approvals ] || [ "$cmd" = ap ]; then
     # cf's errors stay on the terminal (e.g. "not logged in"); set -e then stops here
     waiting=$(cf zero-trust access logs access-requests list --limit 1000 -q \
         --since "$(date -u -d "-$days days" +%FT%TZ)" | sed -n '/^[\[{]/,$p' |
-        jq -r --argjson ingroup "$ingroup" "$WHEN"'
+        jq -r --argjson now "$NOW" --argjson ingroup "$ingroup" "$WHEN"'
             (if type == "array" then . else .result end)
             | map(select(.allowed == false and (.app_domain | startswith("wds3331.munich-tech.de"))
                          and ((.user_email // "") != "") and ((.user_email | ascii_downcase) as $e | $ingroup | index($e) | not)))

@@ -9,6 +9,7 @@ setup_sandbox() {
     export PATH="$BATS_TEST_DIRNAME/bin:$PATH"
     [ "$(command -v mise)" = "$BATS_TEST_DIRNAME/bin/mise" ] || { echo "fake mise is not first on PATH" >&2; return 1; }
     unset CLOUDFLARE_API_TOKEN CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL FAKE_NOTICE
+    export FAKE_NOW=1796724000 # 2026-12-08 10:00 UTC, "now" for "(x ago)" (bin/date)
     export SYSTA_NAMES_NAMESPACE=testns
 }
 

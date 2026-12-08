@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Fake date for the tests: `date +%s` answers FAKE_NOW (a fixed "now"), so "(10 minutes ago)" is stable; anything
+# else goes to the real date.
+if [ "$*" = "+%s" ] && [ -n "${FAKE_NOW:-}" ]; then echo "$FAKE_NOW"; exit 0; fi
+exec /usr/bin/date "$@"
