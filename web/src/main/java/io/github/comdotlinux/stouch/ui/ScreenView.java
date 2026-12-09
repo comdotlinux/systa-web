@@ -321,7 +321,8 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                         .format(l.at()))));
         live.bindVisible(session.live().map(Objects::nonNull));
         live.setTitle(getTranslation("live.tip"));
-        var tourInfo = new Span(new Span(getTranslation("tour.every", span(session.tourEvery()), span(session.readDelay()))), last, live);
+        var tourInfo = new Span(new Span(getTranslation("tour.every", span(session.tourEvery()), span(session.readDelay()),
+                span(session.liveStaleFor()))), last, live);
         tourInfo.addClassName("tour-info");
 
         var lang = new Button(getLocale().getLanguage().equals("en") ? "DE" : "EN", e -> {

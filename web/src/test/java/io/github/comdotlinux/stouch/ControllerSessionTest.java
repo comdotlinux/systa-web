@@ -131,16 +131,80 @@ class ControllerSessionTest {
         assertThat(due.phaseAt(now.plusSeconds(5))).isEqualTo(Phase.CONNECTING); // still wanted: no disconnect
     }
 
+    // opening a page reads the menus when the newest values, live or from the menus, are 5 min old
+
+    static ControllerSession.Live liveAt(Instant at) {
+        return new ControllerSession.Live(at, Map.of("temperature.room", 17.6));
+    }
+
     @Test
-    void opening_a_page_with_old_values_starts_no_reading() {
-        var stale = staleSession(); // read 3 h ago, next in 3 h
-        stale.addViewer();
+    void opening_a_page_while_live_values_arrive_starts_no_reading() {
+        var s = staleSession(); // menus read 3 h ago, next in 3 h
+        var now = Instant.now();
+        s.live(liveAt(now.minusSeconds(60)));
+
+        s.addViewer();
+        s.planCountdown(now);
+
+        assertThat(s.countdown(now)).isEqualTo(-1);
+        assertThat(s.phaseAt(now.plus(Duration.ofMinutes(10)))).isEqualTo(Phase.IDLE);
+    }
+
+    @Test
+    void opening_a_page_when_the_live_values_stopped_5_minutes_ago_reads_the_menus_after_the_countdown() {
+        var s = staleSession();
+        var now = Instant.now();
+        s.live(liveAt(now.minus(Duration.ofMinutes(5))));
+        s.live(null); // stale
+
+        s.addViewer();
+        s.planCountdown(now);
+
+        assertThat(s.countdown(now)).isEqualTo(119);
+        assertThat(s.phaseAt(now.plusSeconds(119))).isEqualTo(Phase.IDLE);
+        assertThat(s.phaseAt(now.plusSeconds(121))).isEqualTo(Phase.CONNECTING);
+    }
+
+    @Test
+    void opening_a_page_with_old_live_values_but_menus_read_2_minutes_ago_starts_no_reading() {
+        var s = readSession(Duration.ofHours(6));
+        var now = Instant.now();
+        s.live(liveAt(now.minus(Duration.ofMinutes(30))));
+        s.startTour(now.minus(Duration.ofMinutes(2)));
+        s.endTour(now.minus(Duration.ofMinutes(2)), null, null);
+
+        s.addViewer();
+        s.planCountdown(now);
+
+        assertThat(s.countdown(now)).isEqualTo(-1);
+    }
+
+    @Test
+    void without_live_values_only_the_time_of_the_menus_counts() {
+        var s = staleSession(); // no live round ever, as with stouch.live=false; menus read 3 h ago
         var now = Instant.now();
 
-        stale.planCountdown(now);
+        s.addViewer();
+        s.planCountdown(now);
 
-        assertThat(stale.countdown(now)).isEqualTo(-1);
-        assertThat(stale.phaseAt(now.plus(Duration.ofMinutes(10)))).isEqualTo(Phase.IDLE);
+        assertThat(s.countdown(now)).isEqualTo(119);
+    }
+
+    @Test
+    void a_page_open_countdown_still_reads_when_the_page_closed_and_a_page_left_open_plans_only_once() {
+        var s = staleSession();
+        var now = Instant.now();
+        var page = s.addViewer();
+        s.planCountdown(now);
+        page.remove();
+        s.planCountdown(now.plusSeconds(30));
+
+        assertThat(s.phaseAt(now.plusSeconds(150))).isEqualTo(Phase.CONNECTING);
+
+        var open = staleSession();
+        open.addViewer();
+        open.planCountdown(now, true); // connected already: at once
+        assertThat(open.phaseAt(now)).isEqualTo(Phase.CONNECTING);
     }
 
     @Test
