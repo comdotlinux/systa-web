@@ -1,0 +1,38 @@
+# systa-web as a container on the Pi (rpi3h), run by Kiri's docker compose. Lives at /opt/systa-web/compose.yml.
+# scripts/pi-deploy-image.sh sets SYSTA_WEB_TAG in /opt/systa-web/.env (compose reads it from there).
+# Never run this while the systemd unit systa-web is active: the controller accepts one client only.
+name: systa
+
+services:
+  systa-web:
+    image: 127.0.0.1:5000/systa-web:${SYSTA_WEB_TAG:-unset}
+    # Host network: CloudflareAccessFilter trusts the TCP peer address (cloudflared on 127.0.0.1), and the app talks
+    # UDP to the controller on eth0 (192.168.10.100: 8001, 3477, 7260).
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    # @PreDestroy disconnects from the controller on SIGTERM; compose stops the old container before starting a new one.
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    environment:
+      STOUCH_TARGET_IP: 192.168.10.100
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8095"
+      STOUCH_VALUES_FILE: /var/lib/systa-web/values.json
+    env_file:
+      - path: /etc/systa-web/names.env
+        required: true
+      - path: /etc/systa-web/grafana.env
+        required: false
+    volumes:
+      # Owned by uid/gid 10001 (the image's user systa), see README-container.md.
+      - /var/lib/systa-web:/var/lib/systa-web
+
+  registry:
+    image: registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+    restart: unless-stopped
+    # Loopback only: the laptop pushes through an ssh tunnel, nobody else reaches it.
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - /var/lib/systa-registry:/var/lib/registry

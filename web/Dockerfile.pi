@@ -1,0 +1,25 @@
+# Runtime-only image for the Raspberry Pi (rpi3h, arm64). Nothing is compiled here: scripts/pi-deploy-image.sh builds
+# the jar on the laptop, extracts its layers into web/build/layers-<n>/ and uses that directory as the build context:
+#
+#   docker buildx build --platform linux/arm64 -f web/Dockerfile.pi -t systa-web:<tag> --load web/build/layers-<n>
+#
+# One COPY per Spring Boot layer, least changing first: a code-only change rebuilds and pushes only the last layer.
+#
+# Base: Temurin 25 JRE on Ubuntu (glibc), the same JVM build the systemd unit runs (temurin-25-jre). Alpine (musl) would
+# save ~40 MB once, but the base layers are pushed only once, and glibc keeps the JIT and the native bits the same as
+# today's tested setup. Pinned to the multi-arch index digest, so --platform picks the arm64 image.
+FROM eclipse-temurin:25-jre@sha256:dfc3c9a1ed9f76349636383b3d207457dbf79738a392d6318a02a4f893931658
+
+# Fixed uid/gid, so the state directory on the Pi can be chowned to it once (deploy/pi/README-container.md).
+RUN groupadd --system --gid 10001 systa && useradd --system --uid 10001 --gid systa --no-create-home systa
+WORKDIR /application
+COPY dependencies/ ./
+COPY spring-boot-loader/ ./
+COPY snapshot-dependencies/ ./
+COPY application/ ./
+USER systa:systa
+STOPSIGNAL SIGTERM
+# Same JVM flags as the systemd unit. They stay explicit: the Pi boots with cgroup_disable=memory, so the JVM cannot
+# size its heap from a container memory limit.
+ENTRYPOINT ["java", "-Xmx180m", "-XX:+UseSerialGC", "-Xss512k", "-XX:TieredStopAtLevel=1", \
+    "org.springframework.boot.loader.launch.JarLauncher"]
