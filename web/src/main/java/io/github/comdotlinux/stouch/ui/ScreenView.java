@@ -321,8 +321,12 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                         .format(l.at()))));
         live.bindVisible(session.live().map(Objects::nonNull));
         live.setTitle(getTranslation("live.tip"));
+        // what the dashboard's asterisks mean: only shown while there are live values to set them apart from
+        var menuNote = new Span(getTranslation("menu.note", span(session.tourEvery())));
+        menuNote.addClassName("menu-note");
+        menuNote.bindVisible(session.live().map(Objects::nonNull));
         var tourInfo = new Span(new Span(getTranslation("tour.every", span(session.tourEvery()), span(session.readDelay()),
-                span(session.liveStaleFor()))), last, live);
+                span(session.liveStaleFor()))), last, live, menuNote);
         tourInfo.addClassName("tour-info");
 
         var lang = new Button(getLocale().getLanguage().equals("en") ? "DE" : "EN", e -> {

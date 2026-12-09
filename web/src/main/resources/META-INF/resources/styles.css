@@ -1110,3 +1110,5 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     font-weight: 600;
     overflow-wrap: anywhere;
 }
+/* a value read from the menus while live values come (Dashboard.shown) */
+.menu-mark{margin-left:.1em;font-size:.8em;vertical-align:super;opacity:.7;cursor:help}

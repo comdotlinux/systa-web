@@ -309,7 +309,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void shows_how_often_the_values_are_read_and_no_last_read_before_the_first_reading() {
         var alice = resident();
 
-        assertThat(alice.page.showsText("Values are read every 2 hours; while the page is open, after a countdown of 2 minutes.")).isTrue();
+        assertThat(alice.page.showsText("Most values come live from the controller every minute. The menus are read every 2 hours; while the page is open, after a countdown of 2 minutes.")).isTrue();
         assertThat(alice.page.showsText("If no live values have come for 5 minutes and the menus were not read in that time, opening the page reads the menus, also after the countdown.")).isTrue();
         assertThat(alice.page.showsLastRead()).isFalse();
     }
@@ -318,7 +318,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void says_how_often_the_values_are_read_in_german_one_hour_singular() {
         var alice = resident(Locale.GERMAN);
 
-        assertThat(alice.page.showsText("Die Werte werden alle 2 Stunden gelesen; ist die Seite offen, erst nach 2 Minuten Vorlauf."))
+        assertThat(alice.page.showsText("Die meisten Werte kommen jede Minute live von der Steuerung. Die Menüs werden alle 2 Stunden gelesen; ist die Seite offen, erst nach 2 Minuten Vorlauf."))
                 .isTrue();
     }
 
@@ -370,7 +370,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsLastRead()).isTrue();
         assertThat(alice.page.lastRead()).isEqualTo("21:09");
-        assertThat(alice.page.showsText("Values are read every 2 hours; while the page is open, after a countdown of 2 minutes.")).isTrue();
+        assertThat(alice.page.showsText("Most values come live from the controller every minute. The menus are read every 2 hours; while the page is open, after a countdown of 2 minutes.")).isTrue();
     }
 
     // read now
