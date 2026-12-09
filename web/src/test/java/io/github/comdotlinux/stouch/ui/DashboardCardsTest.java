@@ -117,8 +117,8 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         controller.values.peek().getFirst().set(at(new Screen("Hot water", "21:40", List.of(
                 new Text(20, 53, "Hot water temp."), new Text(300, 52, "56,0 °C"),
                 new Text(20, 87, "Hot water target"), new Text(300, 86, "50,0 °C"))), now));
-        alice.looksAgain();
-        bob.looksAgain();
+        alice.looksAgainUntil(() -> alice.page.showsText("56.0 °C"));
+        bob.looksAgainUntil(() -> bob.page.showsText("56.0 °C"));
 
         for (var page : List.of(alice.page, bob.page)) {
             assertThat(page.showsText("56.0 °C")).isTrue();
@@ -246,6 +246,8 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.menuValues()).containsExactly("Heating program 1", "target 50.0 °C");
         assertThat(alice.page.showsMenuNote()).isTrue();
         assertThat(alice.page.showsText("* read from the controller's menus every 2 hours")).isTrue();
+        assertThat(alice.page.showsText("Temperatures and counters come live from the controller every minute. "
+                + "The menus are read every 2 hours")).isTrue();
         assertThat(alice.page.liveTime()).isEqualTo("Live values "
                 + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
                         .format(liveAt));
@@ -291,6 +293,19 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.showsText("15,987 h")).isTrue();
         assertThat(alice.page.showsText("21,480")).isTrue();
         assertThat(alice.page.menuValues()).doesNotContain("15,987 h", "21,480", "58.1 °C");
+    }
+
+    @Test
+    void with_only_some_tank_layers_live_the_tank_card_keeps_the_menus_time_and_marks_its_layers() {
+        Instant read = Instant.now().minus(Duration.ofMinutes(30));
+        controller.values.insertLast(at(new Screen("Tank", "21:10", List.of(new Text(100, 60, "64,8 °C"),
+                new Text(100, 120, "50,1 °C"), new Text(100, 180, "31,0 °C"))), read));
+        controller.live.set(new Live(Instant.now(), Map.of("temperature.buffer_top", 58.1,
+                "temperature.buffer_middle", 45.6)));
+        var alice = resident();
+
+        assertThat(alice.page.cardTime("tank")).isEqualTo(label(read, EN_DAYS));
+        assertThat(alice.page.menuValues()).containsExactly("64.8 °C", "50.1 °C", "31.0 °C");
     }
 
     @Test

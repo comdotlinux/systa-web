@@ -26,12 +26,21 @@ class HeatingPage {
         refresh();
     }
 
-    /**
-     * Delivers the signal changes other residents or the controller made meanwhile. Another window's change reaches
-     * this one through an executor: under a loaded build it took longer than the default 100 ms to arrive.
-     */
+    /** Delivers the signal changes other residents or the controller made meanwhile. */
     void refresh() {
-        window.runPendingSignalsTasks(1, java.util.concurrent.TimeUnit.SECONDS);
+        window.runPendingSignalsTasks();
+    }
+
+    /**
+     * Delivers signal changes until {@code shown} holds, at most 2 s: another window's change reaches this one through
+     * an executor, and under a loaded build it can take longer than the 100 ms {@link #refresh} waits.
+     */
+    void refreshUntil(java.util.function.BooleanSupplier shown) {
+        long end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+        window.runPendingSignalsTasks();
+        while (!shown.getAsBoolean() && System.nanoTime() < end) {
+            window.runPendingSignalsTasks();
+        }
     }
 
     // header
@@ -376,8 +385,11 @@ class HeatingPage {
 
     // dashboard
 
-    /** The read time at the top right of the card with this theme class (heating, hot-water, boiler ...), or "". */
     static final String MENU_MARK = "read from the menus, not live";
+
+    private static boolean menuMarked(Component value) {
+        return value.getChildren().anyMatch(c -> c.getElement().getClassList().contains("menu-mark"));
+    }
 
     /** The values marked with an asterisk as read from the menus, with their explanation for screen readers. */
     java.util.List<String> menuValues() {
@@ -403,6 +415,7 @@ class HeatingPage {
                 .map(c -> c.getElement().getAttribute("aria-label")).findFirst().orElse("");
     }
 
+    /** The read time at the top right of the card with this theme class (heating, hot-water, boiler ...), or "". */
     String cardTime(String theme) {
         return window.findDiv().withClassName(theme).components().stream()
                 .flatMap(card -> card.getChildren())
@@ -454,9 +467,10 @@ class HeatingPage {
             var texts = gauge.getChildren().map(c -> c.getElement().getText()).toList();
             var e = gauge.getElement();
             // a value from the menus carries an asterisk, and screen readers hear why
-            boolean marked = gauge.getChildren().findFirst().orElseThrow().getChildren()
-                    .anyMatch(c -> c.getElement().getClassList().contains("menu-mark"));
-            String spoken = marked ? texts.get(0) + " (" + MENU_MARK + ")" : texts.get(0);
+            var parts = gauge.getChildren().toList();
+            boolean marked = menuMarked(parts.get(0));
+            String spoken = (marked ? texts.get(0) + " (" + MENU_MARK + ")" : texts.get(0))
+                    + (menuMarked(parts.get(3)) ? ", " + texts.get(3) + " (" + MENU_MARK + ")" : "");
             if (!"meter".equals(e.getAttribute("role")) || !spoken.equals(e.getAttribute("aria-valuetext"))) {
                 throw new AssertionError("the gauge for " + texts.get(0) + " tells screen readers something else");
             }

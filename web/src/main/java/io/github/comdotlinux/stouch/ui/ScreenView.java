@@ -34,6 +34,7 @@ import io.github.comdotlinux.CloudflareAccessFilter;
 import io.github.comdotlinux.CloudflareAccessFilter.Login;
 import io.github.comdotlinux.Names;
 import io.github.comdotlinux.stouch.ControllerSession;
+import io.github.comdotlinux.stouch.LiveValues;
 import io.github.comdotlinux.stouch.ControllerSession.Phase;
 import io.github.comdotlinux.stouch.ControllerSession.Status;
 import io.github.comdotlinux.stouch.ControllerSession.Stop;
@@ -324,9 +325,12 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         // what the dashboard's asterisks mean: only shown while there are live values to set them apart from
         var menuNote = new Span(getTranslation("menu.note", span(session.tourEvery())));
         menuNote.addClassName("menu-note");
-        menuNote.bindVisible(session.live().map(Objects::nonNull));
-        var tourInfo = new Span(new Span(getTranslation("tour.every", span(session.tourEvery()), span(session.readDelay()),
-                span(session.liveStaleFor()))), last, live, menuNote);
+        menuNote.bindVisible(session.live().map(LiveValues::fresh));
+        String every = getTranslation("tour.every", span(session.tourEvery()), span(session.readDelay()),
+                span(session.liveStaleFor()));
+        var everyText = new Span();
+        everyText.bindText(session.live().map(l -> LiveValues.fresh(l) ? getTranslation("live.every") + " " + every : every));
+        var tourInfo = new Span(everyText, last, live, menuNote);
         tourInfo.addClassName("tour-info");
 
         var lang = new Button(getLocale().getLanguage().equals("en") ? "DE" : "EN", e -> {

@@ -41,6 +41,11 @@ public class LiveValues {
 
     /** Live values older than this are stale: the dashboard shows the menu values again. */
     public static final Duration STALE = Duration.ofMinutes(3);
+
+    /** Whether {@code live} is younger than {@link #STALE}: the page tells live values apart only then. */
+    public static boolean fresh(ControllerSession.Live live) {
+        return live != null && !live.at().isBefore(Instant.now().minus(STALE));
+    }
     /** Where the controller's service interface listens. */
     static final int PORT = 7260;
     /** How long the first round after a (re)start gathers its blocks before it is published. */

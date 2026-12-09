@@ -152,5 +152,10 @@ abstract class BrowserlessStoryTest {
         void looksAgain() {
             page.refresh();
         }
+
+        /** Looks again until {@code shown} holds: for a change made in another window, which can arrive late. */
+        void looksAgainUntil(java.util.function.BooleanSupplier shown) {
+            page.refreshUntil(shown);
+        }
     }
 }

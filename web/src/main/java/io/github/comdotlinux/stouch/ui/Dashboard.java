@@ -98,7 +98,7 @@ class Dashboard extends Div {
             List<Meter> history = meters.get();
             since = readingSince.get();
             round = live.get();
-            fresh = round != null && !round.at().isBefore(Instant.now().minus(LiveValues.STALE));
+            fresh = LiveValues.fresh(round);
             removeAll();
             if (labelsMissing(screens)) {
                 var notice = new Div(VaadinIcon.WARNING.create(), new Span(getTranslation("dashboard.english-labels")));
@@ -135,10 +135,13 @@ class Dashboard extends Div {
     private Live round;
     /** Whether the live values are fresh: only then are the values from the menus marked with an asterisk. */
     private boolean fresh;
-    /** Whether the card being built shows a live value: then its time is the live one. */
+    /** Whether the card being built shows a live value, set by {@link #shown}: then its time is the live one. */
     private boolean anyLive;
+    // UI-only markers ending a value string: they never leave Dashboard, strip() them before parsing or formatting
     /** Ends a value read from the menus, see {@link #menu(String)}; {@link #shown} turns it into the asterisk. */
     private static final String MENU = "\u0001";
+    /** Ends a live value, see {@link #live}; {@link #shown} counts it for the card's time. */
+    private static final String LIVE = "\u0002";
 
     /**
      * The card of {@code key}, built again only when one of its {@code names} screens (or {@code extra}, or the live
@@ -210,18 +213,34 @@ class Dashboard extends Div {
      * are newer than {@code screen} (or it is missing); else empty, and the screen's value counts.
      */
     private Optional<String> live(String key, Screen screen, String unit) {
-        if (round == null || round.at().isBefore(Instant.now().minus(LiveValues.STALE)) // LiveValues says so too
-                || screen != null && screen.readAt() != null && !round.at().isAfter(screen.readAt())) {
+        if (!fresh || screen != null && screen.readAt() != null && !round.at().isAfter(screen.readAt())) {
             return Optional.empty();
         }
-        Optional<String> value = Optional.ofNullable(round.values().get(key)).map(v -> {
+        return Optional.ofNullable(round.values().get(key)).map(v -> {
             String number = key.startsWith("temperature.") || key.startsWith("flow.")
                     ? String.format(Locale.GERMANY, "%.1f", v)
                     : Long.toString(Math.round(v));
-            return unit.isEmpty() ? number : number + " " + unit;
+            return (unit.isEmpty() ? number : number + " " + unit) + LIVE;
         });
-        anyLive |= value.isPresent();
-        return value;
+    }
+
+    private static boolean isMenu(String value) {
+        return value.endsWith(MENU);
+    }
+
+    /** The value without its marker. */
+    private static String strip(String value) {
+        return value.endsWith(MENU) || value.endsWith(LIVE) ? value.substring(0, value.length() - 1) : value;
+    }
+
+    /** {@code text} with the marker of {@code from}, for a text made from a value. */
+    private static String marked(String text, String from) {
+        return from.endsWith(MENU) || from.endsWith(LIVE) ? text + from.substring(from.length() - 1) : text;
+    }
+
+    /** The gauge caption of a target value, marked as the value is. */
+    private String target(Optional<String> value) {
+        return value.map(v -> marked(getTranslation("gauge.target", localized(strip(v))), v)).orElse("");
     }
 
     /** A value read from the menus: shown with an asterisk while the live values are fresh. */
@@ -235,9 +254,9 @@ class Dashboard extends Div {
 
     /** A value as shown: localized, with the asterisk of a value read from the menus, see {@link #menu(String)}. */
     private Span shown(String value) {
-        boolean fromMenu = value.endsWith(MENU);
-        var text = new Span(localized(fromMenu ? value.substring(0, value.length() - MENU.length()) : value));
-        if (fromMenu) {
+        anyLive |= value.endsWith(LIVE);
+        var text = new Span(localized(strip(value)));
+        if (isMenu(value)) {
             var mark = new Span("*");
             mark.addClassName("menu-mark");
             mark.getElement().setAttribute("title", getTranslation("menu.mark"));
@@ -283,7 +302,7 @@ class Dashboard extends Div {
         if (circuit != null) {
             var room = live("temperature.room_circuit", circuit, "°C").or(() -> menu(beside(circuit, "Room temperature")));
             var target = live("temperature.room_target", circuit, "°C").or(() -> menu(beside(circuit, "Room temp. target")));
-            room.ifPresent(r -> card.add(gauge(r, number(r), 10, 30, target.map(t -> getTranslation("gauge.target", localized(t))).orElse(""),
+            room.ifPresent(r -> card.add(gauge(r, number(r), 10, 30, target(target),
                     "#ef4444")));
             below(circuit, "Operating mode").ifPresent(mode -> card.add(chip(VaadinIcon.CALENDAR_CLOCK, menu(word(mode)))));
         }
@@ -304,7 +323,7 @@ class Dashboard extends Div {
         var temperature = live("temperature.hot_water", water, "°C").or(() -> menu(beside(water, "Hot water temp.")));
         var target = menu(beside(water, "Hot water target"));
         temperature.ifPresent(t -> card.add(gauge(t, number(t), 20, 80,
-                target.map(v -> getTranslation("gauge.target", localized(v))).orElse(""), "#0d9488")));
+                target(target), "#0d9488")));
         // the fresh water side of the tank: the flows are what runs at the moment of the reading, mostly 0
         tankRow(card, screens, "Tank measurement 4", "Temperature hot water", VaadinIcon.LEVEL_DOWN, "row.hot-water-outlet");
         tankRow(card, screens, "Tank measurement 3", "Temperature drinking water", VaadinIcon.DROP, "row.drinking-water");
@@ -484,7 +503,7 @@ class Dashboard extends Div {
             starts.ifPresent(v -> card.add(row(VaadinIcon.RECYCLE, getTranslation("row.starts"), v)));
             hours.flatMap(HeatingValues::count).ifPresent(h -> starts.flatMap(HeatingValues::count).filter(s -> s > 0)
                     .ifPresent(s -> card.add(row(VaadinIcon.TIMER, getTranslation("row.per-start"),
-                            hours.get().endsWith(MENU) || starts.get().endsWith(MENU) ? menu(perStart(h, s, Locale.ROOT))
+                            isMenu(hours.get()) || isMenu(starts.get()) ? menu(perStart(h, s, Locale.ROOT))
                                     : perStart(h, s, Locale.ROOT)))));
             startsWithin(history, Duration.ofDays(1)).ifPresent(n -> card.add(
                     row(VaadinIcon.CALENDAR_CLOCK, getTranslation("row.starts-day"), Long.toString(n))));
@@ -644,12 +663,15 @@ class Dashboard extends Div {
                 .setAttribute("aria-valuemin", String.valueOf(min))
                 .setAttribute("aria-valuemax", String.valueOf(max))
                 .setAttribute("aria-valuenow", String.valueOf(number))
-                .setAttribute("aria-valuetext", value.endsWith(MENU)
-                        ? localized(value.substring(0, value.length() - MENU.length())) + " (" + getTranslation("menu.mark") + ")"
-                        : localized(value));
+                .setAttribute("aria-valuetext", spoken(value) + (isMenu(caption) ? ", " + spoken(caption) : ""));
         ring.getStyle().set("--p", String.format(Locale.ROOT, "%.3f", clamp((number - min) / (max - min))))
                 .set("--c", color);
         return ring;
+    }
+
+    /** A value as screen readers hear it: an asterisk is read out as what it means. */
+    private String spoken(String value) {
+        return localized(strip(value)) + (isMenu(value) ? " (" + getTranslation("menu.mark") + ")" : "");
     }
 
     /** shortcut: whole numbers only, enough while every scale starts and ends on one */

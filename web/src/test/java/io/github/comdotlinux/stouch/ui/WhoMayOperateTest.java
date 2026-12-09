@@ -207,7 +207,7 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
         var alice = resident();
         var bob = viewer();
         alice.takesControl();
-        bob.looksAgain();
+        bob.looksAgainUntil(() -> !bob.page.canToggle());
 
         assertThat(alice.page.showsNativeScreen()).isTrue();
         assertThat(bob.page.showsNativeScreen()).isFalse();
