@@ -5,6 +5,7 @@ import com.vaadin.browserless.SpringBrowserlessApplicationContext;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.security.core.Authentication;
 
 /**
@@ -14,7 +15,11 @@ import org.springframework.security.core.Authentication;
 @Configuration
 class BrowserlessContextConfiguration {
 
+    // Lazy: only a Spring context whose tests use it creates it. Each one registers a signal environment for the whole
+    // JVM, and the newest gets every effect: another Spring test context's (SecurityHttpTest, ContainerAccessTest)
+    // took them from the views' windows, so changes from another window never arrived, depending on the test order.
     @Bean
+    @Lazy
     SecuredBrowserlessApplicationContext<Authentication> browserlessApplicationContext(
             ApplicationContext applicationContext) {
         // Scans the package of Application and its sub-packages for routes; each user gets its own Spring Security

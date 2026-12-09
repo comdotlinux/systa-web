@@ -233,7 +233,7 @@ class DashboardCardsTest extends BrowserlessStoryTest {
                 "temperature.room_target", 15.0, "temperature.outside", 1.1, "temperature.hot_water", 58.1)));
         var alice = resident();
 
-        assertThat(alice.page.gauges()).containsExactly("17.6 °C 10..30", "58.1 °C 20..80");
+        assertThat(alice.page.gauges()).containsExactly("17.6 °C 10..30", "58.1 °C 20..80 *"); // the hot water target is from the menus
         assertThat(alice.page.showsText("target 15.0 °C")).isTrue();
         assertThat(alice.page.showsText("target 50.0 °C")).isTrue(); // the hot water target is not live
         assertThat(alice.page.controllerFacts()).contains("Room 17.7 °C", "Outside 1.1 °C");
@@ -243,10 +243,10 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.cardTimeTip("hot-water")).isEqualTo("Last read at " + label(liveAt, EN_DAYS)
                 + " · Menus read " + label(read, EN_DAYS));
         // only the values that still come from the menus carry the asterisk
-        assertThat(alice.page.menuValues()).containsExactly("Heating program 1", "target 50.0 °C");
+        assertThat(alice.page.menuLabels()).containsExactly("Heating program 1", "target 50.0 °C");
         assertThat(alice.page.showsMenuNote()).isTrue();
         assertThat(alice.page.showsText("* read from the controller's menus every 2 hours")).isTrue();
-        assertThat(alice.page.showsText("Temperatures and counters come live from the controller every minute. "
+        assertThat(alice.page.showsText("Most temperatures and the boiler counters come live from the controller every minute; values marked * come from the menus. "
                 + "The menus are read every 2 hours")).isTrue();
         assertThat(alice.page.liveTime()).isEqualTo("Live values "
                 + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
@@ -260,18 +260,18 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         controller.live.set(new Live(liveAt, Map.of("temperature.room_circuit", 17.6)));
         var alice = resident();
         // the menus' value wins, and the asterisk says it is not the live one
-        assertThat(alice.page.gauges()).containsExactly("21.9 °C* 10..30");
+        assertThat(alice.page.gauges()).containsExactly("21.9 °C 10..30 *");
 
         controller.values.peek().getFirst().set(at(HEATING, liveAt.minus(Duration.ofMinutes(5))));
         alice.looksAgain();
-        assertThat(alice.page.gauges()).containsExactly("17.6 °C 10..30");
+        assertThat(alice.page.gauges()).containsExactly("17.6 °C 10..30 *"); // live room, target from the menus
 
         controller.live.set(null); // stale
         alice.looksAgain();
         assertThat(alice.page.gauges()).containsExactly("21.9 °C 10..30");
         assertThat(alice.page.showsLiveTime()).isFalse();
         // no live values: nothing to tell apart, so no asterisks and no note
-        assertThat(alice.page.menuValues()).isEmpty();
+        assertThat(alice.page.menuLabels()).isEmpty();
         assertThat(alice.page.showsMenuNote()).isFalse();
     }
 
@@ -292,7 +292,7 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.showsText("64.8 °C")).isFalse();
         assertThat(alice.page.showsText("15,987 h")).isTrue();
         assertThat(alice.page.showsText("21,480")).isTrue();
-        assertThat(alice.page.menuValues()).doesNotContain("15,987 h", "21,480", "58.1 °C");
+        assertThat(alice.page.menuLabels()).doesNotContain("Operating hours", "Starts", "58.1 °C");
     }
 
     @Test
@@ -305,7 +305,7 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         var alice = resident();
 
         assertThat(alice.page.cardTime("tank")).isEqualTo(label(read, EN_DAYS));
-        assertThat(alice.page.menuValues()).containsExactly("64.8 °C", "50.1 °C", "31.0 °C");
+        assertThat(alice.page.menuLabels()).containsExactly("64.8 °C", "50.1 °C", "31.0 °C");
     }
 
     @Test
@@ -319,9 +319,11 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         var alice = resident();
 
         // live room temperature, its target and the boiler starts from the menus
-        assertThat(alice.page.gauges()).contains("17.6 °C 10..30");
-        assertThat(alice.page.menuValues()).contains("target 20.0 °C", "21,445").doesNotContain("15,987 h");
-        assertThat(alice.page.menuValues()).contains("45 min"); // per start: live hours, starts from the menus
+        assertThat(alice.page.gauges()).contains("17.6 °C 10..30 *");
+        // the asterisk is on the key, not the value
+        assertThat(alice.page.menuLabels()).contains("target 20.0 °C", "Starts").doesNotContain("Operating hours");
+        assertThat(alice.page.menuLabels()).contains("Avg. run per start"); // live hours, starts from the menus
+        assertThat(alice.page.showsText("21,445")).isTrue();
     }
 
     @Test
