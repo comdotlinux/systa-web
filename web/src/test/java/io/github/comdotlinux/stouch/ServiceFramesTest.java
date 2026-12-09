@@ -88,6 +88,15 @@ class ServiceFramesTest {
     }
 
     @Test
+    void a_monitoring_frame_too_short_for_a_block_gives_nothing() {
+        byte[] reply = bytes("00 00 00 00 fc 01 0c f7"); // fc + 01 + 0c + f7 = 0 mod 256
+        assertThat(ServiceFrames.monitoring(reply, reply.length)).isTrue();
+        assertThat(ServiceFrames.parse(reply, reply.length)).isEmpty();
+        byte[] empty = bytes("00 00 00 00 fc 00 04");
+        assertThat(ServiceFrames.parse(empty, empty.length)).isEmpty();
+    }
+
+    @Test
     void a_missing_sensor_is_left_out() {
         byte[] reply = bytes(BLOCK_0C01);
         // outside (data offset 4 after [dev] [blk]) reads 0xfed4 = -30.0, the checksum adjusted

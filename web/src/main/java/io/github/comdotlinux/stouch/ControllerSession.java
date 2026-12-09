@@ -386,6 +386,11 @@ public class ControllerSession {
         return tourEvery;
     }
 
+    /** How long a scheduled reading waits while a page is open. */
+    public Duration readDelay() {
+        return readDelay;
+    }
+
     /** When the last menu tour finished, as HH:mm; empty before the first. */
     public Signal<String> lastTour() {
         return lastTour.asReadonly();
@@ -419,8 +424,18 @@ public class ControllerSession {
         Double hours = round.values().get("boiler.operating.hours");
         Double starts = round.values().get("boiler.starts");
         Instant since = round.at().minus(LIVE_METER_EVERY);
-        if (hours != null && starts != null && meters.peek().stream().noneMatch(m -> m.read().isAfter(since))) {
-            addMeter(new Meter(round.at(), null, hours.longValue(), starts.longValue()));
+        if (hours == null || starts == null) {
+            return;
+        }
+        var sample = new Meter(round.at(), null, hours.longValue(), starts.longValue());
+        var added = new AtomicBoolean();
+        // check and add in one update: a tour's meter may arrive at the same moment (keepScreen)
+        meters.update(history -> {
+            added.set(history.stream().noneMatch(m -> m.read().isAfter(since)));
+            return added.get() ? recent(Stream.concat(history.stream(), Stream.of(sample)).toList(), sample.read())
+                    : history;
+        });
+        if (added.get()) {
             saveMeters();
         }
     }
@@ -470,7 +485,7 @@ public class ControllerSession {
             if (minutes != minutesSinceRead.peek()) {
                 minutesSinceRead.set(minutes);
             }
-            planCountdown(now);
+            planCountdown(now, station != null);
             long wait = countdown(now);
             if (wait != readsIn.peek()) {
                 readsIn.set(wait);
@@ -576,10 +591,12 @@ public class ControllerSession {
 
     /**
      * When the scheduled reading is due while a page is open and nobody has control, it starts {@code readDelay} from
-     * now (an admin can take control first). A planned reading always happens, whatever the pages do meanwhile; it is
-     * dropped when a reading runs or Read now asks for one at once. Opening a page starts no reading.
+     * now (an admin can take control first). When the session is connected already (a reading that started with
+     * nobody watching, or someone just gave up control) it starts at once: waiting would disconnect, also in the middle
+     * of the font upload. A planned reading always happens, whatever the pages do meanwhile; it is dropped when a
+     * reading runs or Read now asks for one at once. Opening a page starts no reading.
      */
-    void planCountdown(Instant now) {
+    void planCountdown(Instant now, boolean connected) {
         if (tour != null) {
             retryAt = null; // it fired
         } else if (retryAt != null && !viewed(now)) {
@@ -587,13 +604,18 @@ public class ControllerSession {
         }
         if (tour != null || readNowAsked) {
             plannedStart = null;
-        } else if (plannedStart == null && station == null && lock.holder().peek() == null && viewed(now)
-                && !now.isBefore(tourEnded.plus(tourEvery))) { // connected already: the reading goes on
-            plannedStart = now.plus(readDelay);
+        } else if (plannedStart == null && lock.holder().peek() == null && viewed(now)
+                && !now.isBefore(tourEnded.plus(tourEvery))) {
+            plannedStart = connected ? now : now.plus(readDelay);
         }
     }
 
-    /** Whole seconds a viewer waits for the page-open reading, -1 when none waits or someone has control. */
+    /** {@link #planCountdown(Instant, boolean)} while not connected; for tests, which have no controller. */
+    void planCountdown(Instant now) {
+        planCountdown(now, false);
+    }
+
+    /** Whole seconds a viewer waits for the scheduled reading, -1 when none waits or someone has control. */
     long countdown(Instant now) {
         Instant start = plannedStart;
         if (start == null || tour != null || readNowAsked || lock.holder().peek() != null || !now.isBefore(start)) {

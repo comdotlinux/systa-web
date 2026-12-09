@@ -39,6 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class LiveValues {
 
+    /** Live values older than this are stale: the dashboard shows the menu values again. */
+    public static final Duration STALE = Duration.ofMinutes(3);
     /** Where the controller's service interface listens. */
     static final int PORT = 7260;
     /** How long the first round after a (re)start gathers its blocks before it is published. */
@@ -79,7 +81,7 @@ public class LiveValues {
             @Value("${stouch.values-file:}") String valuesFile) {
         this(enabled, session::live, session.readingSince(), LiveValues::search,
                 valuesFile.isBlank() ? null : Path.of(valuesFile).resolveSibling("live-frames.jsonl"),
-                Duration.ofSeconds(50), Duration.ofSeconds(60), Duration.ofMinutes(3), Duration.ofMinutes(2));
+                Duration.ofSeconds(50), Duration.ofSeconds(60), STALE, Duration.ofMinutes(2));
     }
 
     /** For tests: a fake controller on localhost and short durations. */
@@ -141,11 +143,22 @@ public class LiveValues {
         Instant published = Instant.EPOCH;
         Instant gathering = null; // when the values not yet published began to arrive
         boolean searched = false;
+        // every key's last value and when it came: a block missing from one round keeps its value until it is stale
         var round = new HashMap<String, Double>();
+        var cameAt = new HashMap<String, Instant>();
         byte[] buffer = new byte[512];
         while (!stopping) {
             try {
                 Instant now = Instant.now();
+                // first, on every pass: no discovery, send or receive path may keep stale values on the dashboard
+                if (lastData != null && now.isAfter(lastData.plus(stale))) {
+                    log.warn("No live values for {}; the dashboard shows the values read from the menus", stale);
+                    publish.accept(null);
+                    lastData = null;
+                    gathering = null;
+                    round.clear();
+                    cameAt.clear();
+                }
                 if (!searched || now.isAfter(heard.plus(rediscover))) {
                     searched = true;
                     heard = now;
@@ -160,10 +173,10 @@ public class LiveValues {
                     continue;
                 }
                 if (!now.isBefore(started.plus(restart))) {
+                    started = now;
                     for (byte[] frame : ServiceFrames.startFrames(target.password())) {
                         socket.send(new DatagramPacket(frame, frame.length, target.address()));
                     }
-                    started = now;
                 }
                 var packet = new DatagramPacket(buffer, buffer.length);
                 try {
@@ -179,6 +192,9 @@ public class LiveValues {
                                 log.info("Live values from the controller's service interface (UDP {})", PORT);
                             }
                             round.putAll(values);
+                            for (String key : values.keySet()) {
+                                cameAt.put(key, now);
+                            }
                             lastData = now;
                             heard = now;
                             if (gathering == null) {
@@ -192,17 +208,12 @@ public class LiveValues {
                 Duration gather = publishEvery.compareTo(GATHER) < 0 ? publishEvery : GATHER;
                 if (gathering != null && !now.isBefore(gathering.plus(gather))
                         && !now.isBefore(published.plus(publishEvery))) {
+                    Instant oldest = now.minus(stale);
+                    cameAt.entrySet().removeIf(e -> e.getValue().isBefore(oldest));
+                    round.keySet().retainAll(cameAt.keySet());
                     publish.accept(new Live(now, Map.copyOf(round)));
                     published = now;
                     gathering = null;
-                    round.clear();
-                }
-                if (lastData != null && now.isAfter(lastData.plus(stale))) {
-                    log.warn("No live values for {}; the dashboard shows the values read from the menus", stale);
-                    publish.accept(null);
-                    lastData = null;
-                    gathering = null;
-                    round.clear();
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -221,6 +232,15 @@ public class LiveValues {
         }
     }
 
+    /** Whether a line of the frames file is newer than {@code oldest}; a line that can't be read is dropped. */
+    private boolean newer(String line, Instant oldest) {
+        try {
+            return json.readValue(line, Frame.class).at().isAfter(oldest);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /**
      * Appends a monitoring frame to {@code live-frames.jsonl} while a tour runs, to match it with the tour's screens
      * offline; the controller's frames never hold the password. Lines older than a week are dropped at each tour's
@@ -233,12 +253,12 @@ public class LiveValues {
         }
         try {
             if (!since.equals(prunedFor)) {
-                prunedFor = since;
                 if (Files.exists(framesFile)) {
                     Instant oldest = now.minus(FRAMES_KEPT);
-                    Files.write(framesFile, Files.readAllLines(framesFile).stream()
-                            .filter(line -> json.readValue(line, Frame.class).at().isAfter(oldest)).toList());
+                    Files.write(framesFile,
+                            Files.readAllLines(framesFile).stream().filter(line -> newer(line, oldest)).toList());
                 }
+                prunedFor = since; // only once the rewrite worked: else the next frame tries again
             }
             String hex = HexFormat.of().formatHex(packet.getData(), packet.getOffset(), packet.getLength());
             Files.writeString(framesFile, json.writeValueAsString(new Frame(now, hex)) + "\n",

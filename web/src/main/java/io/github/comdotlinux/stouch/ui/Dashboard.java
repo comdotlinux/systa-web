@@ -26,6 +26,7 @@ import io.github.comdotlinux.stouch.ControllerSession.Live;
 import io.github.comdotlinux.stouch.ControllerSession.Meter;
 import io.github.comdotlinux.stouch.ControllerSession.Screen;
 import io.github.comdotlinux.stouch.HeatingValues;
+import io.github.comdotlinux.stouch.LiveValues;
 import io.github.comdotlinux.stouch.Weather;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
@@ -201,7 +202,8 @@ class Dashboard extends Div {
      * are newer than {@code screen} (or it is missing); else empty, and the screen's value counts.
      */
     private Optional<String> live(String key, Screen screen, String unit) {
-        if (round == null || screen != null && screen.readAt() != null && !round.at().isAfter(screen.readAt())) {
+        if (round == null || round.at().isBefore(Instant.now().minus(LiveValues.STALE)) // LiveValues says so too
+                || screen != null && screen.readAt() != null && !round.at().isAfter(screen.readAt())) {
             return Optional.empty();
         }
         return Optional.ofNullable(round.values().get(key)).map(v -> {

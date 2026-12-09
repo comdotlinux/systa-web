@@ -114,9 +114,12 @@ class LiveValuesTest {
     }
 
     LiveValues start(Path framesFile) {
-        live = new LiveValues(true, l -> published.add(Optional.ofNullable(l)), readingSince,
-                () -> new LiveValues.Target(controller.address(), PASSWORD), framesFile, Duration.ofMillis(200),
-                Duration.ofMillis(300), Duration.ofSeconds(1), Duration.ofSeconds(30));
+        return start(framesFile, () -> new LiveValues.Target(controller.address(), PASSWORD), Duration.ofSeconds(30));
+    }
+
+    LiveValues start(Path framesFile, java.util.function.Supplier<LiveValues.Target> discover, Duration rediscover) {
+        live = new LiveValues(true, l -> published.add(Optional.ofNullable(l)), readingSince, discover, framesFile,
+                Duration.ofMillis(200), Duration.ofMillis(300), Duration.ofSeconds(3), rediscover);
         live.start();
         return live;
     }
@@ -172,23 +175,41 @@ class LiveValuesTest {
     }
 
     @Test
+    void when_the_controller_is_switched_off_and_discovery_finds_nothing_the_values_still_turn_stale()
+            throws Exception {
+        var found = new java.util.concurrent.atomic.AtomicBoolean();
+        start(null, () -> found.getAndSet(true) ? null : new LiveValues.Target(controller.address(), PASSWORD),
+                Duration.ofMillis(300));
+        next().orElseThrow();
+
+        controller.silent = true; // switched off: silent, and discovery finds nothing any more
+        Optional<Live> after;
+        do {
+            after = next();
+        } while (after.isPresent());
+
+        assertThat(after).isEmpty();
+    }
+
+    @Test
     void while_a_tour_runs_every_monitoring_frame_goes_to_the_frames_file_and_lines_older_than_a_week_are_dropped(
             @TempDir Path dir) throws Exception {
         Path frames = dir.resolve("live-frames.jsonl");
         Files.writeString(frames, """
                 {"at":"2020-01-01T00:00:00Z","hex":"00"}
+                not json
                 {"at":"%s","hex":"11"}
                 """.formatted(Instant.now().minus(Duration.ofDays(1))));
         start(frames);
         next(); // no tour yet: nothing logged
-        assertThat(Files.readAllLines(frames)).hasSize(2);
+        assertThat(Files.readAllLines(frames)).hasSize(3);
 
         readingSince.set(Instant.now());
         next();
         next();
 
         var lines = Files.readAllLines(frames);
-        assertThat(lines).noneMatch(l -> l.contains("2020-01-01")).anyMatch(l -> l.contains("\"hex\":\"11\""))
+        assertThat(lines).noneMatch(l -> l.contains("2020-01-01")).noneMatch(l -> l.contains("not json")).anyMatch(l -> l.contains("\"hex\":\"11\""))
                 .anyMatch(l -> l.contains(HexFormat.of().formatHex(ServiceFramesTest.bytes(ServiceFramesTest.BLOCK_0C01))))
                 .anyMatch(l -> l.contains(HexFormat.of().formatHex(ServiceFramesTest.bytes(ServiceFramesTest.BLOCK_0B01))))
                 .noneMatch(l -> l.contains(HexFormat.of().formatHex(ServiceFramesTest.bytes(ServiceFramesTest.ECHO_17))))

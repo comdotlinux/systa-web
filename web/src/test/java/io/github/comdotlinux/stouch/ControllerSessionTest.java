@@ -119,6 +119,19 @@ class ControllerSessionTest {
     }
 
     @Test
+    void a_page_opened_while_the_due_reading_is_connected_already_lets_it_go_on_without_a_countdown() {
+        var due = readSession(Duration.ofHours(2));
+        var now = Instant.now();
+        due.planCountdown(now, true); // nobody watched: connected, maybe loading the fonts
+
+        due.addViewer();
+        due.planCountdown(now.plusSeconds(5), true);
+
+        assertThat(due.countdown(now.plusSeconds(5))).isEqualTo(-1);
+        assertThat(due.phaseAt(now.plusSeconds(5))).isEqualTo(Phase.CONNECTING); // still wanted: no disconnect
+    }
+
+    @Test
     void opening_a_page_with_old_values_starts_no_reading() {
         var stale = staleSession(); // read 3 h ago, next in 3 h
         stale.addViewer();

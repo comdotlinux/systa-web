@@ -60,6 +60,7 @@ class FakeController {
         when(session.live()).thenReturn(live.asReadonly());
         when(session.meters()).thenReturn(meters.asReadonly());
         when(session.tourEvery()).thenReturn(Duration.ofHours(2));
+        when(session.readDelay()).thenReturn(Duration.ofMinutes(2));
         when(session.addViewer()).thenReturn(() -> {
         });
         when(session.readNow()).thenReturn(true);

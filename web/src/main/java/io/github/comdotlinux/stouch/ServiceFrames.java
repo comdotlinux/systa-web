@@ -78,6 +78,9 @@ final class ServiceFrames {
             return values;
         }
         int len = reply[5] & 0xff;
+        if (len < 2) {
+            return values; // no [dev] [blk]
+        }
         ByteBuffer data = ByteBuffer.wrap(reply, 8, len - 2).slice();
         switch (String.format("%02x%02x/%02x", reply[6], reply[7], len)) {
             case "0c01/29" -> {

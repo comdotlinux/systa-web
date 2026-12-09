@@ -309,7 +309,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void shows_how_often_the_values_are_read_and_no_last_read_before_the_first_reading() {
         var alice = resident();
 
-        assertThat(alice.page.showsText("Values are read every 2 hours; while the page is open, after a 2 minute countdown.")).isTrue();
+        assertThat(alice.page.showsText("Values are read every 2 hours; while the page is open, after a countdown of 2 minutes.")).isTrue();
         assertThat(alice.page.showsLastRead()).isFalse();
     }
 
@@ -369,7 +369,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsLastRead()).isTrue();
         assertThat(alice.page.lastRead()).isEqualTo("21:09");
-        assertThat(alice.page.showsText("Values are read every 2 hours; while the page is open, after a 2 minute countdown.")).isTrue();
+        assertThat(alice.page.showsText("Values are read every 2 hours; while the page is open, after a countdown of 2 minutes.")).isTrue();
     }
 
     // read now
