@@ -10,6 +10,7 @@ import io.github.comdotlinux.Names;
 import io.github.comdotlinux.stouch.ControllerSession;
 import com.vaadin.flow.signals.shared.SharedValueSignal;
 import io.github.comdotlinux.stouch.EditLock;
+import io.github.comdotlinux.stouch.LiveValues;
 import io.github.comdotlinux.stouch.Weather;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +47,9 @@ abstract class BrowserlessStoryTest {
     ControllerSession session;
     @MockitoBean
     Weather openMeteo;
+    /** Never the real one: no test reaches the controller's service interface (UDP 7260). */
+    @MockitoBean
+    LiveValues liveValues;
     /** Cloudflare KV with the names: off and empty until a test says otherwise, so no test calls Cloudflare. */
     @MockitoBean
     Names names;

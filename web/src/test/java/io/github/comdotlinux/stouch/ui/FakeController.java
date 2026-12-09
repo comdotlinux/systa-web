@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.vaadin.flow.signals.shared.SharedListSignal;
 import com.vaadin.flow.signals.shared.SharedValueSignal;
 import io.github.comdotlinux.stouch.ControllerSession;
+import io.github.comdotlinux.stouch.ControllerSession.Live;
 import io.github.comdotlinux.stouch.ControllerSession.Meter;
 import io.github.comdotlinux.stouch.ControllerSession.Phase;
 import io.github.comdotlinux.stouch.ControllerSession.Screen;
@@ -36,6 +37,7 @@ class FakeController {
     final SharedValueSignal<Long> minutesSinceRead = new SharedValueSignal<>(-1L);
     final SharedValueSignal<List<String>> events = new SharedValueSignal<>(List.of(), new TypeReference<>() {
     });
+    final SharedValueSignal<Live> live = new SharedValueSignal<>(Live.class);
     final SharedListSignal<Screen> values = new SharedListSignal<>(Screen.class);
     final SharedValueSignal<List<Meter>> meters = new SharedValueSignal<>(List.of(), new TypeReference<>() {
     });
@@ -55,17 +57,11 @@ class FakeController {
         when(session.minutesSinceRead()).thenReturn(minutesSinceRead.asReadonly());
         when(session.events()).thenReturn(events.asReadonly());
         when(session.values()).thenReturn(values.asReadonly());
+        when(session.live()).thenReturn(live.asReadonly());
         when(session.meters()).thenReturn(meters.asReadonly());
         when(session.tourEvery()).thenReturn(Duration.ofHours(2));
-        when(session.freshFor()).thenReturn(Duration.ofHours(1));
-        when(session.addViewer()).thenReturn(new ControllerSession.Viewer() {
-            @Override
-            public void visible(boolean visible) {
-            }
-
-            @Override
-            public void remove() {
-            }
+        when(session.readDelay()).thenReturn(Duration.ofMinutes(2));
+        when(session.addViewer()).thenReturn(() -> {
         });
         when(session.readNow()).thenReturn(true);
         when(session.tap(anyString(), anyInt(), anyInt())).thenReturn(true);

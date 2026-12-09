@@ -29,8 +29,8 @@ class ControllerSessionTest {
 
     final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     final EditLock lock = new EditLock();
-    final ControllerSession session = new ControllerSession(lock, "", Duration.ofHours(3), Duration.ofHours(1),
-            Duration.ofMinutes(2), "", registry);
+    final ControllerSession session = new ControllerSession(lock, "", Duration.ofHours(3), Duration.ofMinutes(2),
+            "", registry);
 
     @AfterEach
     void noCaller() {
@@ -45,20 +45,22 @@ class ControllerSessionTest {
         assertThat(session.readNow()).isFalse();
     }
 
-    // when a reading is due: every 3 h while nobody watches, on opening the page once the values are 1 h old
+    // when a reading is due: every interval (here 3 h), at once while nobody watches, else after a countdown
 
     static final Instant READ = Instant.parse("2026-12-06T09:00:00Z");
     static final Duration EVERY = Duration.ofHours(3);
-    static final Duration FRESH = Duration.ofHours(1);
 
     static boolean due(String now, Instant ended, Instant planned, Instant retryAt) {
-        return ControllerSession.readingDue(Instant.parse(now), ended, EVERY, planned, retryAt);
+        return ControllerSession.readingDue(Instant.parse(now), ended, EVERY, true, planned, retryAt);
     }
 
     @Test
-    void nobody_watching_reads_every_3_hours() {
-        assertThat(due("2026-12-06T11:59:00Z", READ, null, null)).isFalse();
-        assertThat(due("2026-12-06T12:00:00Z", READ, null, null)).isTrue();
+    void nobody_watching_reads_once_per_interval_at_once_and_a_watched_page_waits_for_the_countdown() {
+        assertThat(ControllerSession.readingDue(Instant.parse("2026-12-06T11:59:00Z"), READ, EVERY, false, null, null))
+                .isFalse();
+        assertThat(ControllerSession.readingDue(Instant.parse("2026-12-06T12:00:00Z"), READ, EVERY, false, null, null))
+                .isTrue();
+        assertThat(due("2026-12-06T12:00:00Z", READ, null, null)).isFalse(); // a page is open: no countdown planned yet
     }
 
     @Test
@@ -73,49 +75,122 @@ class ControllerSessionTest {
 
     @Test
     void the_first_reading_is_due_at_once() {
-        assertThat(due("2026-12-06T09:00:00Z", Instant.EPOCH, null, null)).isTrue();
+        assertThat(ControllerSession.readingDue(READ, Instant.EPOCH, EVERY, false, null, null)).isTrue();
     }
 
-    /** A session whose values were read 3 h ago: stale (2 h) but not yet scheduled (6 h). */
+    /** A session whose values were read 3 h ago, not yet due again (6 h). */
     EditLock sharedLock;
 
     ControllerSession staleSession() {
+        return readSession(Duration.ofHours(6));
+    }
+
+    /** A session whose values were read 3 h ago, read every {@code every}. */
+    ControllerSession readSession(Duration every) {
         sharedLock = new EditLock();
-        var stale = new ControllerSession(sharedLock, "", Duration.ofHours(6), Duration.ofHours(2),
-                Duration.ofMinutes(2), "", new SimpleMeterRegistry());
-        stale.startTour(Instant.now().minus(Duration.ofHours(3)));
-        stale.endTour(Instant.now().minus(Duration.ofHours(3)), null, null);
-        return stale;
+        var s = new ControllerSession(sharedLock, "", every, Duration.ofMinutes(2), "", new SimpleMeterRegistry());
+        s.startTour(Instant.now().minus(Duration.ofHours(3)));
+        s.endTour(Instant.now().minus(Duration.ofHours(3)), null, null);
+        return s;
     }
 
     @Test
-    void hidden_pages_neither_plan_a_reading_nor_start_a_countdown_a_visible_one_does() {
-        var stale = staleSession();
-        var page = stale.addViewer(); // hidden until it reports
+    void a_due_reading_with_a_page_open_starts_after_a_2_minute_countdown() {
+        var due = readSession(Duration.ofHours(2));
+        due.addViewer();
+        var now = Instant.now();
+
+        due.planCountdown(now);
+
+        assertThat(due.countdown(now)).isEqualTo(119);
+        assertThat(due.phaseAt(now.plusSeconds(119))).isEqualTo(Phase.IDLE);
+        assertThat(due.phaseAt(now.plusSeconds(121))).isEqualTo(Phase.CONNECTING);
+    }
+
+    @Test
+    void a_due_reading_with_no_page_open_starts_at_once() {
+        var due = readSession(Duration.ofHours(2));
+        var now = Instant.now();
+
+        due.planCountdown(now);
+
+        assertThat(due.countdown(now)).isEqualTo(-1);
+        assertThat(due.phaseAt(now)).isEqualTo(Phase.CONNECTING);
+    }
+
+    @Test
+    void a_page_opened_while_the_due_reading_is_connected_already_lets_it_go_on_without_a_countdown() {
+        var due = readSession(Duration.ofHours(2));
+        var now = Instant.now();
+        due.planCountdown(now, true); // nobody watched: connected, maybe loading the fonts
+
+        due.addViewer();
+        due.planCountdown(now.plusSeconds(5), true);
+
+        assertThat(due.countdown(now.plusSeconds(5))).isEqualTo(-1);
+        assertThat(due.phaseAt(now.plusSeconds(5))).isEqualTo(Phase.CONNECTING); // still wanted: no disconnect
+    }
+
+    @Test
+    void opening_a_page_with_old_values_starts_no_reading() {
+        var stale = staleSession(); // read 3 h ago, next in 3 h
+        stale.addViewer();
         var now = Instant.now();
 
         stale.planCountdown(now);
+
+        assertThat(stale.countdown(now)).isEqualTo(-1);
         assertThat(stale.phaseAt(now.plus(Duration.ofMinutes(10)))).isEqualTo(Phase.IDLE);
-
-        page.visible(true);
-        stale.planCountdown(now);
-        assertThat(stale.phaseAt(now.plusSeconds(119))).isEqualTo(Phase.IDLE);
-        assertThat(stale.phaseAt(now.plusSeconds(121))).isEqualTo(Phase.CONNECTING);
     }
 
     @Test
-    void a_countdown_that_started_still_reads_when_every_page_went_hidden_or_closed() {
-        var stale = staleSession();
-        var page = stale.addViewer();
-        page.visible(true);
+    void a_countdown_that_started_still_reads_when_every_page_closed() {
+        var due = readSession(Duration.ofHours(2));
+        var page = due.addViewer();
         var now = Instant.now();
-        stale.planCountdown(now);
+        due.planCountdown(now);
 
-        page.visible(false);
         page.remove();
-        stale.planCountdown(now.plusSeconds(30));
+        due.planCountdown(now.plusSeconds(30));
 
-        assertThat(stale.phaseAt(now.plusSeconds(150))).isEqualTo(Phase.CONNECTING);
+        assertThat(due.phaseAt(now.plusSeconds(60))).isEqualTo(Phase.IDLE);
+        assertThat(due.phaseAt(now.plusSeconds(150))).isEqualTo(Phase.CONNECTING);
+    }
+
+    @Test
+    void someone_taking_control_hides_the_countdown_and_the_reading_waits_for_the_lock() {
+        var due = readSession(Duration.ofHours(2));
+        due.addViewer();
+        var now = Instant.now();
+        due.planCountdown(now);
+        assertThat(due.countdown(now)).isEqualTo(119);
+
+        EditLockTest.callerHasRoles("ROLE_ADMIN");
+        assertThat(sharedLock.acquire("alice")).isTrue();
+        assertThat(due.countdown(now.plusSeconds(10))).isEqualTo(-1);
+        assertThat(due.phaseAt(now.plusSeconds(200))).isEqualTo(Phase.IDLE); // countdown over, lock held
+
+        sharedLock.release("alice");
+        assertThat(due.countdown(now.plusSeconds(10))).isEqualTo(109); // not over yet: it resumes
+        assertThat(due.phaseAt(now.plusSeconds(200))).isEqualTo(Phase.CONNECTING);
+    }
+
+    @Test
+    void read_now_has_no_delay_also_during_a_countdown() throws InterruptedException {
+        var due = readSession(Duration.ofHours(2));
+        due.addViewer();
+        var now = Instant.now();
+        due.planCountdown(now);
+        assertThat(due.phaseAt(now)).isEqualTo(Phase.IDLE);
+
+        EditLockTest.callerHasRoles("ROLE_ADMIN");
+        assertThat(due.readNow()).isTrue();
+        for (int i = 0; i < 40 && due.phaseAt(now) != Phase.CONNECTING; i++) {
+            Thread.sleep(50); // readNow sets its flag on the session's worker thread
+        }
+        assertThat(due.phaseAt(now)).isEqualTo(Phase.CONNECTING);
+        due.planCountdown(now);
+        assertThat(due.countdown(now)).isEqualTo(-1);
     }
 
     @Test
@@ -137,58 +212,6 @@ class ControllerSessionTest {
         page.remove();
         stale.planCountdown(now.plusSeconds(30));
         assertThat(stale.phaseAt(now.plusSeconds(61))).isEqualTo(Phase.IDLE);
-    }
-
-    @Test
-    void a_page_opened_hours_after_a_failed_reading_gets_the_countdown_not_an_instant_connect() {
-        var stale = staleSession();
-        var now = Instant.now();
-        stale.startTour(now.minus(Duration.ofHours(1)));
-        stale.endTour(now.minus(Duration.ofHours(1)), "stopped", 3); // nobody watched: no retry planned
-
-        var hidden = stale.addViewer();
-        stale.planCountdown(now);
-        assertThat(stale.phaseAt(now.plus(Duration.ofMinutes(10)))).isEqualTo(Phase.IDLE);
-
-        hidden.visible(true);
-        stale.planCountdown(now);
-        assertThat(stale.phaseAt(now)).isEqualTo(Phase.IDLE);
-        assertThat(stale.countdown(now)).isEqualTo(119);
-        assertThat(stale.phaseAt(now.plusSeconds(121))).isEqualTo(Phase.CONNECTING);
-    }
-
-    @Test
-    void someone_taking_control_hides_the_countdown_and_the_reading_waits_for_the_lock() {
-        var stale = staleSession();
-        stale.addViewer().visible(true);
-        var now = Instant.now();
-        stale.planCountdown(now);
-        assertThat(stale.countdown(now)).isEqualTo(119);
-
-        EditLockTest.callerHasRoles("ROLE_ADMIN");
-        assertThat(sharedLock.acquire("alice")).isTrue();
-        assertThat(stale.countdown(now.plusSeconds(10))).isEqualTo(-1);
-        assertThat(stale.phaseAt(now.plusSeconds(200))).isEqualTo(Phase.IDLE); // countdown over, lock held
-
-        sharedLock.release("alice");
-        assertThat(stale.countdown(now.plusSeconds(10))).isEqualTo(109); // not over yet: it resumes
-        assertThat(stale.phaseAt(now.plusSeconds(200))).isEqualTo(Phase.CONNECTING);
-    }
-
-    @Test
-    void read_now_during_a_countdown_is_immediate() throws InterruptedException {
-        var stale = staleSession();
-        stale.addViewer().visible(true);
-        var now = Instant.now();
-        stale.planCountdown(now);
-        assertThat(stale.phaseAt(now)).isEqualTo(Phase.IDLE);
-
-        EditLockTest.callerHasRoles("ROLE_ADMIN");
-        assertThat(stale.readNow()).isTrue();
-        for (int i = 0; i < 40 && stale.phaseAt(now) != Phase.CONNECTING; i++) {
-            Thread.sleep(50); // readNow sets its flag on the session's worker thread
-        }
-        assertThat(stale.phaseAt(now)).isEqualTo(Phase.CONNECTING);
     }
 
     // how far a reading is, for every viewer, and the stop they are told about
@@ -320,7 +343,6 @@ class ControllerSessionTest {
                 + "read again at the next scheduled reading or Read now"); // no retry line after it
         assertThat(stale.events().peek()).noneMatch(e -> e.contains("Skipped"));
         assertThat(stale.retryPending().peek()).isFalse();
-        page.visible(true);
         stale.planCountdown(now.plusSeconds(1));
         assertThat(stale.countdown(now.plusSeconds(1))).isEqualTo(-1);
         stale.startTour(now.plus(Duration.ofHours(6)));
@@ -340,11 +362,11 @@ class ControllerSessionTest {
         assertThat(lastEvent(stale)).endsWith("Skipped \"Faults\" after 3 failed attempts; "
                 + "read again at the next scheduled reading or Read now"); // no retry line after it
         assertThat(stale.retryPending().peek()).isFalse();
-        page.visible(true);
         stale.planCountdown(now.plusSeconds(1));
         assertThat(stale.countdown(now.plusSeconds(1))).isEqualTo(-1);
         assertThat(stale.phaseAt(now.plus(Duration.ofMinutes(30)))).isEqualTo(Phase.IDLE);
-        // the schedule reads again, every section
+        // the schedule reads again, every section (with the page closed at once, without a countdown)
+        page.remove();
         assertThat(stale.phaseAt(now.plus(Duration.ofHours(6)))).isEqualTo(Phase.CONNECTING);
         stale.startTour(now.plus(Duration.ofHours(6)));
         assertThat(lastEvent(stale)).endsWith("Reading the values from the menus");
@@ -353,7 +375,7 @@ class ControllerSessionTest {
     @Test
     void only_a_run_that_read_every_section_is_complete_and_read_now_starts_a_new_run(@TempDir Path dir)
             throws InterruptedException {
-        var s = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO,
+        var s = new ControllerSession(new EditLock(), "", EVERY, Duration.ZERO,
                 dir.resolve("values.json").toString(), new SimpleMeterRegistry());
         s.addViewer();
         Instant now = READ;
@@ -435,12 +457,12 @@ class ControllerSessionTest {
     @Test
     void a_stopped_reading_saves_its_screens_without_claiming_a_complete_reading(@TempDir Path dir) {
         String values = dir.resolve("values.json").toString();
-        var first = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO, values, new SimpleMeterRegistry());
+        var first = new ControllerSession(new EditLock(), "", EVERY, Duration.ZERO, values, new SimpleMeterRegistry());
         first.startTour(READ);
         first.keepScreen(READ, screen("Heating circuit", "09:00", READ));
         first.endTour(READ.plusSeconds(30), "the screen did not settle at step 7", 7);
 
-        var restarted = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO, values, new SimpleMeterRegistry());
+        var restarted = new ControllerSession(new EditLock(), "", EVERY, Duration.ZERO, values, new SimpleMeterRegistry());
         restarted.load(); // no worker: it would connect to the real controller
 
         assertThat(restarted.values().peek()).extracting(s -> s.peek())
@@ -451,17 +473,17 @@ class ControllerSessionTest {
     @Test
     void the_meter_history_is_saved_next_to_the_values_file_and_loaded_on_start(@TempDir Path dir) {
         String values = dir.resolve("values.json").toString();
-        var before = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO, values, new SimpleMeterRegistry());
+        var before = new ControllerSession(new EditLock(), "", EVERY, Duration.ZERO, values, new SimpleMeterRegistry());
         before.addMeter(meter(READ.minus(Duration.ofDays(1))));
         before.addMeter(meter(READ));
         before.saveMeters();
 
         assertThat(dir.resolve("boiler-meter.json")).exists();
-        var restarted = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO, values, new SimpleMeterRegistry());
+        var restarted = new ControllerSession(new EditLock(), "", EVERY, Duration.ZERO, values, new SimpleMeterRegistry());
         restarted.loadMeters(READ);
         assertThat(restarted.meters().peek()).containsExactly(meter(READ.minus(Duration.ofDays(1))), meter(READ));
         // a week later the older one is past the 8 days
-        var aWeekLater = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO, values, new SimpleMeterRegistry());
+        var aWeekLater = new ControllerSession(new EditLock(), "", EVERY, Duration.ZERO, values, new SimpleMeterRegistry());
         aWeekLater.loadMeters(READ.plus(Duration.ofDays(7).plusHours(1)));
         assertThat(aWeekLater.meters().peek()).containsExactly(meter(READ));
     }
@@ -535,9 +557,43 @@ class ControllerSessionTest {
     }
 
     @Test
+    void fresh_live_values_go_first_on_the_gauges_and_stale_ones_fall_back_to_the_reading_registered_once() {
+        session.gauges(HeatingValues.from(HeatingValuesTest.READING));
+        int meters = registry.getMeters().size();
+
+        session.live(new ControllerSession.Live(READ, Map.of("temperature.room", 17.6, "temperature.outside", 1.1)));
+        assertThat(gauge("systa.temperature", "room")).isEqualTo(17.6);
+        assertThat(gauge("systa.temperature", "buffer_bottom")).isEqualTo(54.6); // not live: the reading's
+
+        session.live(null); // stale
+        assertThat(gauge("systa.temperature", "room")).isEqualTo(21.5);
+        session.gauges(HeatingValues.from(HeatingValuesTest.READING));
+        assertThat(registry.getMeters()).hasSize(meters);
+    }
+
+    @Test
+    void live_boiler_counters_go_into_the_meter_history_once_an_hour_and_count_as_starts(@TempDir Path dir) {
+        var withFile = new ControllerSession(new EditLock(), "", EVERY, Duration.ZERO,
+                dir.resolve("values.json").toString(), new SimpleMeterRegistry());
+        withFile.addMeter(meter(READ.minus(Duration.ofMinutes(30))));
+        var counters = Map.of("boiler.operating.hours", 15987.0, "boiler.starts", 21480.0);
+
+        withFile.live(new ControllerSession.Live(READ, counters)); // a tour's meter half an hour ago
+        withFile.live(new ControllerSession.Live(READ.plus(Duration.ofMinutes(31)), counters));
+        withFile.live(new ControllerSession.Live(READ.plus(Duration.ofMinutes(40)), counters));
+
+        assertThat(withFile.meters().peek()).containsExactly(meter(READ.minus(Duration.ofMinutes(30))),
+                new Meter(READ.plus(Duration.ofMinutes(31)), null, 15987L, 21480L));
+        var restarted = new ControllerSession(new EditLock(), "", EVERY, Duration.ZERO,
+                dir.resolve("values.json").toString(), new SimpleMeterRegistry());
+        restarted.loadMeters(READ);
+        assertThat(restarted.meters().peek()).isEqualTo(withFile.meters().peek());
+    }
+
+    @Test
     void every_complete_reading_is_one_json_line_in_readings_jsonl_next_to_the_values_file(@TempDir Path dir)
             throws Exception {
-        var withFile = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO, dir.resolve("values.json").toString(),
+        var withFile = new ControllerSession(new EditLock(), "", EVERY, Duration.ZERO, dir.resolve("values.json").toString(),
                 new SimpleMeterRegistry());
         var second = new LinkedHashMap<String, Double>();
         second.put("temperature.room", 21.0);

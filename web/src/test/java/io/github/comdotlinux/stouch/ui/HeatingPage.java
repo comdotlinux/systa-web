@@ -98,6 +98,16 @@ class HeatingPage {
         return window.findSpan().withClassName("last-read").component().getText();
     }
 
+    /** The time of the live values in the top card. */
+    String liveTime() {
+        return window.findSpan().withClassName("live-at").component().getText();
+    }
+
+    boolean showsLiveTime() {
+        var live = window.findSpan().withClassName("live-at");
+        return live.exists() && live.component().isVisible();
+    }
+
     boolean showsText(String text) {
         return window.findSpan().withTextContaining(text).exists();
     }
