@@ -334,14 +334,28 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         for (String card : List.of("heating", "solar", "tank", "boiler")) {
             assertThat(alice.page.faultBadges(card)).as(card).containsExactly("Keine Störung");
         }
-        assertThat(alice.page.faultBadges("hot-water")).containsExactly("Keine Störung", "Keine Meldung");
-        assertThat(alice.page.timesInCard("hot-water", "Keine Meldung")).isOne(); // in the title row only, no body row
+        // no message, no second badge: it would wrap under the title
+        assertThat(alice.page.faultBadges("hot-water")).containsExactly("Keine Störung");
+        assertThat(alice.page.timesInCard("hot-water", "Keine Störung")).isOne(); // in the title row only, no body row
         assertThat(CARDS).noneMatch(alice.page::warnsOfAFault);
 
         alice.switchesLanguage();
 
         assertThat(alice.page.faultBadges("boiler")).containsExactly("No fault");
-        assertThat(alice.page.faultBadges("hot-water")).containsExactly("No fault", "No message");
+        assertThat(alice.page.faultBadges("hot-water")).containsExactly("No fault");
+    }
+
+    @Test
+    void a_hot_water_message_gets_its_own_badge_with_the_text_as_sent() {
+        everyCardWithFaults("--", "----", "--", "--", "M3");
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.faultBadges("hot-water")).containsExactly("Keine Störung", "Meldung M3");
+        assertThat(alice.page.warnsOfAFault("hot-water")).isTrue();
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.faultBadges("hot-water")).containsExactly("No fault", "Message M3");
     }
 
     @Test
@@ -351,7 +365,7 @@ class DashboardCardsTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.faultBadges("boiler")).containsExactly("Störung E12");
         assertThat(alice.page.timesInCard("boiler", "E12")).isOne();
-        assertThat(alice.page.faultBadges("hot-water")).containsExactly("Störung 1234", "Keine Meldung"); // not 1.234
+        assertThat(alice.page.faultBadges("hot-water")).containsExactly("Störung 1234"); // not 1.234
         // the sensors sit in the heating circuit and the tank: both cards show the sensor fault
         assertThat(alice.page.faultBadges("heating")).containsExactly("Störung 7");
         assertThat(alice.page.faultBadges("tank")).containsExactly("Störung 7");

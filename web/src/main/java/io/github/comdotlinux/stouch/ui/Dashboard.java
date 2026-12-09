@@ -250,7 +250,10 @@ class Dashboard extends Div {
             card.add(legend);
         }
         faultBadge(card, screens, "Fault hot water", "fault");
-        faultBadge(card, screens, "Message hot water", "fault.message");
+        // only a message gets a badge: a second "no message" badge does not fit beside the title and wraps
+        if (!Optional.ofNullable(screens.get("Message hot water")).map(HeatingValues::fault).orElse("").isEmpty()) {
+            faultBadge(card, screens, "Message hot water", "fault.message");
+        }
         return Optional.of(card);
     }
 
