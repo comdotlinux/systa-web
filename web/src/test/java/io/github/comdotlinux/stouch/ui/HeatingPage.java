@@ -31,6 +31,18 @@ class HeatingPage {
         window.runPendingSignalsTasks();
     }
 
+    /**
+     * Delivers signal changes until {@code shown} holds, at most 2 s: another window's change reaches this one through
+     * an executor, and under a loaded build it can take longer than the 100 ms {@link #refresh} waits.
+     */
+    void refreshUntil(java.util.function.BooleanSupplier shown) {
+        long end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+        window.runPendingSignalsTasks();
+        while (!shown.getAsBoolean() && System.nanoTime() < end) {
+            window.runPendingSignalsTasks();
+        }
+    }
+
     // header
 
     /** What the browser tells the page on load: whether this browser answered "Later" before. */
@@ -373,6 +385,36 @@ class HeatingPage {
 
     // dashboard
 
+    static final String MENU_MARK = "read from the menus, not live";
+
+    private static boolean menuMarked(Component value) {
+        return value.getChildren().anyMatch(c -> c.getElement().getClassList().contains("menu-mark"));
+    }
+
+    /** The values marked with an asterisk as read from the menus, with their explanation for screen readers. */
+    java.util.List<String> menuValues() {
+        return window.findSpan().withClassName("menu-mark").components().stream().map(mark -> {
+            if (!MENU_MARK.equals(mark.getElement().getAttribute("aria-label"))
+                    || !MENU_MARK.equals(mark.getElement().getAttribute("title"))) {
+                throw new AssertionError("an asterisk without its explanation");
+            }
+            return mark.getParent().orElseThrow().getElement().getText();
+        }).toList();
+    }
+
+    boolean showsMenuNote() {
+        var note = window.findSpan().withClassName("menu-note");
+        return note.exists() && note.component().isVisible();
+    }
+
+    /** The tooltip of the read time of the card with this theme class, as screen readers hear it. */
+    String cardTimeTip(String theme) {
+        return window.findDiv().withClassName(theme).components().stream()
+                .flatMap(card -> card.getChildren())
+                .filter(c -> c.getElement().getClassList().contains("card-time"))
+                .map(c -> c.getElement().getAttribute("aria-label")).findFirst().orElse("");
+    }
+
     /** The read time at the top right of the card with this theme class (heating, hot-water, boiler ...), or "". */
     String cardTime(String theme) {
         return window.findDiv().withClassName(theme).components().stream()
@@ -424,10 +466,15 @@ class HeatingPage {
         return window.findDiv().withClassName("gauge").components().stream().map(gauge -> {
             var texts = gauge.getChildren().map(c -> c.getElement().getText()).toList();
             var e = gauge.getElement();
-            if (!"meter".equals(e.getAttribute("role")) || !texts.get(0).equals(e.getAttribute("aria-valuetext"))) {
+            // a value from the menus carries an asterisk, and screen readers hear why
+            var parts = gauge.getChildren().toList();
+            boolean marked = menuMarked(parts.get(0));
+            String spoken = (marked ? texts.get(0) + " (" + MENU_MARK + ")" : texts.get(0))
+                    + (menuMarked(parts.get(3)) ? ", " + texts.get(3) + " (" + MENU_MARK + ")" : "");
+            if (!"meter".equals(e.getAttribute("role")) || !spoken.equals(e.getAttribute("aria-valuetext"))) {
                 throw new AssertionError("the gauge for " + texts.get(0) + " tells screen readers something else");
             }
-            return texts.get(0) + " " + texts.get(1) + ".." + texts.get(2);
+            return texts.get(0) + (marked ? "*" : "") + " " + texts.get(1) + ".." + texts.get(2);
         }).toList();
     }
 

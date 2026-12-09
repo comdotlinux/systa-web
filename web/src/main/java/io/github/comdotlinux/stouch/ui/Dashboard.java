@@ -98,6 +98,7 @@ class Dashboard extends Div {
             List<Meter> history = meters.get();
             since = readingSince.get();
             round = live.get();
+            fresh = LiveValues.fresh(round);
             removeAll();
             if (labelsMissing(screens)) {
                 var notice = new Div(VaadinIcon.WARNING.create(), new Span(getTranslation("dashboard.english-labels")));
@@ -110,21 +111,16 @@ class Dashboard extends Div {
             factsTip.setText(home == null ? null
                     : readAt(List.of(home)).map(t -> getTranslation("card.read-at", t)).orElse(null));
             // a card is rebuilt only when its own screens changed: the others keep their DOM (and their gauges)
-            Screen circuit = screens.get("Heating circuit");
-            // every number on the heating card is live: its time is the live one
-            boolean heatingLive = live("temperature.room_circuit", circuit, "°C").isPresent()
-                    && live("temperature.room_target", circuit, "°C").isPresent()
-                    && live("temperature.outside", screens.get("Home"), "°C").isPresent();
             cached("heating", List.of("Heating circuit", "Home", "Sensor fault"), screens, null,
-                    heatingLive ? round.at() : null, () -> heating(screens)).ifPresent(this::add);
+                    () -> heating(screens)).ifPresent(this::add);
             cached("hot-water", List.of("Hot water", "Tank measurement 3", "Tank measurement 4", "Hot water times 1",
                     "Hot water times 2", "Circulation times", "Fault hot water", "Message hot water"), screens, null,
-                    null, () -> hotWater(screens)).ifPresent(this::add);
-            cached("solar", List.of("Solar", "Solar fault"), screens, null, null, () -> solar(screens)).ifPresent(this::add);
+                    () -> hotWater(screens)).ifPresent(this::add);
+            cached("solar", List.of("Solar", "Solar fault"), screens, null, () -> solar(screens)).ifPresent(this::add);
             cached("tank", List.of("Tank", "Tank measurement", "Tank measurement 2", "Sensor fault"), screens, null,
-                    null, () -> tank(screens)).ifPresent(this::add);
+                    () -> tank(screens)).ifPresent(this::add);
             cached("boiler", List.of("Boiler", "Boiler meter", "Boiler fault"), screens, history,
-                    null, () -> boiler(screens, history)).ifPresent(this::add);
+                    () -> boiler(screens, history)).ifPresent(this::add);
         });
     }
 
@@ -137,13 +133,23 @@ class Dashboard extends Div {
     private Instant since;
     /** The live values, null while there are none; set by the effect before it places the cards. */
     private Live round;
+    /** Whether the live values are fresh: only then are the values from the menus marked with an asterisk. */
+    private boolean fresh;
+    /** Whether the card being built shows a live value, set by {@link #shown}: then its time is the live one. */
+    private boolean anyLive;
+    // UI-only markers ending a value string: they never leave Dashboard, strip() them before parsing or formatting
+    /** Ends a value read from the menus, see {@link #menu(String)}; {@link #shown} turns it into the asterisk. */
+    private static final String MENU = "\u0001";
+    /** Ends a live value, see {@link #live}; {@link #shown} counts it for the card's time. */
+    private static final String LIVE = "\u0002";
 
     /**
      * The card of {@code key}, built again only when one of its {@code names} screens (or {@code extra}, or the live
-     * values) changed. Its time is {@code liveAt} when every number on it is live, else that of its oldest screen.
+     * values) changed. Its time is the live one when it shows a live value (the menus' time in its tooltip), else
+     * that of its oldest screen.
      */
     private Optional<Component> cached(String key, List<String> names, Map<String, Screen> screens, Object extra,
-            Instant liveAt, Supplier<Optional<Component>> build) {
+            Supplier<Optional<Component>> build) {
         var inputs = new ArrayList<Object>();
         names.forEach(n -> inputs.add(screens.get(n)));
         inputs.add(extra);
@@ -157,17 +163,22 @@ class Dashboard extends Div {
             old.card().ifPresent(c -> c.getElement().getClassList().set("read", done));
             return old.card();
         }
+        anyLive = false;
         var card = build.get();
+        boolean shownLive = anyLive;
         // new live values only: the gauges don't fill in again every minute (styles.css)
         boolean liveOnly = old != null
                 && old.inputs().subList(0, inputs.size() - 1).equals(inputs.subList(0, inputs.size() - 1));
         card.ifPresent(c -> c.getElement().getClassList().set("live-update", liveOnly));
         card.ifPresent(c -> c.getElement().getClassList().set("read", done));
-        card.ifPresent(c -> (liveAt != null ? Optional.of(time(liveAt)) : readAt(read)).ifPresent(t -> {
+        Optional<String> menusRead = readAt(read);
+        card.ifPresent(c -> (shownLive ? Optional.of(time(round.at())) : menusRead).ifPresent(t -> {
             var stamp = new Span(t);
             stamp.addClassName("card-time");
-            Tooltip.forComponent(stamp).setText(getTranslation("card.read-at", t));
-            stamp.getElement().setAttribute("aria-label", getTranslation("card.read-at", t));
+            String tip = getTranslation("card.read-at", t) + (shownLive && menusRead.isPresent()
+                    ? " · " + getTranslation("card.menus-read", menusRead.get()) : "");
+            Tooltip.forComponent(stamp).setText(tip);
+            stamp.getElement().setAttribute("aria-label", tip);
             ((Div) c).add(stamp);
         }));
         built.put(key, new Built(inputs, card));
@@ -202,16 +213,58 @@ class Dashboard extends Div {
      * are newer than {@code screen} (or it is missing); else empty, and the screen's value counts.
      */
     private Optional<String> live(String key, Screen screen, String unit) {
-        if (round == null || round.at().isBefore(Instant.now().minus(LiveValues.STALE)) // LiveValues says so too
-                || screen != null && screen.readAt() != null && !round.at().isAfter(screen.readAt())) {
+        if (!fresh || screen != null && screen.readAt() != null && !round.at().isAfter(screen.readAt())) {
             return Optional.empty();
         }
         return Optional.ofNullable(round.values().get(key)).map(v -> {
             String number = key.startsWith("temperature.") || key.startsWith("flow.")
                     ? String.format(Locale.GERMANY, "%.1f", v)
                     : Long.toString(Math.round(v));
-            return unit.isEmpty() ? number : number + " " + unit;
+            return (unit.isEmpty() ? number : number + " " + unit) + LIVE;
         });
+    }
+
+    private static boolean isMenu(String value) {
+        return value.endsWith(MENU);
+    }
+
+    /** The value without its marker. */
+    private static String strip(String value) {
+        return value.endsWith(MENU) || value.endsWith(LIVE) ? value.substring(0, value.length() - 1) : value;
+    }
+
+    /** {@code text} with the marker of {@code from}, for a text made from a value. */
+    private static String marked(String text, String from) {
+        return from.endsWith(MENU) || from.endsWith(LIVE) ? text + from.substring(from.length() - 1) : text;
+    }
+
+    /** The gauge caption of a target value, marked as the value is. */
+    private String target(Optional<String> value) {
+        return value.map(v -> marked(getTranslation("gauge.target", localized(strip(v))), v)).orElse("");
+    }
+
+    /** A value read from the menus: shown with an asterisk while the live values are fresh. */
+    private String menu(String value) {
+        return fresh ? value + MENU : value;
+    }
+
+    private Optional<String> menu(Optional<String> value) {
+        return value.map(this::menu);
+    }
+
+    /** A value as shown: localized, with the asterisk of a value read from the menus, see {@link #menu(String)}. */
+    private Span shown(String value) {
+        anyLive |= value.endsWith(LIVE);
+        var text = new Span(localized(strip(value)));
+        if (isMenu(value)) {
+            var mark = new Span("*");
+            mark.addClassName("menu-mark");
+            mark.getElement().setAttribute("title", getTranslation("menu.mark"));
+            mark.getElement().setAttribute("role", "img");
+            mark.getElement().setAttribute("aria-label", getTranslation("menu.mark"));
+            text.add(mark);
+        }
+        return text;
     }
 
     /** The {@code index}th of the screen's values with {@code unit} top to bottom, if it has {@code count} of them. */
@@ -228,13 +281,13 @@ class Dashboard extends Div {
         }
         var facts = new ArrayList<Component>();
         home.texts().stream().map(t -> DATE.matcher(t.text())).filter(Matcher::matches).findFirst()
-                .ifPresent(d -> facts.add(fact(VaadinIcon.CALENDAR, "", days(d.group(1)) + " " + d.group(2))));
+                .ifPresent(d -> facts.add(fact(VaadinIcon.CALENDAR, "", menu(days(d.group(1)) + " " + d.group(2)))));
         home.texts().stream().filter(t -> TIME.matcher(t.text()).matches()).findFirst()
-                .ifPresent(t -> facts.add(fact(VaadinIcon.CLOCK, "", t.text())));
+                .ifPresent(t -> facts.add(fact(VaadinIcon.CLOCK, "", menu(t.text()))));
         // the room above, outside below
-        live("temperature.room", home, "°C").or(() -> layer(home, "°C", 2, 0))
+        live("temperature.room", home, "°C").or(() -> menu(layer(home, "°C", 2, 0)))
                 .ifPresent(t -> facts.add(fact(VaadinIcon.HOME, getTranslation("row.room"), t)));
-        live("temperature.outside", home, "°C").or(() -> layer(home, "°C", 2, 1))
+        live("temperature.outside", home, "°C").or(() -> menu(layer(home, "°C", 2, 1)))
                 .ifPresent(t -> facts.add(fact(VaadinIcon.CLOUD, getTranslation("row.outside"), t)));
         return facts;
     }
@@ -247,14 +300,14 @@ class Dashboard extends Div {
         }
         var card = card(getTranslation("card.heating"), flame(), "heating");
         if (circuit != null) {
-            var room = live("temperature.room_circuit", circuit, "°C").or(() -> beside(circuit, "Room temperature"));
-            var target = live("temperature.room_target", circuit, "°C").or(() -> beside(circuit, "Room temp. target"));
-            room.ifPresent(r -> card.add(gauge(r, number(r), 10, 30, target.map(t -> getTranslation("gauge.target", localized(t))).orElse(""),
+            var room = live("temperature.room_circuit", circuit, "°C").or(() -> menu(beside(circuit, "Room temperature")));
+            var target = live("temperature.room_target", circuit, "°C").or(() -> menu(beside(circuit, "Room temp. target")));
+            room.ifPresent(r -> card.add(gauge(r, number(r), 10, 30, target(target),
                     "#ef4444")));
-            below(circuit, "Operating mode").ifPresent(mode -> card.add(chip(VaadinIcon.CALENDAR_CLOCK, word(mode))));
+            below(circuit, "Operating mode").ifPresent(mode -> card.add(chip(VaadinIcon.CALENDAR_CLOCK, menu(word(mode)))));
         }
         if (home != null) {
-            live("temperature.outside", home, "°C").or(() -> layer(home, "°C", 2, 1))
+            live("temperature.outside", home, "°C").or(() -> menu(layer(home, "°C", 2, 1)))
                     .ifPresent(t -> card.add(row(VaadinIcon.CLOUD, getTranslation("row.outside"), t)));
         }
         faultBadge(card, screens, "Sensor fault", "fault");
@@ -267,10 +320,10 @@ class Dashboard extends Div {
             return Optional.empty();
         }
         var card = card(getTranslation("card.hot-water"), drop(), "hot-water");
-        var temperature = live("temperature.hot_water", water, "°C").or(() -> beside(water, "Hot water temp."));
-        var target = beside(water, "Hot water target");
+        var temperature = live("temperature.hot_water", water, "°C").or(() -> menu(beside(water, "Hot water temp.")));
+        var target = menu(beside(water, "Hot water target"));
         temperature.ifPresent(t -> card.add(gauge(t, number(t), 20, 80,
-                target.map(v -> getTranslation("gauge.target", localized(v))).orElse(""), "#0d9488")));
+                target(target), "#0d9488")));
         // the fresh water side of the tank: the flows are what runs at the moment of the reading, mostly 0
         tankRow(card, screens, "Tank measurement 4", "Temperature hot water", VaadinIcon.LEVEL_DOWN, "row.hot-water-outlet");
         tankRow(card, screens, "Tank measurement 3", "Temperature drinking water", VaadinIcon.DROP, "row.drinking-water");
@@ -278,13 +331,13 @@ class Dashboard extends Div {
                 "row.drinking-water-flow");
         Screen tank4 = screens.get("Tank measurement 4");
         live("flow.drinking_water_max", tank4, "l/min")
-                .or(() -> Optional.ofNullable(tank4).flatMap(s -> under(s, "Maximum water flow")))
+                .or(() -> menu(Optional.ofNullable(tank4).flatMap(s -> under(s, "Maximum water flow"))))
                 .ifPresent(v -> card.add(row(VaadinIcon.TRENDING_UP, getTranslation("row.max-flow"), v)));
         var modes = new LinkedHashSet<String>();
         for (String name : List.of("Hot water times 1", "Hot water times 2", "Circulation times")) {
             Optional.ofNullable(screens.get(name)).map(Dashboard::program).ifPresent(p -> {
-                card.add(timeline(getTranslation(name.startsWith("Circulation") ? "timeline.circulation" : "timeline.hot-water"),
-                        days(p.days()), p));
+                card.add(timeline(shown(menu(getTranslation(name.startsWith("Circulation") ? "timeline.circulation"
+                        : "timeline.hot-water") + " · " + days(p.days()))), p));
                 p.switches().forEach(s -> modes.add(s.mode()));
             });
         }
@@ -312,9 +365,9 @@ class Dashboard extends Div {
             return Optional.empty();
         }
         var card = card(getTranslation("card.solar"), sun(), "solar");
-        live("temperature.collector", solar, "°C").or(() -> beside(solar, "Collector")).ifPresent(c -> card.add(gauge(c, number(c), -20, 120, getTranslation("gauge.collector"), "#eab308")));
-        beside(solar, "Today").ifPresent(v -> card.add(row(VaadinIcon.FLASH, getTranslation("row.today"), v)));
-        live("energy.solar_total", solar, "kWh").or(() -> beside(solar, "Total")).ifPresent(v -> card.add(row(VaadinIcon.BAR_CHART, getTranslation("row.total"), v)));
+        live("temperature.collector", solar, "°C").or(() -> menu(beside(solar, "Collector"))).ifPresent(c -> card.add(gauge(c, number(c), -20, 120, getTranslation("gauge.collector"), "#eab308")));
+        menu(beside(solar, "Today")).ifPresent(v -> card.add(row(VaadinIcon.FLASH, getTranslation("row.today"), v)));
+        live("energy.solar_total", solar, "kWh").or(() -> menu(beside(solar, "Total"))).ifPresent(v -> card.add(row(VaadinIcon.BAR_CHART, getTranslation("row.total"), v)));
         faultBadge(card, screens, "Solar fault", "fault");
         // the weather has its own hourly fetch: only its rows follow it, so the gauges don't fill in again
         var weatherRows = new ArrayList<Component>();
@@ -368,7 +421,7 @@ class Dashboard extends Div {
         List<String> layers = Stream.of("temperature.buffer_top", "temperature.buffer_middle", "temperature.buffer_bottom")
                 .map(k -> live(k, tank, "°C")).flatMap(Optional::stream).toList();
         if (layers.size() < 3) {
-            layers = numbers(tank, "°C").stream().map(Text::text).toList(); // top, middle, bottom
+            layers = numbers(tank, "°C").stream().map(t -> menu(t.text())).toList(); // top, middle, bottom
         }
         if (!layers.isEmpty()) {
             var graphic = new Div();
@@ -379,14 +432,14 @@ class Dashboard extends Div {
                     .collect(Collectors.joining(", ")) + ")");
             var labels = new Div();
             labels.addClassName("tank-layers");
-            layers.forEach(l -> labels.add(new Span(localized(l))));
+            layers.forEach(l -> labels.add(shown(l)));
             var tankRow = new Div(graphic, labels);
             tankRow.addClassName("tank-row");
             card.add(tankRow);
         }
         Screen measurement = screens.get("Tank measurement");
         live("temperature.buffer_target", measurement, "°C")
-                .or(() -> Optional.ofNullable(measurement).flatMap(m -> beside(m, "Target temp. buffer")))
+                .or(() -> menu(Optional.ofNullable(measurement).flatMap(m -> beside(m, "Target temp. buffer"))))
                 .ifPresent(v -> card.add(row(VaadinIcon.DASHBOARD, getTranslation("row.buffer-target"), v)));
         tankRow(card, screens, "Tank measurement 2", "Temperature heating water", VaadinIcon.FIRE, "row.heating-water");
         tankRow(card, screens, "Tank measurement 2", "Heating water flow", VaadinIcon.ARROWS_LONG_RIGHT,
@@ -397,7 +450,7 @@ class Dashboard extends Div {
 
     /** A value from the tank pages; their labels take two lines, see {@link #under}. */
     private void tankRow(Div card, Map<String, Screen> screens, String page, String label, VaadinIcon icon, String key) {
-        Optional.ofNullable(screens.get(page)).flatMap(s -> under(s, label))
+        menu(Optional.ofNullable(screens.get(page)).flatMap(s -> under(s, label)))
                 .ifPresent(v -> card.add(row(icon, getTranslation(key), v)));
     }
 
@@ -423,20 +476,20 @@ class Dashboard extends Div {
         }
         var card = card(getTranslation("card.boiler"), boilerIcon(), "boiler");
         below(boiler, "Status").ifPresent(s -> {
-            card.add(chip(VaadinIcon.POWER_OFF, word(s)));
+            card.add(chip(VaadinIcon.POWER_OFF, menu(word(s))));
             card.setClassName("on", s.equals("On")); // the flame only flickers while the boiler burns
         });
         numbers(boiler, "bar").stream().findFirst()
-                .ifPresent(p -> card.add(gauge(p.text(), number(p.text()), 0, 3, getTranslation("gauge.pressure"), "#2563eb")));
+                .ifPresent(p -> card.add(gauge(menu(p.text()), number(p.text()), 0, 3, getTranslation("gauge.pressure"), "#2563eb")));
         // flow at the top, return below
-        live("temperature.boiler_flow", boiler, "°C").or(() -> layer(boiler, "°C", 2, 0))
+        live("temperature.boiler_flow", boiler, "°C").or(() -> menu(layer(boiler, "°C", 2, 0)))
                 .ifPresent(t -> card.add(row(VaadinIcon.ARROW_UP, getTranslation("row.flow"), t)));
-        live("temperature.boiler_return", boiler, "°C").or(() -> layer(boiler, "°C", 2, 1))
+        live("temperature.boiler_return", boiler, "°C").or(() -> menu(layer(boiler, "°C", 2, 1)))
                 .ifPresent(t -> card.add(row(VaadinIcon.ARROW_DOWN, getTranslation("row.return"), t)));
         Screen meter = screens.get("Boiler meter");
         if (meter != null) {
-            var hours = live("boiler.operating.hours", meter, "h").or(() -> beside(meter, "boilers"));
-            var starts = live("boiler.starts", meter, "").or(() -> beside(meter, "starts"));
+            var hours = live("boiler.operating.hours", meter, "h").or(() -> menu(beside(meter, "boilers")));
+            var starts = live("boiler.starts", meter, "").or(() -> menu(beside(meter, "starts")));
             hours.ifPresent(v -> {
                 var row = row(VaadinIcon.HOURGLASS, getTranslation("row.operating-hours"), v);
                 count(v).map(h -> duration(h, (key, n) -> getTranslation(key, n))).filter(d -> !d.isEmpty())
@@ -450,7 +503,8 @@ class Dashboard extends Div {
             starts.ifPresent(v -> card.add(row(VaadinIcon.RECYCLE, getTranslation("row.starts"), v)));
             hours.flatMap(HeatingValues::count).ifPresent(h -> starts.flatMap(HeatingValues::count).filter(s -> s > 0)
                     .ifPresent(s -> card.add(row(VaadinIcon.TIMER, getTranslation("row.per-start"),
-                            perStart(h, s, Locale.ROOT)))));
+                            isMenu(hours.get()) || isMenu(starts.get()) ? menu(perStart(h, s, Locale.ROOT))
+                                    : perStart(h, s, Locale.ROOT)))));
             startsWithin(history, Duration.ofDays(1)).ifPresent(n -> card.add(
                     row(VaadinIcon.CALENDAR_CLOCK, getTranslation("row.starts-day"), Long.toString(n))));
             startsWithin(history, Duration.ofDays(7)).ifPresent(n -> card.add(
@@ -603,16 +657,21 @@ class Dashboard extends Div {
     /** A 270° ring filled from {@code min} to {@code max}, with the value in the middle and the scale at its ends. */
     private Component gauge(String value, double number, double min, double max, String caption,
             String color) {
-        var ring = new Div(new Span(localized(value)), scaleEnd("gauge-min", min), scaleEnd("gauge-max", max), new Span(caption));
+        var ring = new Div(shown(value), scaleEnd("gauge-min", min), scaleEnd("gauge-max", max), shown(caption));
         ring.addClassName("gauge");
         ring.getElement().setAttribute("role", "meter")
                 .setAttribute("aria-valuemin", String.valueOf(min))
                 .setAttribute("aria-valuemax", String.valueOf(max))
                 .setAttribute("aria-valuenow", String.valueOf(number))
-                .setAttribute("aria-valuetext", localized(value));
+                .setAttribute("aria-valuetext", spoken(value) + (isMenu(caption) ? ", " + spoken(caption) : ""));
         ring.getStyle().set("--p", String.format(Locale.ROOT, "%.3f", clamp((number - min) / (max - min))))
                 .set("--c", color);
         return ring;
+    }
+
+    /** A value as screen readers hear it: an asterisk is read out as what it means. */
+    private String spoken(String value) {
+        return localized(strip(value)) + (isMenu(value) ? " (" + getTranslation("menu.mark") + ")" : "");
     }
 
     /** shortcut: whole numbers only, enough while every scale starts and ends on one */
@@ -623,22 +682,22 @@ class Dashboard extends Div {
     }
 
     private Div row(VaadinIcon icon, String label, String value) {
-        var row = new Div(icon.create(), new Span(label), new Span(localized(value)));
+        var row = new Div(icon.create(), new Span(label), shown(value));
         row.addClassName("value-row");
         return row;
     }
 
     /** A value side by side with others on one line; the label may be empty. */
     private Component fact(VaadinIcon icon, String label, String value) {
-        var text = new Span(localized(value));
+        var text = shown(value);
         text.addClassName("value");
         var fact = label.isEmpty() ? new Span(icon.create(), text) : new Span(icon.create(), new Span(label), text);
         fact.addClassName("fact");
         return fact;
     }
 
-    private static Component chip(VaadinIcon icon, String text) {
-        var chip = new Span(icon.create(), new Span(text));
+    private Component chip(VaadinIcon icon, String text) {
+        var chip = new Span(icon.create(), shown(text));
         chip.addClassName("chip");
         return chip;
     }
@@ -666,7 +725,7 @@ class Dashboard extends Div {
     }
 
     /** A 24 h bar coloured by mode; before the first switching time the last mode of the day still applies. */
-    private static Component timeline(String what, String days, Program program) {
+    private static Component timeline(Span label, Program program) {
         var bar = new Div();
         bar.addClassName("timeline-bar");
         List<Switch> s = program.switches();
@@ -685,7 +744,6 @@ class Dashboard extends Div {
         Tooltip.forComponent(bar).setText(s.stream()
                 .map(x -> String.format("%d:%02d %s", x.minute() / 60, x.minute() % 60, x.mode()))
                 .collect(Collectors.joining(", ")));
-        var label = new Span(what + " · " + days);
         var scale = new Div(new Span("0"), new Span("6"), new Span("12"), new Span("18"), new Span("24"));
         scale.addClassName("timeline-scale");
         var timeline = new Div(label, bar, scale);
