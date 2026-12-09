@@ -197,6 +197,11 @@ class HeatingPage {
         return tooltip == null ? null : tooltip.getText();
     }
 
+    /** The hover text of the line that says how often the menus are read (countdown, stale rule, retry). */
+    String everyTooltip() {
+        return window.findSpan().withClassName("every").component().getTitle().orElse("");
+    }
+
     /** Read now's tooltip text, or null without one. */
     String readNowTooltip() {
         var tooltip = window.findButton().withClassName("read-now").component().getTooltip();

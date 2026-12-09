@@ -995,7 +995,10 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     box-shadow: 0 18px 50px var(--shadow-color);
 }
 
-.screen-view .bar.live { --accent: #16a34a; }
+/* blue idle, green this tab has control, red someone else has it, amber trouble with the controller */
+.screen-view .bar { --accent: #2563eb; }
+.screen-view .bar.mine { --accent: #16a34a; }
+.screen-view .bar.other { --accent: #dc2626; }
 .screen-view .bar.warn { --accent: #eab308; }
 
 /* the control part loses its own card look */

@@ -228,9 +228,11 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         // it is (the last session event while it walks the menus); a busy or unreachable controller says so instead
         status.bindText(Signal.computed(() -> {
             Status s = session.status().get();
-            String state = getTranslation(s == Status.CONNECTED ? "status.short.live"
-                    : s == Status.BUSY || s == Status.UNREACHABLE ? "status.short.error" : "status.short.idle");
-            String detail = switch (session.phase().get()) {
+            Phase phase = session.phase().get();
+            // busy while anybody has control (this tab too) or a reading runs; the colour says whose it is
+            String state = getTranslation(s == Status.BUSY || s == Status.UNREACHABLE ? "status.short.error"
+                    : holder.get() != null || phase != Phase.IDLE ? "status.short.busy" : "status.short.idle");
+            String detail = switch (phase) {
                 // 5 % steps: every viewer gets this text pushed, the exact percent changed ~2x a second on the Pi Zero
                 case LOADING -> getTranslation("reading.loading", Math.max(0, session.upload().get()) / 5 * 5);
                 case READING -> {
@@ -323,12 +325,15 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         live.bindVisible(session.live().map(Objects::nonNull));
         live.setTitle(getTranslation("live.tip"));
         // what the dashboard's asterisks mean: only shown while there are live values to set them apart from
-        var menuNote = new Span(getTranslation("menu.note", span(session.tourEvery())));
+        var menuNote = new Span(getTranslation("menu.note"));
         menuNote.addClassName("menu-note");
         menuNote.bindVisible(session.live().map(LiveValues::fresh));
-        String every = getTranslation("tour.every", span(session.tourEvery()), span(session.readDelay()),
-                span(session.liveStaleFor()));
+        String every = getTranslation("tour.every", span(session.tourEvery()));
         var everyText = new Span();
+        everyText.addClassName("every");
+        // the details are for the desktop: a phone has no hover
+        everyText.setTitle(getTranslation("tour.details", span(session.tourEvery()), span(session.readDelay()),
+                span(session.liveStaleFor())));
         everyText.bindText(session.live().map(l -> LiveValues.fresh(l) ? getTranslation("live.every") + " " + every : every));
         var tourInfo = new Span(everyText, last, live, menuNote);
         tourInfo.addClassName("tour-info");
@@ -370,8 +375,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         readNow.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
         readNow.setAriaLabel(getTranslation("header.read-now"));
         // accessibleDisabledButtons shows the tooltip on the disabled button too
+        // none while someone has control: the button is off and the status text says why
         Signal.effect(readNow, () -> readNow.setTooltipText(reading.get() ? getTranslation("reading.busy")
-                : blocked != null ? blocked : getTranslation("header.read-now")));
+                : blocked != null ? blocked
+                : holder.get() != null ? null : getTranslation("header.read-now")));
         readNow.bindEnabled(Signal.computed(() -> holder.get() == null && !reading.get() && blocked == null));
         readNow.getElement().getClassList().bind("busy", reading);
 
@@ -412,11 +419,12 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         toggle.addClassName("toggle");
         toggle.addThemeVariants(ButtonVariant.PRIMARY);
         toggle.bindEnabled(holder.map(h -> blocked == null && (h == null || me.equals(h))));
-        if (blocked != null) {
-            toggle.setTooltipText(blocked);
-        } else if (!EditLock.callerIsAdmin()) {
-            toggle.setTooltipText(getTranslation("lock.admin-tip"));
-        }
+        // no tooltip while someone else has control: the button is off and the status text says why
+        Signal.effect(toggle, () -> {
+            var h = holder.get();
+            toggle.setTooltipText(blocked != null ? blocked
+                    : h == null && !EditLock.callerIsAdmin() ? getTranslation("lock.admin-tip") : null);
+        });
         var lanNote = new Span(getTranslation("lock.lan"));
         lanNote.addClassName("lan-note");
         lanNote.setVisible(lan);
@@ -462,6 +470,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         bar.getElement().getClassList().bind("live", session.status().map(st -> st == Status.CONNECTED));
         bar.getElement().getClassList().bind("warn",
                 session.status().map(st -> st == Status.BUSY || st == Status.UNREACHABLE));
+        // the colour: blue idle, green this tab has control, red someone else (a reading by the app itself is not a person)
+        bar.getElement().getClassList().bind("mine", editing);
+        bar.getElement().getClassList().bind("other",
+                holder.map(h -> h != null && !me.equals(h) && !ControllerSession.TOUR.equals(h)));
         var header = new Div(bar);
         header.addClassName("header");
 
