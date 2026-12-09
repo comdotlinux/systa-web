@@ -87,8 +87,11 @@ while the unit is active.
 
 `scripts/pi-deploy-image.sh` on the laptop. It waits until the app is idle (max 15 min), deploys tag `git-<sha>`
 (`-dirty` with uncommitted changes) and rolls back to the previous tag from `/opt/systa-web/.env` when the new one does
-not answer within 120 s. `docker compose ... ps` shows the running tag. Old images stay in the registry and in Kiri's
-store (a few MB each; nothing is pruned).
+not answer within 120 s. `docker compose ... ps` shows the running tag. After a good deploy the script keeps the running tag and the 4 newest others in the registry, removes the rest
+and garbage-collects their layers (`prune_registry`; it warns above 5 GB). This needs
+`REGISTRY_STORAGE_DELETE_ENABLED=true` on the registry: copy `compose.yml` to `/opt/systa-web/` and run
+`sudo docker compose -f /opt/systa-web/compose.yml up -d registry` (recreates only the registry). Old images stay in
+Kiri's store (a few MB each; nothing is pruned there).
 
 ## Revert to systemd
 

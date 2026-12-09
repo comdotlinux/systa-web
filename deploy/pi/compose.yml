@@ -33,6 +33,9 @@ services:
   registry:
     image: registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
     restart: unless-stopped
+    environment:
+      # Lets the deploy script remove old tags.
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
     # Loopback only: the laptop pushes through an ssh tunnel, nobody else reaches it.
     ports:
       - "127.0.0.1:5000:5000"

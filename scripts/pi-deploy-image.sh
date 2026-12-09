@@ -89,8 +89,43 @@ answers() {
     return 1
 }
 
+# After a good deploy: keep the running tag and the 4 newest others in the registry, remove the rest, then
+# garbage-collect their layers. Needs REGISTRY_STORAGE_DELETE_ENABLED=true (deploy/pi/compose.yml).
+KEEP_OTHERS=4
+prune_registry() {
+    local reg=http://127.0.0.1:5000 repo=systa-web data=/var/lib/systa-registry
+    local accept='application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json'
+    digest() { curl -fsSI -H "Accept: $accept" "$reg/v2/$repo/manifests/$1" | tr -d '\r' | sed -n 's/^[Dd]ocker-[Cc]ontent-[Dd]igest: //p'; }
+    # Tags newest first, by the mtime of each tag's link file (readable by root only).
+    local tags kept=" $1 " old=() t
+    tags=$(sudo sh -c "stat -c '%Y %n' $data/docker/registry/v2/repositories/$repo/_manifests/tags/*/current/link" \
+        | sort -rn | awk '{n = split($2, a, "/"); print a[n-2]}')
+    local others=0
+    for t in $tags; do
+        [[ $t == "$1" ]] && continue
+        if ((others < KEEP_OTHERS)); then kept+="$t "; others=$((others + 1)); else old+=("$t"); fi
+    done
+    local keptdigests=" " d
+    for t in $kept; do keptdigests+="$(digest "$t") "; done
+    local removed=0
+    for t in "${old[@]}"; do
+        d=$(digest "$t")
+        if [[ $keptdigests == *" $d "* ]]; then echo "Registry: $t shares its manifest with a kept tag; left alone."; continue; fi
+        echo "Registry: removing $t"
+        curl -fsS -X DELETE "$reg/v2/$repo/manifests/$d" && removed=$((removed + 1))
+    done
+    if ((removed > 0)); then
+        sudo docker compose -f "$dir/compose.yml" exec -T registry registry garbage-collect --delete-untagged /etc/docker/registry/config.yml
+    fi
+    local used
+    used=$(sudo du -sm "$data" | cut -f1)
+    echo "Registry: kept$kept(${used} MB used)."
+    ((used <= 5120)) || echo "WARNING: registry data is over 5 GB." >&2
+}
+
 if start "$tag" && answers; then
     echo "Deployed $tag (was ${previous:-none})."
+    prune_registry "$tag" || echo "Registry clean-up failed; the deploy itself is fine." >&2
     exit 0
 fi
 echo "Deploy of $tag failed." >&2
