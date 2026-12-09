@@ -1,7 +1,9 @@
 package io.github.comdotlinux;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
+import com.vaadin.flow.signals.shared.SharedValueSignal;
 import com.vaadin.flow.spring.SpringServlet;
 import io.github.comdotlinux.stouch.ControllerSession;
 import io.github.comdotlinux.stouch.LiveValues;
@@ -111,6 +113,24 @@ class ContainerAccessTest {
                 .doesNotContain("href=\"/signin/");
         assertThat(get("/admin", null).statusCode()).isEqualTo(403);
         assertThat(get("/anmelden", null).body()).doesNotContain("<html lang=\"de\" class=\"admin\">", "href=\"/elevate/");
+    }
+
+    @Test
+    void the_busy_endpoint_answers_loopback_without_a_jwt_and_refuses_what_cloudflared_sends() throws Exception {
+        when(session.phase()).thenReturn(
+                new SharedValueSignal<>(ControllerSession.Phase.IDLE).asReadonly());
+        when(session.retryPending()).thenReturn(
+                new SharedValueSignal<>(false).asReadonly());
+        when(session.readsIn()).thenReturn(
+                new SharedValueSignal<>(-1L).asReadonly());
+
+        var response = get(BusyEndpoint.PATH, null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("idle");
+        // the tunnel's request: loopback too, but with the JWT Cloudflare adds
+        var tunneled = get(BusyEndpoint.PATH, CloudflareTokens.viewer("bob@example.com"));
+        assertThat(tunneled.statusCode()).isEqualTo(404);
+        assertThat(tunneled.body()).doesNotContain("idle", "busy");
     }
 
     @Test
