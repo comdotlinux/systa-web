@@ -371,20 +371,32 @@ class HeatingPage {
                 .map(c -> c.getElement().getText()).findFirst().orElse("");
     }
 
-    /** The fault lines of the card with this theme class, such as "No fault" or "Fault E12". */
-    java.util.List<String> faultLines(String theme) {
-        return faultLines(window, theme).map(row -> row.getChildren().map(c -> c.getElement().getTextRecursively())
+    /** The fault badges in the title row of the card with this theme class, such as "No fault" or "Fault E12". */
+    java.util.List<String> faultBadges(String theme) {
+        return faultBadges(window, theme).map(badge -> badge.getChildren().map(c -> c.getElement().getTextRecursively())
                 .filter(t -> !t.isEmpty()).collect(java.util.stream.Collectors.joining(" "))).toList();
     }
 
-    /** Whether the card with this theme class shows a fault line as a warning. */
+    /** Whether the card with this theme class shows a fault badge as a warning. */
     boolean warnsOfAFault(String theme) {
-        return faultLines(window, theme).anyMatch(row -> row.getElement().getClassList().contains("warning"));
+        return faultBadges(window, theme).anyMatch(badge -> badge.getElement().getClassList().contains("warning"));
     }
 
-    private static Stream<Component> faultLines(BrowserlessUIContext window, String theme) {
+    /** How often a text shows anywhere in the card with this theme class, title row included. */
+    long timesInCard(String theme, String text) {
+        return window.findDiv().withClassName(theme).components().stream()
+                .flatMap(HeatingPage::withDescendants)
+                .filter(c -> c.getChildren().findAny().isEmpty() && text.equals(c.getElement().getText())).count();
+    }
+
+    private static Stream<Component> withDescendants(Component c) {
+        return Stream.concat(Stream.of(c), c.getChildren().flatMap(HeatingPage::withDescendants));
+    }
+
+    private static Stream<Component> faultBadges(BrowserlessUIContext window, String theme) {
         return window.findDiv().withClassName(theme).components().stream().flatMap(Component::getChildren)
-                .filter(c -> c.getElement().getClassList().contains("fault-line"));
+                .filter(c -> c.getElement().getClassList().contains("card-head")).flatMap(Component::getChildren)
+                .filter(c -> c.getElement().getClassList().contains("fault-badge"));
     }
 
     /** Whether the card with this theme class is marked read in the running reading: its arrow no longer spins. */
