@@ -77,8 +77,7 @@ class OtlpExportTest {
                 "MANAGEMENT_OTLP_METRICS_EXPORT_URL", "https://otlp.example.invalid/otlp/v1/metrics",
                 "MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION", "Basic dGVzdDp0ZXN0")).run(context -> {
                     var registry = context.getBean(MeterRegistry.class);
-                    var session = new ControllerSession(new EditLock(), "", Duration.ofHours(3), Duration.ofHours(1),
-                            Duration.ZERO, "", registry);
+                    var session = new ControllerSession(new EditLock(), "", Duration.ofHours(3), Duration.ZERO, "", registry);
                     session.gauges(HeatingValues.from(HeatingValuesTest.READING));
                     context.getBean(OtlpMeterRegistry.class).close(); // publishes once, to the recording sender
                     // gauges hold the session weakly: without this a GC before the push made them NaN (CI, 2026-12-07)

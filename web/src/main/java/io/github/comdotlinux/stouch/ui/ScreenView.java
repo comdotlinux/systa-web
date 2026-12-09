@@ -140,18 +140,6 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         whenAttached(ui -> {
             var viewer = session.addViewer();
-            // only a visible page asks for a stale-values reading; the page reports every change
-            var visibility = getElement().addEventListener("systa-visible",
-                    e -> viewer.visible(e.getEventData().path("event.detail.v").asBoolean(false)))
-                    .addEventData("event.detail.v");
-            getElement().executeJs("""
-                    if (this._systaReport) { document.removeEventListener('visibilitychange', this._systaReport); }
-                    const report = this._systaReport = () => {
-                        if (!this.isConnected) { document.removeEventListener('visibilitychange', report); return; }
-                        this.dispatchEvent(new CustomEvent('systa-visible', { detail: { v: document.visibilityState === 'visible' } }));
-                    };
-                    document.addEventListener('visibilitychange', report);
-                    report();""");
             // the browser remembers language and theme; German and light until chosen otherwise
             getElement().executeJs(PLATFORM + "return [localStorage.getItem('systa.lang'), "
                     + "localStorage.getItem('systa.theme'), platform, localStorage.getItem('systa.name-asked')]")
@@ -166,7 +154,6 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                         nameAsked(stored[3] != null);
                     });
             return () -> {
-                visibility.remove();
                 viewer.remove();
                 lock.release(me); // a closed tab must not keep the lock until it expires
             };
@@ -334,7 +321,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                         .format(l.at()))));
         live.bindVisible(session.live().map(Objects::nonNull));
         live.setTitle(getTranslation("live.tip"));
-        var tourInfo = new Span(new Span(getTranslation("tour.every", span(session.tourEvery()), span(session.freshFor()))), last, live);
+        var tourInfo = new Span(new Span(getTranslation("tour.every", span(session.tourEvery()))), last, live);
         tourInfo.addClassName("tour-info");
 
         var lang = new Button(getLocale().getLanguage().equals("en") ? "DE" : "EN", e -> {

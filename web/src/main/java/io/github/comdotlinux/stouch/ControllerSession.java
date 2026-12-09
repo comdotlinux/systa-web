@@ -156,7 +156,8 @@ public class ControllerSession {
     private final SharedValueSignal<Integer> upload = new SharedValueSignal<>(-1);
     // a failed reading is repeated within a minute: the status line shows the log until it starts
     private final SharedValueSignal<Boolean> retryPending = new SharedValueSignal<>(false);
-    // whole seconds until a page-open reading starts, -1 when none is waiting (also while someone has control)
+    // whole seconds until a scheduled reading starts while a page is open, -1 when none is waiting (also while someone
+    // has control)
     private final SharedValueSignal<Long> readsIn = new SharedValueSignal<>(-1L);
     private final SharedValueSignal<Phase> phase = new SharedValueSignal<>(Phase.IDLE);
     // when the running reading started, null while none runs: a card is read once all its screens are newer
@@ -184,11 +185,9 @@ public class ControllerSession {
     private final AtomicInteger viewers = new AtomicInteger();
     // a page reload drops the viewer for a moment: don't disconnect (and restart the font upload) for that
     private volatile Instant lastViewerLeft = Instant.EPOCH;
-    // open pages that are visible (Page Visibility API): only these start a page-open reading
-    private final AtomicInteger visibleViewers = new AtomicInteger();
-    // when the page-open reading planned by a visible page starts; once set it always ends in a reading
+    // when the scheduled reading starts after its countdown (a page was open); once set it always ends in a reading
     private volatile Instant plannedStart;
-    // when a failed reading is repeated: set when it fails with a page open and stale values, dropped when nobody views
+    // when a failed reading is repeated: set when it fails with a page open, dropped when nobody views
     private volatile Instant retryAt;
     // the last session events (connect, readings, failures) for the log dialog, newest last
     private final SharedValueSignal<List<String>> events = new SharedValueSignal<>(List.of(), new TypeReference<>() {
@@ -204,8 +203,7 @@ public class ControllerSession {
     private byte[] resources = new byte[0];
     private int resourcesChecksum;
     private final Duration tourEvery;
-    private final Duration freshFor;
-    /** How long a page-open reading waits, so an admin can take control first. */
+    /** How long a scheduled reading waits while a page is open, so an admin can take control first. */
     private final Duration readDelay;
     private MenuTour tour;
     // when the last reading ended, complete or not, and whether it failed; worker thread only
@@ -224,8 +222,7 @@ public class ControllerSession {
     private int runFailures; // failed attempts at runSection
     private int menuFailures; // attempts in a row that stopped before the main menu
     private final List<String> runSkipped = new ArrayList<>();
-    // the last run ended with skipped sections or without reaching the main menu: no page-open reading or retry until
-    // the schedule or Read now
+    // the last run ended with skipped sections or without reaching the main menu: it does not count as complete
     private boolean runSkippedSome;
     private int uploadLogged;
 
@@ -248,12 +245,10 @@ public class ControllerSession {
     private final Set<String> registered = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public ControllerSession(EditLock lock, @Value("${stouch.record-dir:}") String recordDir,
-            @Value("${stouch.tour-every:2h}") Duration tourEvery, @Value("${stouch.fresh-for:1h}") Duration freshFor,
-            @Value("${stouch.read-delay:2m}") Duration readDelay,
+            @Value("${stouch.tour-every:2h}") Duration tourEvery, @Value("${stouch.read-delay:2m}") Duration readDelay,
             @Value("${stouch.values-file:}") String valuesFile, MeterRegistry registry) {
         this.lock = lock;
         this.tourEvery = tourEvery;
-        this.freshFor = freshFor;
         this.readDelay = readDelay;
         this.recordDir = recordDir.isBlank() ? null : Path.of(recordDir);
         this.valuesFile = valuesFile.isBlank() ? null : Path.of(valuesFile);
@@ -311,35 +306,14 @@ public class ControllerSession {
         loadMeters(Instant.now());
     }
 
-    /** An open page: counted until removed, and hidden until the page reports that it is visible. */
-    public interface Viewer extends Registration {
-        /** Whether the page is visible (Page Visibility API); hidden pages don't start a page-open reading. */
-        void visible(boolean visible);
-    }
-
-    /** Counts a viewer until the returned registration is removed. */
-    public Viewer addViewer() {
+    /** Counts an open page until the returned registration is removed. */
+    public Registration addViewer() {
         viewers.incrementAndGet();
-        var visible = new java.util.concurrent.atomic.AtomicBoolean(false);
-        var removed = new java.util.concurrent.atomic.AtomicBoolean(false);
-        return new Viewer() {
-            @Override
-            public void visible(boolean now) {
-                if (!removed.get() && visible.getAndSet(now) != now) {
-                    visibleViewers.addAndGet(now ? 1 : -1);
-                }
-            }
-
-            @Override
-            public void remove() {
-                if (removed.getAndSet(true)) {
-                    return;
-                }
+        var removed = new AtomicBoolean(false);
+        return () -> {
+            if (!removed.getAndSet(true)) {
                 lastViewerLeft = Instant.now();
                 viewers.decrementAndGet();
-                if (visible.getAndSet(false)) {
-                    visibleViewers.decrementAndGet();
-                }
             }
         };
     }
@@ -371,7 +345,7 @@ public class ControllerSession {
         return retryPending.asReadonly();
     }
 
-    /** Seconds until a reading started by opening the page begins, -1 when none is waiting. */
+    /** Seconds until a scheduled reading begins while a page is open, -1 when none is waiting. */
     public Signal<Long> readsIn() {
         return readsIn.asReadonly();
     }
@@ -410,11 +384,6 @@ public class ControllerSession {
     /** How often the menu tour reads the values, also while nobody views the page. */
     public Duration tourEvery() {
         return tourEvery;
-    }
-
-    /** Values younger than this are not read again when someone opens the page. */
-    public Duration freshFor() {
-        return freshFor;
     }
 
     /** When the last menu tour finished, as HH:mm; empty before the first. */
@@ -602,18 +571,13 @@ public class ControllerSession {
     }
 
     private boolean readingDue(Instant now) {
-        return readNowAsked || readingDue(now, tourEnded, tourEvery, plannedStart, retryAt);
-    }
-
-    private boolean stale(Instant now) {
-        return readAt == null || !now.isBefore(readAt.plus(freshFor));
+        return readNowAsked || readingDue(now, tourEnded, tourEvery, viewed(now), plannedStart, retryAt);
     }
 
     /**
-     * A visible page with stale values plans a reading {@code readDelay} from now (an admin can take control first).
-     * A planned reading always happens, whatever the pages do meanwhile; it is dropped when the values are fresh or
-     * a reading runs. No countdown starts while a retry of a failed reading is planned, nor after a run that skipped
-     * sections: only the schedule or Read now reads again then.
+     * When the scheduled reading is due while a page is open and nobody has control, it starts {@code readDelay} from
+     * now (an admin can take control first). A planned reading always happens, whatever the pages do meanwhile; it is
+     * dropped when a reading runs or Read now asks for one at once. Opening a page starts no reading.
      */
     void planCountdown(Instant now) {
         if (tour != null) {
@@ -621,10 +585,10 @@ public class ControllerSession {
         } else if (retryAt != null && !viewed(now)) {
             retryAt = null; // a retry is only for someone watching
         }
-        if (tour != null || !stale(now)) {
+        if (tour != null || readNowAsked) {
             plannedStart = null;
-        } else if (plannedStart == null && retryAt == null && !runSkippedSome && lock.holder().peek() == null
-                && visibleViewers.get() > 0) {
+        } else if (plannedStart == null && station == null && lock.holder().peek() == null && viewed(now)
+                && !now.isBefore(tourEnded.plus(tourEvery))) { // connected already: the reading goes on
             plannedStart = now.plus(readDelay);
         }
     }
@@ -643,12 +607,14 @@ public class ControllerSession {
     }
 
     /**
-     * Every reading locks the official app out for a minute or two, so: every {@code every} also with nobody
-     * watching; a page-open reading at {@code planned}; a failed reading again at {@code retryAt} (both null: none).
+     * Every reading locks the official app out for a minute or two, so: every {@code every}, at once with nobody
+     * watching ({@code viewed} false), else at the end of its countdown at {@code planned}; a failed reading again at
+     * {@code retryAt} (both null: none).
      */
-    static boolean readingDue(Instant now, Instant tourEnded, Duration every, Instant planned, Instant retryAt) {
-        return !now.isBefore(tourEnded.plus(every)) || planned != null && !now.isBefore(planned)
-                || retryAt != null && !now.isBefore(retryAt);
+    static boolean readingDue(Instant now, Instant tourEnded, Duration every, boolean viewed, Instant planned,
+            Instant retryAt) {
+        boolean scheduled = planned != null ? !now.isBefore(planned) : !viewed && !now.isBefore(tourEnded.plus(every));
+        return scheduled || retryAt != null && !now.isBefore(retryAt);
     }
 
     /** Walks the value screens when a reading is due and nobody holds the edit lock. */
@@ -709,7 +675,7 @@ public class ControllerSession {
 
     /**
      * Starts walking the menus if the tour gets the edit lock. The schedule, Read now, or no open run start a new run
-     * with every section; otherwise (a retry, a page-open reading) the open run goes on where it stopped.
+     * with every section; otherwise (a retry) the open run goes on where it stopped.
      * Package-private for tests, which have no controller.
      */
     void startTour(Instant now) {
@@ -835,7 +801,7 @@ public class ControllerSession {
                 event("Did not reach the main menu in " + MENU_ATTEMPTS
                         + " attempts; read again at the next scheduled reading or Read now");
             }
-            if (!runOver && viewed(now) && stale(now) && lock.holder().peek() == null) {
+            if (!runOver && viewed(now) && lock.holder().peek() == null) {
                 retryAt = now.plus(TOUR_RETRY);
                 event("Reading again in 1 minute from \"" + MenuTour.sectionName(runSection) + "\"");
             }
