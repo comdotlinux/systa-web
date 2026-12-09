@@ -191,7 +191,7 @@ class ControllerSessionTest {
     }
 
     @Test
-    void a_page_open_countdown_still_reads_when_the_page_closed_and_a_page_left_open_plans_only_once() {
+    void a_page_open_countdown_still_reads_when_the_page_closed() {
         var s = staleSession();
         var now = Instant.now();
         var page = s.addViewer();
@@ -200,11 +200,96 @@ class ControllerSessionTest {
         s.planCountdown(now.plusSeconds(30));
 
         assertThat(s.phaseAt(now.plusSeconds(150))).isEqualTo(Phase.CONNECTING);
+    }
 
-        var open = staleSession();
-        open.addViewer();
-        open.planCountdown(now, true); // connected already: at once
-        assertThat(open.phaseAt(now)).isEqualTo(Phase.CONNECTING);
+    @Test
+    void a_page_opened_while_connected_reads_at_once() {
+        var s = staleSession();
+        var now = Instant.now();
+        s.addViewer();
+        s.planCountdown(now, true);
+
+        assertThat(s.phaseAt(now)).isEqualTo(Phase.CONNECTING);
+    }
+
+    @Test
+    void a_page_left_open_plans_only_once_after_the_reading_completed() {
+        var s = staleSession();
+        var now = Instant.now();
+        s.addViewer();
+        s.planCountdown(now);
+        assertThat(s.countdown(now)).isEqualTo(119);
+
+        s.startTour(now.plusSeconds(121));
+        s.planCountdown(now.plusSeconds(122));
+        s.endTour(now.plusSeconds(180), null, null);
+        s.planCountdown(now.plusSeconds(181));
+
+        assertThat(s.countdown(now.plusSeconds(181))).isEqualTo(-1);
+        assertThat(s.phaseAt(now.plus(Duration.ofMinutes(30)))).isEqualTo(Phase.IDLE);
+    }
+
+    @Test
+    void after_a_start_the_live_values_get_5_minutes_to_arrive_before_an_opened_page_reads_the_menus() {
+        var lockOf = new EditLock();
+        var s = new ControllerSession(lockOf, "", Duration.ofHours(6), Duration.ofMinutes(2), Duration.ofMinutes(5),
+                true, "", new SimpleMeterRegistry());
+        var now = Instant.now();
+        s.startTour(now.minus(Duration.ofHours(3)));
+        s.endTour(now.minus(Duration.ofHours(3)), null, null); // menus read 3 h ago, no live round yet
+
+        s.addViewer();
+        s.planCountdown(now);
+
+        assertThat(s.countdown(now)).isEqualTo(-1);
+    }
+
+    @Test
+    void a_page_opened_while_someone_has_control_reads_the_menus_once_they_let_go() {
+        var s = staleSession();
+        var now = Instant.now();
+        EditLockTest.callerHasRoles("ROLE_ADMIN");
+        assertThat(sharedLock.acquire("alice")).isTrue();
+
+        s.addViewer();
+        s.planCountdown(now);
+        assertThat(s.countdown(now)).isEqualTo(-1);
+
+        sharedLock.release("alice");
+        s.planCountdown(now.plusSeconds(10));
+        assertThat(s.countdown(now.plusSeconds(10))).isEqualTo(119);
+    }
+
+    @Test
+    void a_reading_that_failed_less_than_5_minutes_ago_is_not_tried_again_on_opening_a_page() {
+        var s = staleSession();
+        var now = Instant.now();
+        s.startTour(now.minus(Duration.ofMinutes(2)));
+        s.endTour(now.minus(Duration.ofMinutes(2)), "the screen did not settle", TANK_READ); // nobody watched
+
+        s.addViewer();
+        s.planCountdown(now);
+        assertThat(s.countdown(now)).isEqualTo(-1);
+    }
+
+    @Test
+    void a_planned_retry_is_not_doubled_by_opening_a_page() {
+        // values count as old at once (live-stale-for 0), so only the retry guard keeps the page from planning
+        var s = new ControllerSession(new EditLock(), "", Duration.ofHours(6), Duration.ofMinutes(2), Duration.ZERO,
+                false, "", new SimpleMeterRegistry());
+        var now = Instant.now();
+        s.startTour(now.minus(Duration.ofHours(3)));
+        s.endTour(now.minus(Duration.ofHours(3)), null, null);
+        s.addViewer();
+        s.startTour(now);
+        s.endTour(now, "the screen did not settle", TANK_READ);
+        assertThat(s.retryPending().peek() || lastEvent(s).contains("Reading again in 1 minute")).isTrue();
+
+        s.planCountdown(now.plusSeconds(1));
+
+        assertThat(s.countdown(now.plusSeconds(1))).isEqualTo(-1);
+        assertThat(s.phaseAt(now.plusSeconds(30))).isEqualTo(Phase.IDLE);
+        assertThat(s.phaseAt(now.plusSeconds(61))).isEqualTo(Phase.CONNECTING); // the retry
     }
 
     @Test

@@ -208,8 +208,8 @@ public class ControllerSession {
     private final Duration liveStaleFor;
     // when the last live round arrived, kept after the live values turned stale; null before the first
     private volatile Instant liveAt;
-    // a page opened since the last tick: it may plan a reading when the newest values are old
-    private volatile boolean pageOpened;
+    // a page opened since the worker last looked: it may plan a reading when the newest values are old
+    private final AtomicBoolean pageOpened = new AtomicBoolean();
     /** How long a scheduled reading waits while a page is open, so an admin can take control first. */
     private final Duration readDelay;
     private MenuTour tour;
@@ -251,19 +251,21 @@ public class ControllerSession {
     // the keys that have a gauge: each is registered once
     private final Set<String> registered = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /** With the default {@code stouch.live-stale-for}; for tests. */
+    /** With the default {@code stouch.live-stale-for} and no live values; for tests. */
     ControllerSession(EditLock lock, String recordDir, Duration tourEvery, Duration readDelay, String valuesFile,
             MeterRegistry registry) {
-        this(lock, recordDir, tourEvery, readDelay, Duration.ofMinutes(5), valuesFile, registry);
+        this(lock, recordDir, tourEvery, readDelay, Duration.ofMinutes(5), false, valuesFile, registry);
     }
 
     @Autowired
     public ControllerSession(EditLock lock, @Value("${stouch.record-dir:}") String recordDir,
             @Value("${stouch.tour-every:2h}") Duration tourEvery, @Value("${stouch.read-delay:2m}") Duration readDelay,
-            @Value("${stouch.live-stale-for:5m}") Duration liveStaleFor,
+            @Value("${stouch.live-stale-for:5m}") Duration liveStaleFor, @Value("${stouch.live:true}") boolean live,
             @Value("${stouch.values-file:}") String valuesFile, MeterRegistry registry) {
         this.lock = lock;
         this.liveStaleFor = liveStaleFor;
+        // after a start (a deploy) the live values get liveStaleFor to arrive before an opened page reads the menus
+        this.liveAt = live ? Instant.now() : null;
         this.tourEvery = tourEvery;
         this.readDelay = readDelay;
         this.recordDir = recordDir.isBlank() ? null : Path.of(recordDir);
@@ -325,7 +327,7 @@ public class ControllerSession {
     /** Counts an open page until the returned registration is removed. */
     public Registration addViewer() {
         viewers.incrementAndGet();
-        pageOpened = true;
+        pageOpened.set(true);
         var removed = new AtomicBoolean(false);
         return () -> {
             if (!removed.getAndSet(true)) {
@@ -618,12 +620,14 @@ public class ControllerSession {
      * nobody watching, or someone just gave up control) it starts at once: waiting would disconnect, also in the middle
      * of the font upload. A planned reading always happens, whatever the pages do meanwhile; it is dropped when a
      * reading runs or Read now asks for one at once. Opening a page plans the same reading when the newest values
-     * (live or read from the menus) are older than {@code stouch.live-stale-for}; not while a retry is planned, nor
-     * after a run that skipped sections: only the schedule or Read now reads again then.
+     * (live or read from the menus) are older than {@code stouch.live-stale-for} and the last attempt is at least as
+     * old; not while a retry is planned, nor after a run that skipped sections: only the schedule or Read now reads
+     * again then. While someone has control an opened page's mark waits for them to let go.
      */
     void planCountdown(Instant now, boolean connected) {
-        boolean opened = pageOpened;
-        pageOpened = false;
+        // while someone has control the mark waits: the page may still be open when they let go
+        boolean opened = (tour != null || plannedStart != null || lock.holder().peek() == null)
+                && pageOpened.getAndSet(false);
         if (tour != null) {
             retryAt = null; // it fired
         } else if (retryAt != null && !viewed(now)) {
@@ -633,7 +637,8 @@ public class ControllerSession {
             plannedStart = null;
         } else if (plannedStart == null && lock.holder().peek() == null && viewed(now)
                 && (!now.isBefore(tourEnded.plus(tourEvery))
-                        || opened && retryAt == null && !runSkippedSome && valuesOld(now))) {
+                        || opened && retryAt == null && !runSkippedSome && valuesOld(now)
+                                && !now.isBefore(tourEnded.plus(liveStaleFor)))) { // failed runs don't repeat per page
             plannedStart = connected ? now : now.plus(readDelay);
         }
     }
