@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
@@ -203,6 +204,12 @@ public class ControllerSession {
     private byte[] resources = new byte[0];
     private int resourcesChecksum;
     private final Duration tourEvery;
+    /** Values older than this make an opened page read the menus (after the countdown). */
+    private final Duration liveStaleFor;
+    // when the last live round arrived, kept after the live values turned stale; null before the first
+    private volatile Instant liveAt;
+    // a page opened since the worker last looked: it may plan a reading when the newest values are old
+    private final AtomicBoolean pageOpened = new AtomicBoolean();
     /** How long a scheduled reading waits while a page is open, so an admin can take control first. */
     private final Duration readDelay;
     private MenuTour tour;
@@ -244,10 +251,21 @@ public class ControllerSession {
     // the keys that have a gauge: each is registered once
     private final Set<String> registered = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /** With the default {@code stouch.live-stale-for} and no live values; for tests. */
+    ControllerSession(EditLock lock, String recordDir, Duration tourEvery, Duration readDelay, String valuesFile,
+            MeterRegistry registry) {
+        this(lock, recordDir, tourEvery, readDelay, Duration.ofMinutes(5), false, valuesFile, registry);
+    }
+
+    @Autowired
     public ControllerSession(EditLock lock, @Value("${stouch.record-dir:}") String recordDir,
             @Value("${stouch.tour-every:2h}") Duration tourEvery, @Value("${stouch.read-delay:2m}") Duration readDelay,
+            @Value("${stouch.live-stale-for:5m}") Duration liveStaleFor, @Value("${stouch.live:true}") boolean live,
             @Value("${stouch.values-file:}") String valuesFile, MeterRegistry registry) {
         this.lock = lock;
+        this.liveStaleFor = liveStaleFor;
+        // after a start (a deploy) the live values get liveStaleFor to arrive before an opened page reads the menus
+        this.liveAt = live ? Instant.now() : null;
         this.tourEvery = tourEvery;
         this.readDelay = readDelay;
         this.recordDir = recordDir.isBlank() ? null : Path.of(recordDir);
@@ -309,6 +327,7 @@ public class ControllerSession {
     /** Counts an open page until the returned registration is removed. */
     public Registration addViewer() {
         viewers.incrementAndGet();
+        pageOpened.set(true);
         var removed = new AtomicBoolean(false);
         return () -> {
             if (!removed.getAndSet(true)) {
@@ -386,6 +405,11 @@ public class ControllerSession {
         return tourEvery;
     }
 
+    /** How old the newest values may be before an opened page reads the menus. */
+    public Duration liveStaleFor() {
+        return liveStaleFor;
+    }
+
     /** How long a scheduled reading waits while a page is open. */
     public Duration readDelay() {
         return readDelay;
@@ -420,6 +444,7 @@ public class ControllerSession {
         if (round == null) {
             return;
         }
+        liveAt = round.at();
         register(round.values().keySet());
         Double hours = round.values().get("boiler.operating.hours");
         Double starts = round.values().get("boiler.starts");
@@ -594,9 +619,15 @@ public class ControllerSession {
      * now (an admin can take control first). When the session is connected already (a reading that started with
      * nobody watching, or someone just gave up control) it starts at once: waiting would disconnect, also in the middle
      * of the font upload. A planned reading always happens, whatever the pages do meanwhile; it is dropped when a
-     * reading runs or Read now asks for one at once. Opening a page starts no reading.
+     * reading runs or Read now asks for one at once. Opening a page plans the same reading when the newest values
+     * (live or read from the menus) are older than {@code stouch.live-stale-for} and the last attempt is at least as
+     * old; not while a retry is planned, nor after a run that skipped sections: only the schedule or Read now reads
+     * again then. While someone has control an opened page's mark waits for them to let go.
      */
     void planCountdown(Instant now, boolean connected) {
+        // while someone has control the mark waits: the page may still be open when they let go
+        boolean opened = (tour != null || plannedStart != null || lock.holder().peek() == null)
+                && pageOpened.getAndSet(false);
         if (tour != null) {
             retryAt = null; // it fired
         } else if (retryAt != null && !viewed(now)) {
@@ -605,9 +636,19 @@ public class ControllerSession {
         if (tour != null || readNowAsked) {
             plannedStart = null;
         } else if (plannedStart == null && lock.holder().peek() == null && viewed(now)
-                && !now.isBefore(tourEnded.plus(tourEvery))) {
+                && (!now.isBefore(tourEnded.plus(tourEvery))
+                        || opened && retryAt == null && !runSkippedSome && valuesOld(now)
+                                && !now.isBefore(tourEnded.plus(liveStaleFor)))) { // failed runs don't repeat per page
             plannedStart = connected ? now : now.plus(readDelay);
         }
+    }
+
+    /** Whether the newest values, live or from the last complete reading, are older than {@code liveStaleFor}. */
+    private boolean valuesOld(Instant now) {
+        Instant read = readAt;
+        Instant live = liveAt;
+        Instant newest = read == null ? live : live == null || read.isAfter(live) ? read : live;
+        return newest == null || !now.isBefore(newest.plus(liveStaleFor));
     }
 
     /** {@link #planCountdown(Instant, boolean)} while not connected; for tests, which have no controller. */
