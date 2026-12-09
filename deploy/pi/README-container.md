@@ -18,7 +18,7 @@ while the unit is active.
   the unit's JVM flags (`-Xmx180m -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1`). To get limits, remove
   `cgroup_disable=memory` from `/boot/firmware/cmdline.txt` and reboot (not needed for this setup).
 - Kiri's docs do not list `network_mode: host`, `init`, `stop_grace_period` or `env_file` for compose; step 4 checks
-  them with `docker compose config`.
+  them with `sudo docker compose config --quiet`.
 - Use the full `kiri` package, not `kiri-lite`: lite is the engine only, for hosts that already have the docker CLI and
   compose, and the Pi has neither. The full package installs `/usr/bin/docker` (Kiri's CLI) if that path is free.
 
@@ -48,8 +48,8 @@ while the unit is active.
 4. Check the compose file and start the registry:
 
    ```sh
-   docker compose -f /opt/systa-web/compose.yml config     # must show network_mode: host, init, stop_grace_period, the env
-   docker compose -f /opt/systa-web/compose.yml up -d registry
+   sudo docker compose -f /opt/systa-web/compose.yml config --quiet   # sudo: names.env is root-only; --quiet: never print the env
+   sudo docker compose -f /opt/systa-web/compose.yml up -d registry
    curl -s http://127.0.0.1:5000/v2/                       # {} = up
    ```
 
@@ -74,8 +74,8 @@ while the unit is active.
 7. Verify:
 
    ```sh
-   docker compose -f /opt/systa-web/compose.yml ps
-   docker compose -f /opt/systa-web/compose.yml logs --tail 50 systa-web    # "Started Application", no errors
+   sudo docker compose -f /opt/systa-web/compose.yml ps
+   sudo docker compose -f /opt/systa-web/compose.yml logs --tail 50 systa-web    # "Started Application", no errors
    curl -s http://127.0.0.1:8095/internal/busy                              # idle or busy
    ls -ln /var/lib/systa-web/                                               # new writes owned by 10001
    ```
@@ -93,11 +93,12 @@ store (a few MB each; nothing is pruned).
 ## Revert to systemd
 
 ```sh
-docker compose -f /opt/systa-web/compose.yml stop systa-web
-docker compose -f /opt/systa-web/compose.yml ps                  # systa-web must not be running
+sudo docker compose -f /opt/systa-web/compose.yml stop systa-web
+sudo docker compose -f /opt/systa-web/compose.yml ps                  # systa-web must not be running
+sudo docker update --restart no systa-systa-web-1                # Kiri's reboot behaviour is unverified; be sure
 sudo systemctl enable --now systa-web                            # DynamicUser chowns the state dir back
 journalctl -u systa-web -n 30
 ```
 
-`stop` is enough: `restart: unless-stopped` keeps a stopped container down across reboots. The registry may keep
+With Docker, `stop` alone keeps an `unless-stopped` container down across reboots; Kiri's behaviour is not verified, hence the `update`. The registry may keep
 running. To remove Kiri entirely: `sudo apt remove kiri` (keeps its data).

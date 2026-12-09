@@ -15,6 +15,8 @@ services:
     stop_signal: SIGTERM
     stop_grace_period: 30s
     environment:
+      # The image has no zone set; the dashboard formats times with ZoneId.systemDefault().
+      TZ: Europe/Berlin
       STOUCH_TARGET_IP: 192.168.10.100
       SERVER_ADDRESS: 0.0.0.0
       SERVER_PORT: "8095"

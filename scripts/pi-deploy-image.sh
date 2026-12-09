@@ -78,7 +78,7 @@ fi
 previous=$(sed -n 's/^SYSTA_WEB_TAG=//p' "$dir/.env" 2>/dev/null || true)
 start() {
     echo "SYSTA_WEB_TAG=$1" > "$dir/.env"
-    docker compose -f "$dir/compose.yml" pull systa-web && docker compose -f "$dir/compose.yml" up -d systa-web
+    sudo docker compose -f "$dir/compose.yml" pull systa-web && sudo docker compose -f "$dir/compose.yml" up -d systa-web
 }
 answers() {
     local deadline=$((SECONDS + 120))
@@ -94,13 +94,13 @@ if start "$tag" && answers; then
     exit 0
 fi
 echo "Deploy of $tag failed." >&2
-docker compose -f "$dir/compose.yml" logs --tail 40 systa-web >&2 || true
+sudo docker compose -f "$dir/compose.yml" logs --tail 40 systa-web >&2 || true
 if [[ -n $previous && $previous != "$tag" ]]; then
     echo "Rolling back to $previous." >&2
     if start "$previous" && answers; then
         echo "Rolled back to $previous; it answers again." >&2
     else
-        echo "Rollback to $previous does not answer either. See: docker compose -f $dir/compose.yml logs systa-web" >&2
+        echo "Rollback to $previous does not answer either. See: sudo docker compose -f $dir/compose.yml logs systa-web" >&2
     fi
 fi
 exit 1
