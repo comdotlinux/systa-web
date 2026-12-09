@@ -311,7 +311,8 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsText("The menus are read every 2 hours; while the page is open, after a countdown of 2 minutes.")).isTrue();
         assertThat(alice.page.showsText("If no live values have come for 5 minutes and the menus were not read in that time, opening the page reads the menus, also after the countdown.")).isTrue();
-        assertThat(alice.page.showsText("Temperatures and counters come live")).isFalse(); // only while they do
+        assertThat(alice.page.showsText("boiler counters come live")).isFalse(); // only while they do
+        assertThat(alice.page.showsText("If a reading fails while a page is open, it is retried after a minute; the last values always stay.")).isTrue();
         assertThat(alice.page.showsLastRead()).isFalse();
     }
 

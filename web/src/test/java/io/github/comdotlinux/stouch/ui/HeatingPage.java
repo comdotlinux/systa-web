@@ -391,8 +391,11 @@ class HeatingPage {
         return value.getChildren().anyMatch(c -> c.getElement().getClassList().contains("menu-mark"));
     }
 
-    /** The values marked with an asterisk as read from the menus, with their explanation for screen readers. */
-    java.util.List<String> menuValues() {
+    /**
+     * The keys marked with an asterisk because their value was read from the menus (a label, a gauge caption, a chip,
+     * a timeline; a tank layer, which has no key, carries it itself), checking the explanation for screen readers.
+     */
+    java.util.List<String> menuLabels() {
         return window.findSpan().withClassName("menu-mark").components().stream().map(mark -> {
             if (!MENU_MARK.equals(mark.getElement().getAttribute("aria-label"))
                     || !MENU_MARK.equals(mark.getElement().getAttribute("title"))) {
@@ -468,13 +471,14 @@ class HeatingPage {
             var e = gauge.getElement();
             // a value from the menus carries an asterisk, and screen readers hear why
             var parts = gauge.getChildren().toList();
-            boolean marked = menuMarked(parts.get(0));
-            String spoken = (marked ? texts.get(0) + " (" + MENU_MARK + ")" : texts.get(0))
-                    + (menuMarked(parts.get(3)) ? ", " + texts.get(3) + " (" + MENU_MARK + ")" : "");
-            if (!"meter".equals(e.getAttribute("role")) || !spoken.equals(e.getAttribute("aria-valuetext"))) {
+            // a value from the menus: the asterisk is on the caption, and screen readers hear why
+            boolean marked = menuMarked(parts.get(3));
+            String spoken = e.getAttribute("aria-valuetext");
+            if (!"meter".equals(e.getAttribute("role")) || spoken == null || !spoken.startsWith(texts.get(0))
+                    || marked != spoken.contains(MENU_MARK) || menuMarked(parts.get(0))) {
                 throw new AssertionError("the gauge for " + texts.get(0) + " tells screen readers something else");
             }
-            return texts.get(0) + (marked ? "*" : "") + " " + texts.get(1) + ".." + texts.get(2);
+            return texts.get(0) + " " + texts.get(1) + ".." + texts.get(2) + (marked ? " *" : "");
         }).toList();
     }
 

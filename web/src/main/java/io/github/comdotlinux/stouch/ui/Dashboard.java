@@ -255,16 +255,20 @@ class Dashboard extends Div {
     /** A value as shown: localized, with the asterisk of a value read from the menus, see {@link #menu(String)}. */
     private Span shown(String value) {
         anyLive |= value.endsWith(LIVE);
-        var text = new Span(localized(strip(value)));
-        if (isMenu(value)) {
+        return new Span(localized(strip(value)));
+    }
+
+    /** {@code key}, the label of a value, with the asterisk when {@code fromMenu}: the mark goes on the key. */
+    private Span withMark(Span key, boolean fromMenu) {
+        if (fromMenu) {
             var mark = new Span("*");
             mark.addClassName("menu-mark");
             mark.getElement().setAttribute("title", getTranslation("menu.mark"));
             mark.getElement().setAttribute("role", "img");
             mark.getElement().setAttribute("aria-label", getTranslation("menu.mark"));
-            text.add(mark);
+            key.add(mark);
         }
-        return text;
+        return key;
     }
 
     /** The {@code index}th of the screen's values with {@code unit} top to bottom, if it has {@code count} of them. */
@@ -336,8 +340,8 @@ class Dashboard extends Div {
         var modes = new LinkedHashSet<String>();
         for (String name : List.of("Hot water times 1", "Hot water times 2", "Circulation times")) {
             Optional.ofNullable(screens.get(name)).map(Dashboard::program).ifPresent(p -> {
-                card.add(timeline(shown(menu(getTranslation(name.startsWith("Circulation") ? "timeline.circulation"
-                        : "timeline.hot-water") + " · " + days(p.days()))), p));
+                card.add(timeline(withMark(new Span(getTranslation(name.startsWith("Circulation")
+                        ? "timeline.circulation" : "timeline.hot-water") + " · " + days(p.days())), fresh), p));
                 p.switches().forEach(s -> modes.add(s.mode()));
             });
         }
@@ -432,7 +436,7 @@ class Dashboard extends Div {
                     .collect(Collectors.joining(", ")) + ")");
             var labels = new Div();
             labels.addClassName("tank-layers");
-            layers.forEach(l -> labels.add(shown(l)));
+            layers.forEach(l -> labels.add(withMark(shown(l), isMenu(l)))); // the layers have no key of their own
             var tankRow = new Div(graphic, labels);
             tankRow.addClassName("tank-row");
             card.add(tankRow);
@@ -657,7 +661,8 @@ class Dashboard extends Div {
     /** A 270° ring filled from {@code min} to {@code max}, with the value in the middle and the scale at its ends. */
     private Component gauge(String value, double number, double min, double max, String caption,
             String color) {
-        var ring = new Div(shown(value), scaleEnd("gauge-min", min), scaleEnd("gauge-max", max), shown(caption));
+        var ring = new Div(shown(value), scaleEnd("gauge-min", min), scaleEnd("gauge-max", max),
+                withMark(shown(caption), isMenu(value) || isMenu(caption)));
         ring.addClassName("gauge");
         ring.getElement().setAttribute("role", "meter")
                 .setAttribute("aria-valuemin", String.valueOf(min))
@@ -682,7 +687,7 @@ class Dashboard extends Div {
     }
 
     private Div row(VaadinIcon icon, String label, String value) {
-        var row = new Div(icon.create(), new Span(label), shown(value));
+        var row = new Div(icon.create(), withMark(new Span(label), isMenu(value)), shown(value));
         row.addClassName("value-row");
         return row;
     }
@@ -691,13 +696,15 @@ class Dashboard extends Div {
     private Component fact(VaadinIcon icon, String label, String value) {
         var text = shown(value);
         text.addClassName("value");
-        var fact = label.isEmpty() ? new Span(icon.create(), text) : new Span(icon.create(), new Span(label), text);
+        // without a label the asterisk sits beside the icon
+        var fact = label.isEmpty() ? new Span(icon.create(), withMark(new Span(), isMenu(value)), text)
+                : new Span(icon.create(), withMark(new Span(label), isMenu(value)), text);
         fact.addClassName("fact");
         return fact;
     }
 
     private Component chip(VaadinIcon icon, String text) {
-        var chip = new Span(icon.create(), shown(text));
+        var chip = new Span(icon.create(), withMark(shown(text), isMenu(text)));
         chip.addClassName("chip");
         return chip;
     }
