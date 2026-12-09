@@ -251,20 +251,6 @@ class HeatingPage {
         window.findButton().withText("OK").click();
     }
 
-    /** The admin login hint's text, or "" when it isn't open. */
-    String elevateHint() {
-        return window.findDialog().withClassName("elevate-dialog").exists()
-                ? window.findParagraph().component().getText() : "";
-    }
-
-    void cancelElevate() {
-        window.findButton().withText("Cancel").click();
-    }
-
-    void continueToAdminLogin() {
-        window.findButton().withText("Log in as admin").click();
-    }
-
     String toggleText() {
         return window.findButton().withClassName("toggle").component().getText();
     }

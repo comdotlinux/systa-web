@@ -368,7 +368,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
             if (EditLock.callerIsAdmin()) {
                 startReading();
             } else {
-                openElevateHint(Wish.READ);
+                goToAdminLogin(Wish.READ);
             }
         });
         readNow.addClassName("read-now");
@@ -411,7 +411,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
             if (me.equals(holder.peek())) {
                 lock.release(me);
             } else if (!EditLock.callerIsAdmin()) {
-                openElevateHint(Wish.CONTROL);
+                goToAdminLogin(Wish.CONTROL);
             } else if (!lock.acquire(me)) {
                 Notification.show(getTranslation("notify.taken"));
             }
@@ -634,17 +634,13 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         }
     }
 
-    /** Says what the admin login is for before the admin sign-in page. */
-    private void openElevateHint(Wish wish) {
-        var dialog = hint("elevate-dialog", "elevate.title", getTranslation("elevate.text"));
-        // the admin sign-in page; its buttons log in on /elevate/*, which sends the browser back elevated
-        var go = new Button(getTranslation("elevate.go"), e -> {
-            VaadinSession.getCurrent().setAttribute(AFTER_LOGIN, new AfterLogin(wish, Instant.now())); // see beforeEnter
-            UI.getCurrent().getPage().setLocation("/admin");
-        });
-        go.addThemeVariants(ButtonVariant.PRIMARY);
-        dialog.getFooter().add(new Button(getTranslation("elevate.cancel"), e -> dialog.close()), go);
-        dialog.open();
+    /**
+     * Straight to the admin sign-in page, which says what it is for and has its own Cancel; its buttons log in on
+     * /elevate/*, which sends the browser back elevated.
+     */
+    private void goToAdminLogin(Wish wish) {
+        VaadinSession.getCurrent().setAttribute(AFTER_LOGIN, new AfterLogin(wish, Instant.now())); // see beforeEnter
+        UI.getCurrent().getPage().setLocation("/admin");
     }
 
     /** After a refused admin login: this account only views until the admin promotes it. */

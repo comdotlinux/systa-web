@@ -25,13 +25,14 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void an_admin_reads_now_without_the_admin_login_hint() {
+    void an_admin_reads_now_without_going_to_the_admin_login() {
         var alice = resident();
+        alice.page.requestedLocation(); // drop what the page ran on opening
 
         alice.readsNow();
 
         verify(session).readNow();
-        assertThat(alice.page.elevateHint()).isEmpty();
+        assertThat(alice.page.requestedLocation()).isNull();
     }
 
     @Test
@@ -47,16 +48,7 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
 
         bob.takesControl();
 
-        assertThat(bob.page.elevateHint()).contains("Ask the admin to promote you");
-        assertThat(bob.page.requestedLocation()).isNull(); // nothing happens until they choose
-        bob.page.cancelElevate();
-        assertThat(bob.page.elevateHint()).isEmpty();
-        assertThat(bob.page.requestedLocation()).isNull();
-
-        bob.takesControl();
-        bob.page.continueToAdminLogin();
-
-        assertThat(bob.page.requestedLocation()).isEqualTo("/admin");
+        assertThat(bob.page.requestedLocation()).isEqualTo("/admin"); // no dialog: the admin page says what it is for
         assertThat(lock.holder().peek()).isNull();
     }
 
@@ -67,10 +59,6 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
         assertThat(bob.page.canReadNow()).isTrue();
 
         bob.readsNow();
-
-        assertThat(bob.page.elevateHint()).contains("only admins can read the values now");
-        assertThat(bob.page.requestedLocation()).isNull();
-        bob.page.continueToAdminLogin();
 
         assertThat(bob.page.requestedLocation()).isEqualTo("/admin");
         assertThat(bob.page.remembersTheWish(Wish.READ)).isTrue();
@@ -160,7 +148,6 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
     void a_viewer_whose_admin_login_was_refused_does_not_get_control_and_the_wish_is_gone() {
         var bob = viewer();
         bob.takesControl();
-        bob.page.continueToAdminLogin();
         assertThat(bob.page.remembersTheWishForControl()).isTrue();
 
         bob.page.openAfterRefusedAdminLogin();

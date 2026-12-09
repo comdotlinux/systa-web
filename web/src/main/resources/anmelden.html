@@ -5,7 +5,8 @@
      this page, and the Vaadin client reloads the page when a non-JSON response contains that token (no URL after it:
      it reloads the current page, which lands here as a normal page load). Keep it in the file. -->
 <!-- The public sign-in page at /anmelden (SignInPage). Static: no Vaadin, nothing from other hosts. At /admin the
-     app serves it with class="admin" on <html> and the links on /elevate/* instead of /signin/*: the admin login.
+     app serves it with class="admin" on <html> and the links on /elevate/* instead of /signin/*: the admin login (its own
+     title, badge and two cards; .viewer-only / .admin-only pick the texts; the buttons are the same).
      German and light show without JavaScript; the scripts only pick and switch language and theme, with the app's keys
      (localStorage 'systa.lang' = de/en, 'systa.theme' = light/dark, see Application.configurePage). -->
 <html lang="de">
@@ -47,9 +48,7 @@
     --cool-2: #93abc8;
     --field-opacity: .55;
     --focus: #b45309;
-    --apple-bg: #000; --apple-fg: #fff; --apple-line: transparent;
-    --google-bg: #fff; --google-fg: #1f1f1f; --google-line: #c9c2b8;
-    --mail-fg: #2a1f17; --mail-line: rgba(42, 31, 23, .45);
+    --btn-fg: #2a1f17; --btn-line: rgba(42, 31, 23, .45);
   }
   :root[data-theme="dark"] {
       --canvas: #1a130e;
@@ -63,9 +62,7 @@
       --cool-2: #3e5a80;
       --field-opacity: .5;
       --focus: #fbbf24;
-      --apple-bg: #000; --apple-fg: #fff; --apple-line: rgba(244, 235, 223, .4);
-      --google-bg: #fff; --google-fg: #1f1f1f; --google-line: #fff;
-      --mail-fg: #f4ebdf; --mail-line: rgba(244, 235, 223, .5);
+      --btn-fg: #f4ebdf; --btn-line: rgba(244, 235, 223, .5);
   }
 
   * { box-sizing: border-box; }
@@ -137,23 +134,50 @@
   .signin h2 { margin: 0 0 14px; font-size: .8rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .buttons { display: grid; gap: 10px; }
   .btn {
+    position: relative;
     display: flex; align-items: center; justify-content: center; gap: 10px;
     min-height: 48px; padding: 0 22px; border-radius: 999px;
-    font-weight: 600; font-size: 1rem; text-decoration: none;
-    border: 1.5px solid transparent;
+    font-weight: 500; font-size: 1rem; text-decoration: none;
+    /* all three methods look the same: an outlined button, light or dark with the page */
+    background: transparent; color: var(--btn-fg); border: 1.5px solid var(--btn-line);
     transition: transform .15s ease, box-shadow .15s ease;
   }
   .btn svg { width: 18px; height: 18px; flex: none; }
   .btn:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, .14); }
   @media (prefers-reduced-motion: no-preference) { .btn:hover { transform: translateY(-1px); } }
+  /* the method this browser signed in with last (script, localStorage 'systa.login'), marked on the admin login only */
+  .btn.last { box-shadow: 0 0 0 3px var(--warm-2); }
+  .last-tag {
+    display: none; position: absolute; top: -10px; right: 18px; padding: 1px 9px; border-radius: 999px;
+    background: var(--ink); color: var(--canvas); font-size: .68rem; font-weight: 600; letter-spacing: .04em;
+    line-height: 1.5; text-transform: uppercase;
+  }
+  .btn.last .last-tag { display: block; }
+  /* the other methods, folded away on the admin login when the last one is known (a native <details>, built by the script) */
+  .others summary {
+    padding: 10px 0 4px; text-align: center; font-size: .84rem; color: var(--muted); text-decoration: underline;
+    cursor: pointer; list-style: none;
+  }
+  .others summary::-webkit-details-marker { display: none; }
+  .others summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+  .others .btn { margin-top: 10px; }
   .btn:focus-visible, .switch button:focus-visible, footer a:focus-visible, .note a:focus-visible {
     outline: 3px solid var(--focus); outline-offset: 3px;
   }
-  .apple { background: var(--apple-bg); color: var(--apple-fg); border-color: var(--apple-line); }
-  .google { background: var(--google-bg); color: var(--google-fg); border-color: var(--google-line); }
-  .mail { background: transparent; color: var(--mail-fg); border-color: var(--mail-line); font-weight: 500; }
   .note { margin: 14px 4px 0; font-size: .84rem; color: var(--muted); text-align: center; }
   .note a { color: var(--ink); }
+
+  /* the admin login: a badge above the title, a warm frame around the buttons, two cards instead of the five */
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; margin: 0 0 14px; padding: 4px 14px 4px 10px;
+    border-radius: 999px; background: var(--ink); color: var(--canvas); font-size: .8rem; font-weight: 600; letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .badge svg { width: 16px; height: 16px; flex: none; }
+  html.admin .signin { border: 2px solid var(--warm-2); }
+  html.admin .cards { max-width: 640px; margin: 0 auto; }
+  .control { --c: #16a34a; }
+  .read    { --c: #2563eb; }
 
   .overview { margin: 56px auto 0; }
   .overview h2 {
@@ -223,7 +247,14 @@
 
   <main>
     <section class="hero" aria-labelledby="title">
-      <h1 id="title"><span lang="de">Unsere Heizung</span><span lang="en">Our heating</span></h1>
+      <p class="badge admin-only">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <span lang="de">Nur für Admins</span><span lang="en">Admins only</span>
+      </p>
+      <h1 id="title">
+        <span class="viewer-only"><span lang="de">Unsere Heizung</span><span lang="en">Our heating</span></span>
+        <span class="admin-only"><span lang="de">Admin-Anmeldung</span><span lang="en">Admin sign-in</span></span>
+      </h1>
       <p class="lead viewer-only">
         <span lang="de">Hier siehst du, was die Heizung gerade macht, ohne in den Keller zu gehen. Die Werte kommen
           direkt von der Steuerung (SystaComfort&nbsp;II).</span>
@@ -231,33 +262,38 @@
           straight from the controller (SystaComfort&nbsp;II).</span>
       </p>
       <p class="lead admin-only">
-        <span lang="de">Werte jetzt lesen und Einstellungen ändern dürfen nur Admins. Melde dich mit deinem Admin-Konto
-          an, danach geht es direkt weiter.</span>
-        <span lang="en">Only admins can read the values now or change settings. Sign in with your admin account, then
-          you carry on right away.</span>
+        <span lang="de">Du meldest dich als Admin an. Danach geht es direkt weiter.</span>
+        <span lang="en">You are signing in as admin. You carry on right away afterwards.</span>
       </p>
 
       <div class="signin">
         <h2 class="viewer-only"><span lang="de">Anmelden</span><span lang="en">Sign in</span></h2>
         <h2 class="admin-only"><span lang="de">Als Admin anmelden</span><span lang="en">Sign in as admin</span></h2>
         <div class="buttons">
-          <a class="btn apple" href="/signin/apple">
+          <a class="btn apple" href="/signin/apple" data-method="apple">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-2.99-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.24-.02 2.02-1.12 2.77-2.23.88-1.28 1.24-2.52 1.26-2.59-.03-.01-2.41-.92-2.42-3.65zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>
             <span lang="de">Mit Apple anmelden</span><span lang="en">Sign in with Apple</span>
+            <small class="last-tag"><span lang="de">Zuletzt benutzt</span><span lang="en">Last used</span></small>
           </a>
-          <a class="btn google" href="/signin/google">
+          <a class="btn google" href="/signin/google" data-method="google">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.44.34-2.1V7.06H2.18A11 11 0 0 0 1 12c0 1.77.43 3.45 1.18 4.94l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"/></svg>
             <span lang="de">Mit Google anmelden</span><span lang="en">Sign in with Google</span>
+            <small class="last-tag"><span lang="de">Zuletzt benutzt</span><span lang="en">Last used</span></small>
           </a>
-          <a class="btn mail" href="/signin/email">
+          <a class="btn mail" href="/signin/email" data-method="email">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>
             <span lang="de">Code per E-Mail</span><span lang="en">Email me a code</span>
+            <small class="last-tag"><span lang="de">Zuletzt benutzt</span><span lang="en">Last used</span></small>
           </a>
         </div>
         <p class="note viewer-only">
           <span lang="de">Noch kein Zugang? Melde dich trotzdem an und sag dem Admin Bescheid, dann wirst du
             freigeschaltet.</span>
           <span lang="en">No access yet? Sign in once anyway, then ask the admin to add you.</span>
+        </p>
+        <p class="note admin-only">
+          <span lang="de">Noch kein Admin? Bitte den Admin, dich freizuschalten.</span>
+          <span lang="en">Not an admin yet? Ask the admin to promote you.</span>
         </p>
         <p class="note admin-only">
           <a href="/"><span lang="de">Abbrechen, zurück zur Heizung</span><span lang="en">Cancel, back to the
@@ -301,6 +337,18 @@
             not being read.</span></li>
       </ul>
     </section>
+
+    <section class="overview admin-only" aria-labelledby="admin-overview">
+      <h2 id="admin-overview"><span lang="de">Das dürfen Admins</span><span lang="en">What admins can do</span></h2>
+      <ul class="cards">
+        <li class="control"><b><span lang="de">Steuerung übernehmen</span><span lang="en">Take control</span></b>
+          <span lang="de">Die Heizung bedienen, immer nur ein Admin. Zeigt auch die Oberfläche der offiziellen App.</span>
+          <span lang="en">Operate the heating, one admin at a time. Also opens the official app's screen.</span></li>
+        <li class="read"><b><span lang="de">Werte jetzt lesen</span><span lang="en">Read the values now</span></b>
+          <span lang="de">Die Werte sofort aus den Menüs der Steuerung lesen, ohne die 2&nbsp;Stunden abzuwarten.</span>
+          <span lang="en">Read the values from the controller's menus right away, without waiting for the 2&nbsp;hours.</span></li>
+      </ul>
+    </section>
   </main>
 
   <footer>
@@ -334,6 +382,25 @@
         root.dataset.theme = next;
         root.style.colorScheme = next;
       });
+      // remember the login method per browser (a hint only, it decides nothing). On the admin login only: show that
+      // one alone and fold the others into a <details>; the normal login always shows all three.
+      var last = null;
+      try { last = localStorage.getItem('systa.login'); } catch (e) { /* storage blocked: all three shown */ }
+      var links = document.querySelectorAll('.buttons .btn');
+      var lastLink = null;
+      links.forEach(function (a) {
+        a.addEventListener('click', function () {
+          try { localStorage.setItem('systa.login', a.dataset.method); } catch (e) { /* not kept */ }
+        });
+        if (root.classList.contains('admin') && a.dataset.method === last) { a.classList.add('last'); lastLink = a; }
+      });
+      if (lastLink) {
+        var more = document.createElement('details');
+        more.className = 'others';
+        more.innerHTML = '<summary><span lang="de">Andere Anmeldeart</span><span lang="en">Other sign-in method</span></summary>';
+        links.forEach(function (a) { if (a !== lastLink) more.appendChild(a); });
+        lastLink.parentNode.appendChild(more);
+      }
       show(root.lang === 'en' ? 'en' : 'de');
       document.querySelector('.tools').hidden = false;
     })();

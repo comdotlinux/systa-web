@@ -109,6 +109,8 @@ class ContainerAccessTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type").orElse("")).isEqualToIgnoringCase("text/html;charset=UTF-8");
         assertThat(response.body()).contains("<html lang=\"de\" class=\"admin\">", "Als Admin anmelden",
+                "Admin-Anmeldung", "Steuerung übernehmen", "Werte jetzt lesen",
+                "data-method=\"apple\"", "data-method=\"google\"", "data-method=\"email\"", "systa.login", "Andere Anmeldeart", "Bitte den Admin, dich freizuschalten",
                 "href=\"/elevate/apple\"", "href=\"/elevate/google\"", "href=\"/elevate/email\"")
                 .doesNotContain("href=\"/signin/");
         assertThat(get("/admin", null).statusCode()).isEqualTo(403);
