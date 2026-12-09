@@ -304,6 +304,64 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.showsCard("Solar")).isTrue();
     }
 
+    /** A fault page as recorded 2026-12-09: the title, the label, the value at the right ("--" while none). */
+    private static Screen faultPage(String label, String value) {
+        return new Screen(label, "21:12", List.of(new Text(31, 28, "System"), new Text(20, 53, label),
+                new Text(300, 134, value)));
+    }
+
+    /** One screen for each card, and the five fault pages with these values. */
+    private void everyCardWithFaults(String sensor, String boiler, String solar, String hotWater, String message) {
+        controller.values.insertLast(HEATING);
+        controller.values.insertLast(HOT_WATER);
+        controller.values.insertLast(SOLAR);
+        controller.values.insertLast(new Screen("Tank", "21:10", List.of(new Text(100, 60, "64,8 °C"))));
+        controller.values.insertLast(BOILER);
+        controller.values.insertLast(faultPage("Sensor fault", sensor));
+        controller.values.insertLast(faultPage("Boiler fault", boiler));
+        controller.values.insertLast(faultPage("Solar fault", solar));
+        controller.values.insertLast(faultPage("Fault hot water", hotWater));
+        controller.values.insertLast(faultPage("Message hot water", message));
+    }
+
+    private static final List<String> CARDS = List.of("heating", "hot-water", "solar", "tank", "boiler");
+
+    @Test
+    void every_card_says_no_fault_while_its_fault_pages_show_dashes() {
+        everyCardWithFaults("--", "----", "--", "--", "--");
+        var alice = resident(Locale.GERMAN);
+
+        for (String card : List.of("heating", "solar", "tank", "boiler")) {
+            assertThat(alice.page.faultLines(card)).as(card).containsExactly("Keine Störung");
+        }
+        assertThat(alice.page.faultLines("hot-water")).containsExactly("Keine Störung", "Keine Meldung");
+        assertThat(CARDS).noneMatch(alice.page::warnsOfAFault);
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.faultLines("boiler")).containsExactly("No fault");
+        assertThat(alice.page.faultLines("hot-water")).containsExactly("No fault", "No message");
+    }
+
+    @Test
+    void a_card_whose_fault_page_shows_a_value_warns_with_the_value_as_sent() {
+        everyCardWithFaults("7", "E12", "--", "1234", "--");
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.faultLines("boiler")).containsExactly("Störung E12");
+        assertThat(alice.page.faultLines("hot-water")).containsExactly("Störung 1234", "Keine Meldung"); // not 1.234
+        // the sensors sit in the heating circuit and the tank: both cards show the sensor fault
+        assertThat(alice.page.faultLines("heating")).containsExactly("Störung 7");
+        assertThat(alice.page.faultLines("tank")).containsExactly("Störung 7");
+        assertThat(CARDS).filteredOn(alice.page::warnsOfAFault).containsExactly("heating", "hot-water", "tank",
+                "boiler");
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.faultLines("boiler")).containsExactly("Fault E12");
+        assertThat(alice.page.faultLines("solar")).containsExactly("No fault");
+    }
+
     @Test
     void leaves_out_the_cards_whose_screens_were_not_read() {
         controller.values.insertLast(HEATING);

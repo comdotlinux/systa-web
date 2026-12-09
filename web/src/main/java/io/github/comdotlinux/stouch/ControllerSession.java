@@ -630,11 +630,11 @@ public class ControllerSession {
         var display = station.getDisplay();
         var buttons = ScreenTexts.buttons(display);
         String description = ScreenTexts.describe(display);
-        String title = ScreenTexts.of(display).lines().findFirst().orElse("");
+        String texts = ScreenTexts.of(display);
         if (sentTap != null && sentChanged == null && !description.equals(sentTap.screen())) {
             sentChanged = now;
         }
-        Action action = tour.next(buttons, description, title, now, lastPacket);
+        Action action = tour.next(buttons, description, texts, now, lastPacket);
         if (sentTap != null && !(action instanceof Wait)) {
             taps.info(sentTap.line(sentChanged, brief(ScreenTexts.of(display), buttons.keySet())));
             sentTap = null;
@@ -822,18 +822,22 @@ public class ControllerSession {
 
     /**
      * Shows a complete reading on the gauges, {@code systa.temperature{sensor=room}} for {@code temperature.room}, see
-     * {@link HeatingValues#UNITS}. A gauge is registered when its value first shows up and reads NaN while it is
-     * missing from the latest reading.
+     * {@link HeatingValues#UNITS}, and {@code systa.fault{area=boiler}} (1 fault, 0 none) for {@code fault.boiler}. A
+     * gauge is registered when its value first shows up and reads NaN while it is missing from the latest reading.
      */
     void gauges(Map<String, Double> reading) {
         latest = reading;
         for (String key : reading.keySet()) {
             String group = key.substring(0, key.indexOf('.'));
             String unit = HeatingValues.UNITS.get(group);
-            var gauge = Gauge.builder("systa." + (unit == null ? key : group), this,
+            String tag = unit != null ? "sensor" : group.equals("fault") ? "area" : null;
+            var gauge = Gauge.builder("systa." + (tag == null ? key : group), this,
                     s -> s.latest.getOrDefault(key, Double.NaN));
             if (unit != null) {
-                gauge.baseUnit(unit).tag("sensor", key.substring(group.length() + 1));
+                gauge.baseUnit(unit);
+            }
+            if (tag != null) {
+                gauge.tag(tag, key.substring(group.length() + 1));
             }
             gauge.register(registry); // the same gauge again after the first reading
         }

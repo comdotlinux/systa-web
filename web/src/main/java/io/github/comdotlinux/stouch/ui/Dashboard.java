@@ -105,14 +105,16 @@ class Dashboard extends Div {
             factsTip.setText(home == null ? null
                     : readAt(List.of(home)).map(t -> getTranslation("card.read-at", t)).orElse(null));
             // a card is rebuilt only when its own screens changed: the others keep their DOM (and their gauges)
-            cached("heating", List.of("Heating circuit", "Home"), screens, null, () -> heating(screens)).ifPresent(this::add);
+            cached("heating", List.of("Heating circuit", "Home", "Sensor fault"), screens, null,
+                    () -> heating(screens)).ifPresent(this::add);
             cached("hot-water", List.of("Hot water", "Tank measurement 3", "Tank measurement 4", "Hot water times 1",
-                    "Hot water times 2", "Circulation times"), screens, null, () -> hotWater(screens)).ifPresent(this::add);
-            cached("solar", List.of("Solar"), screens, null, () -> solar(screens)).ifPresent(this::add);
-            cached("tank", List.of("Tank", "Tank measurement", "Tank measurement 2"), screens, null,
+                    "Hot water times 2", "Circulation times", "Fault hot water", "Message hot water"), screens, null,
+                    () -> hotWater(screens)).ifPresent(this::add);
+            cached("solar", List.of("Solar", "Solar fault"), screens, null, () -> solar(screens)).ifPresent(this::add);
+            cached("tank", List.of("Tank", "Tank measurement", "Tank measurement 2", "Sensor fault"), screens, null,
                     () -> tank(screens)).ifPresent(this::add);
-            cached("boiler", List.of("Boiler", "Boiler meter"), screens, history, () -> boiler(screens, history))
-                    .ifPresent(this::add);
+            cached("boiler", List.of("Boiler", "Boiler meter", "Boiler fault"), screens, history,
+                    () -> boiler(screens, history)).ifPresent(this::add);
         });
     }
 
@@ -209,6 +211,7 @@ class Dashboard extends Div {
                 card.add(row(VaadinIcon.CLOUD, getTranslation("row.outside"), temperatures.get(1).text()));
             }
         }
+        faultRow(card, screens, "Sensor fault", "fault");
         return Optional.of(card);
     }
 
@@ -246,6 +249,8 @@ class Dashboard extends Div {
             }
             card.add(legend);
         }
+        faultRow(card, screens, "Fault hot water", "fault");
+        faultRow(card, screens, "Message hot water", "fault.message");
         return Optional.of(card);
     }
 
@@ -258,6 +263,7 @@ class Dashboard extends Div {
         beside(solar, "Collector").ifPresent(c -> card.add(gauge(c, number(c), -20, 120, getTranslation("gauge.collector"), "#eab308")));
         beside(solar, "Today").ifPresent(v -> card.add(row(VaadinIcon.FLASH, getTranslation("row.today"), v)));
         beside(solar, "Total").ifPresent(v -> card.add(row(VaadinIcon.BAR_CHART, getTranslation("row.total"), v)));
+        faultRow(card, screens, "Solar fault", "fault"); // above the weather rows, which come and go
         // the weather has its own hourly fetch: only its rows follow it, so the gauges don't fill in again
         var weatherRows = new ArrayList<Component>();
         Signal.effect(card, () -> {
@@ -327,6 +333,7 @@ class Dashboard extends Div {
         tankRow(card, screens, "Tank measurement 2", "Temperature heating water", VaadinIcon.FIRE, "row.heating-water");
         tankRow(card, screens, "Tank measurement 2", "Heating water flow", VaadinIcon.ARROWS_LONG_RIGHT,
                 "row.heating-water-flow");
+        faultRow(card, screens, "Sensor fault", "fault");
         return Optional.of(card);
     }
 
@@ -334,6 +341,21 @@ class Dashboard extends Div {
     private void tankRow(Div card, Map<String, Screen> screens, String page, String label, VaadinIcon icon, String key) {
         Optional.ofNullable(screens.get(page)).flatMap(s -> under(s, label))
                 .ifPresent(v -> card.add(row(icon, getTranslation(key), v)));
+    }
+
+    /**
+     * The line of a fault page: "No fault" ({@code key}.none) while it shows dashes, else a warning with the value as
+     * sent, unlocalized: its format is unknown, and a code like "1234" must not become "1.234".
+     */
+    private void faultRow(Div card, Map<String, Screen> screens, String page, String key) {
+        Optional.ofNullable(screens.get(page)).map(HeatingValues::fault).ifPresent(fault -> {
+            var row = fault.isEmpty()
+                    ? new Div(VaadinIcon.CHECK_CIRCLE_O.create(), new Span(getTranslation(key + ".none")))
+                    : new Div(VaadinIcon.WARNING.create(), new Span(getTranslation(key)), new Span(fault));
+            row.addClassNames("value-row", "fault-line");
+            row.setClassName("warning", !fault.isEmpty());
+            card.add(row);
+        });
     }
 
     private Optional<Component> boiler(Map<String, Screen> screens, List<Meter> history) {
@@ -376,6 +398,7 @@ class Dashboard extends Div {
             startsWithin(history, Duration.ofDays(7)).ifPresent(n -> card.add(
                     row(VaadinIcon.CALENDAR, getTranslation("row.starts-week"), Long.toString(n))));
         }
+        faultRow(card, screens, "Boiler fault", "fault");
         return Optional.of(card);
     }
 

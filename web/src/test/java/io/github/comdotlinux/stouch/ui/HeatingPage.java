@@ -371,6 +371,22 @@ class HeatingPage {
                 .map(c -> c.getElement().getText()).findFirst().orElse("");
     }
 
+    /** The fault lines of the card with this theme class, such as "No fault" or "Fault E12". */
+    java.util.List<String> faultLines(String theme) {
+        return faultLines(window, theme).map(row -> row.getChildren().map(c -> c.getElement().getTextRecursively())
+                .filter(t -> !t.isEmpty()).collect(java.util.stream.Collectors.joining(" "))).toList();
+    }
+
+    /** Whether the card with this theme class shows a fault line as a warning. */
+    boolean warnsOfAFault(String theme) {
+        return faultLines(window, theme).anyMatch(row -> row.getElement().getClassList().contains("warning"));
+    }
+
+    private static Stream<Component> faultLines(BrowserlessUIContext window, String theme) {
+        return window.findDiv().withClassName(theme).components().stream().flatMap(Component::getChildren)
+                .filter(c -> c.getElement().getClassList().contains("fault-line"));
+    }
+
     /** Whether the card with this theme class is marked read in the running reading: its arrow no longer spins. */
     boolean cardIsRead(String theme) {
         return window.findDiv().withClassName(theme).components().stream()

@@ -622,6 +622,18 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     color: var(--muted);
 }
 
+/* a fault the controller reports, on its card's fault line: the line turns red */
+.screen-view .value-row.fault-line.warning {
+    padding: 0.4rem 0.5rem;
+    border-top-color: transparent;
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, #dc2626 16%, transparent);
+}
+
+.screen-view .value-row.fault-line.warning vaadin-icon {
+    color: #dc2626;
+}
+
 /* the source the weather's licence (CC BY 4.0) asks for, at the bottom of the Solar card */
 .screen-view .card .attribution {
     font-size: 0.7rem;
