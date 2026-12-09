@@ -535,6 +535,40 @@ class ControllerSessionTest {
     }
 
     @Test
+    void fresh_live_values_go_first_on_the_gauges_and_stale_ones_fall_back_to_the_reading_registered_once() {
+        session.gauges(HeatingValues.from(HeatingValuesTest.READING));
+        int meters = registry.getMeters().size();
+
+        session.live(new ControllerSession.Live(READ, Map.of("temperature.room", 17.6, "temperature.outside", 1.1)));
+        assertThat(gauge("systa.temperature", "room")).isEqualTo(17.6);
+        assertThat(gauge("systa.temperature", "buffer_bottom")).isEqualTo(54.6); // not live: the reading's
+
+        session.live(null); // stale
+        assertThat(gauge("systa.temperature", "room")).isEqualTo(21.5);
+        session.gauges(HeatingValues.from(HeatingValuesTest.READING));
+        assertThat(registry.getMeters()).hasSize(meters);
+    }
+
+    @Test
+    void live_boiler_counters_go_into_the_meter_history_once_an_hour_and_count_as_starts(@TempDir Path dir) {
+        var withFile = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO,
+                dir.resolve("values.json").toString(), new SimpleMeterRegistry());
+        withFile.addMeter(meter(READ.minus(Duration.ofMinutes(30))));
+        var counters = Map.of("boiler.operating.hours", 15987.0, "boiler.starts", 21480.0);
+
+        withFile.live(new ControllerSession.Live(READ, counters)); // a tour's meter half an hour ago
+        withFile.live(new ControllerSession.Live(READ.plus(Duration.ofMinutes(31)), counters));
+        withFile.live(new ControllerSession.Live(READ.plus(Duration.ofMinutes(40)), counters));
+
+        assertThat(withFile.meters().peek()).containsExactly(meter(READ.minus(Duration.ofMinutes(30))),
+                new Meter(READ.plus(Duration.ofMinutes(31)), null, 15987L, 21480L));
+        var restarted = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO,
+                dir.resolve("values.json").toString(), new SimpleMeterRegistry());
+        restarted.loadMeters(READ);
+        assertThat(restarted.meters().peek()).isEqualTo(withFile.meters().peek());
+    }
+
+    @Test
     void every_complete_reading_is_one_json_line_in_readings_jsonl_next_to_the_values_file(@TempDir Path dir)
             throws Exception {
         var withFile = new ControllerSession(new EditLock(), "", EVERY, FRESH, Duration.ZERO, dir.resolve("values.json").toString(),

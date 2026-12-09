@@ -43,8 +43,11 @@ import jakarta.annotation.security.PermitAll;
 import java.io.Serializable;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
@@ -302,7 +305,8 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         var facts = new Div();
         facts.addClassName("facts");
         // the values read by the server's menu tour while nobody has control
-        var values = new Dashboard(session.values(), session.meters(), facts, weather, session.readingSince());
+        var values = new Dashboard(session.values(), session.meters(), facts, weather, session.readingSince(),
+                session.live());
         // while a reading is wanted screen readers hear it, the screen shows arrows round the icons
         var readingNote = new Div(new Span(getTranslation("tour.reading")));
         readingNote.addClassName("reading");
@@ -322,7 +326,15 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         ago.bindText(session.minutesSinceRead().map(this::ago));
         var last = new Span(lastLabel, lastRead, ago);
         last.bindVisible(session.lastTour().map(t -> !t.isEmpty()));
-        var tourInfo = new Span(new Span(getTranslation("tour.every", span(session.tourEvery()), span(session.freshFor()))), last);
+        // the numbers the controller streams every minute (LiveValues), while they are fresh
+        var live = new Span();
+        live.addClassName("live-at");
+        live.bindText(session.live().map(l -> l == null ? ""
+                : getTranslation("live.at", DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
+                        .format(l.at()))));
+        live.bindVisible(session.live().map(Objects::nonNull));
+        live.setTitle(getTranslation("live.tip"));
+        var tourInfo = new Span(new Span(getTranslation("tour.every", span(session.tourEvery()), span(session.freshFor()))), last, live);
         tourInfo.addClassName("tour-info");
 
         var lang = new Button(getLocale().getLanguage().equals("en") ? "DE" : "EN", e -> {

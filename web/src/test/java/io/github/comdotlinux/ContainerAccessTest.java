@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.vaadin.flow.spring.SpringServlet;
 import io.github.comdotlinux.stouch.ControllerSession;
+import io.github.comdotlinux.stouch.LiveValues;
 import io.github.comdotlinux.stouch.Weather;
 import io.micrometer.registry.otlp.OtlpMeterRegistry;
 import java.net.URI;
@@ -33,6 +34,8 @@ class ContainerAccessTest {
     ControllerSession session; // never the real one: no test reaches the controller
     @MockitoBean
     Weather weather; // never the real one: no test fetches from Open-Meteo
+    @MockitoBean
+    LiveValues live; // never the real one: no test reaches the controller's service interface
     @Autowired
     ServletContext container;
     @Autowired

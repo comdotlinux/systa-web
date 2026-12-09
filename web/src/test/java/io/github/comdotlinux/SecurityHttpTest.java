@@ -5,6 +5,7 @@ import static io.github.comdotlinux.CloudflareTokens.viewer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.comdotlinux.stouch.ControllerSession;
+import io.github.comdotlinux.stouch.LiveValues;
 import io.github.comdotlinux.stouch.Weather;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.Cookie;
@@ -45,6 +46,8 @@ class SecurityHttpTest {
     ControllerSession session; // never the real one: no test reaches the controller
     @MockitoBean
     Weather weather; // never the real one: no test fetches from Open-Meteo
+    @MockitoBean
+    LiveValues live; // never the real one: no test reaches the controller's service interface
 
     final MockHttpSession httpSession = new MockHttpSession();
     MockHttpServletResponse response;

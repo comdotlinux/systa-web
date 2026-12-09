@@ -170,8 +170,18 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     color: var(--vaadin-text-color, inherit);
 }
 
-.screen-view .tour-info > span:last-child::before {
+.screen-view .tour-info > span + span::before {
     content: " · ";
+}
+
+/* the time of the live values (LiveValues) */
+.screen-view .tour-info .live-at {
+    font-variant-numeric: tabular-nums;
+}
+
+/* a card rebuilt only for new live values: its gauges don't fill in again every minute */
+.screen-view .card.live-update .gauge::before {
+    animation: none;
 }
 
 /* screen and its texts side by side when there is room, stacked on phones */

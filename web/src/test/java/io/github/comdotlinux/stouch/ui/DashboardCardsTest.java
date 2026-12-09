@@ -9,6 +9,7 @@ import static io.github.comdotlinux.stouch.ui.DashboardTest.TIMES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.freaklamarsch.systarest.ScreenTexts.Text;
+import io.github.comdotlinux.stouch.ControllerSession.Live;
 import io.github.comdotlinux.stouch.ControllerSession.Phase;
 import io.github.comdotlinux.stouch.ControllerSession.Screen;
 import io.github.comdotlinux.stouch.Weather;
@@ -17,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** The cards the page builds from the texts of the screens the menu tour read. All screens are recorded samples. */
@@ -213,6 +215,70 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.showsText("target 20.0 °C")).isTrue();
         assertThat(alice.page.showsText("Heating program 1")).isTrue();
         assertThat(alice.page.gauges()).containsExactly("21.9 °C 10..30");
+    }
+
+    // live values from the controller's service interface (UDP 7260)
+
+    private static final Screen HOME = new Screen("Home", "21:09", List.of(new Text(100, 60, "21,5 °C"),
+            new Text(100, 120, "-1,6 °C")));
+
+    @Test
+    void live_values_newer_than_the_screens_replace_their_numbers_and_the_heating_card_shows_the_live_time() {
+        Instant read = Instant.now().minus(Duration.ofMinutes(30));
+        controller.values.insertLast(at(HEATING, read));
+        controller.values.insertLast(at(HOME, read));
+        controller.values.insertLast(at(HOT_WATER, read));
+        Instant liveAt = Instant.now();
+        controller.live.set(new Live(liveAt, Map.of("temperature.room_circuit", 17.6, "temperature.room", 17.7,
+                "temperature.room_target", 15.0, "temperature.outside", 1.1, "temperature.hot_water", 58.1)));
+        var alice = resident();
+
+        assertThat(alice.page.gauges()).containsExactly("17.6 °C 10..30", "58.1 °C 20..80");
+        assertThat(alice.page.showsText("target 15.0 °C")).isTrue();
+        assertThat(alice.page.showsText("target 50.0 °C")).isTrue(); // the hot water target is not live
+        assertThat(alice.page.controllerFacts()).contains("Room 17.7 °C", "Outside 1.1 °C");
+        assertThat(alice.page.cardTime("heating")).isEqualTo(label(liveAt, EN_DAYS));
+        assertThat(alice.page.cardTime("hot-water")).isEqualTo(label(read, EN_DAYS)); // not every number is live
+        assertThat(alice.page.liveTime()).isEqualTo("Live values "
+                + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
+                        .format(liveAt));
+    }
+
+    @Test
+    void a_screen_read_after_the_live_values_wins_and_stale_live_values_fall_back_to_the_screens() {
+        Instant liveAt = Instant.now().minus(Duration.ofMinutes(1));
+        controller.values.insertLast(at(HEATING, Instant.now()));
+        controller.live.set(new Live(liveAt, Map.of("temperature.room_circuit", 17.6)));
+        var alice = resident();
+        assertThat(alice.page.gauges()).containsExactly("21.9 °C 10..30");
+
+        controller.values.peek().getFirst().set(at(HEATING, liveAt.minus(Duration.ofMinutes(5))));
+        alice.looksAgain();
+        assertThat(alice.page.gauges()).containsExactly("17.6 °C 10..30");
+
+        controller.live.set(null); // stale
+        alice.looksAgain();
+        assertThat(alice.page.gauges()).containsExactly("21.9 °C 10..30");
+        assertThat(alice.page.showsLiveTime()).isFalse();
+    }
+
+    @Test
+    void the_tank_layers_and_the_boiler_counters_come_from_the_live_values() {
+        Instant read = Instant.now().minus(Duration.ofMinutes(30));
+        controller.values.insertLast(at(new Screen("Tank", "21:10", List.of(new Text(100, 60, "64,8 °C"),
+                new Text(100, 120, "50,1 °C"), new Text(100, 180, "31,0 °C"))), read));
+        controller.values.insertLast(at(BOILER, read));
+        controller.values.insertLast(at(meter("15931 h", "21445"), read));
+        controller.live.set(new Live(Instant.now(), Map.of("temperature.buffer_top", 58.1,
+                "temperature.buffer_middle", 45.6, "temperature.buffer_bottom", 44.4,
+                "boiler.operating.hours", 15987.0, "boiler.starts", 21480.0)));
+        var alice = resident();
+
+        assertThat(alice.page.showsText("58.1 °C")).isTrue();
+        assertThat(alice.page.showsText("44.4 °C")).isTrue();
+        assertThat(alice.page.showsText("64.8 °C")).isFalse();
+        assertThat(alice.page.showsText("15,987 h")).isTrue();
+        assertThat(alice.page.showsText("21,480")).isTrue();
     }
 
     @Test

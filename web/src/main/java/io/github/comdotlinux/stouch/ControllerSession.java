@@ -80,9 +80,23 @@ public class ControllerSession {
     record Reading(Instant at, Map<String, Double> values) {
     }
 
-    /** The boiler meter screen of a complete reading and when it was read; the dashboard counts the starts from it. */
-    public record Meter(Instant read, Screen screen) {
+    /**
+     * The boiler meter and when it was read: the screen of a reading, or once an hour the counters from the live values
+     * ({@code screen} null). Entries saved before the counters existed have only the screen. The dashboard counts the
+     * starts from it.
+     */
+    public record Meter(Instant read, Screen screen, Long hours, Long starts) {
+        public Meter(Instant read, Screen screen) {
+            this(read, screen, null, null);
+        }
     }
+
+    /** A round of live values from the service interface ({@link LiveValues}), keyed like {@link HeatingValues}. */
+    public record Live(Instant at, Map<String, Double> values) {
+    }
+
+    /** How often the live boiler counters go into the boiler meter history. */
+    static final Duration LIVE_METER_EVERY = Duration.ofHours(1);
 
     /** How long the boiler meter history is kept: a week of starts plus a day of slack. */
     static final Duration METER_KEPT = Duration.ofDays(8);
@@ -163,6 +177,8 @@ public class ControllerSession {
     private final SharedValueSignal<List<Meter>> meters = new SharedValueSignal<>(List.of(), new TypeReference<>() {
     });
     private volatile Instant readAt;
+    // the last fresh round of live values, null before the first and once they are stale (LiveValues)
+    private final SharedValueSignal<Live> live = new SharedValueSignal<>(Live.class);
     private final ScheduledExecutorService worker = Executors
             .newSingleThreadScheduledExecutor(Thread.ofPlatform().name("stouch-session").daemon().factory());
     private final AtomicInteger viewers = new AtomicInteger();
@@ -228,6 +244,8 @@ public class ControllerSession {
     private final MeterRegistry registry;
     // the last complete reading's values, read by the gauges; a failed reading leaves them as they are
     private volatile Map<String, Double> latest = Map.of();
+    // the keys that have a gauge: each is registered once
+    private final Set<String> registered = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public ControllerSession(EditLock lock, @Value("${stouch.record-dir:}") String recordDir,
             @Value("${stouch.tour-every:2h}") Duration tourEvery, @Value("${stouch.fresh-for:1h}") Duration freshFor,
@@ -412,6 +430,30 @@ public class ControllerSession {
     /** The value screens from the last menu tour, in tour order. */
     public SharedListSignal<Screen> values() {
         return values.asReadonly();
+    }
+
+    /** The live values while they are fresh, null before the first round and once they are stale. */
+    public Signal<Live> live() {
+        return live.asReadonly();
+    }
+
+    /**
+     * Takes a fresh round of live values, or null once they are stale: the dashboard and the gauges then show the
+     * tour's values again. Once an hour the boiler counters go into the boiler meter history.
+     */
+    void live(Live round) {
+        live.set(round);
+        if (round == null) {
+            return;
+        }
+        register(round.values().keySet());
+        Double hours = round.values().get("boiler.operating.hours");
+        Double starts = round.values().get("boiler.starts");
+        Instant since = round.at().minus(LIVE_METER_EVERY);
+        if (hours != null && starts != null && meters.peek().stream().noneMatch(m -> m.read().isAfter(since))) {
+            addMeter(new Meter(round.at(), null, hours.longValue(), starts.longValue()));
+            saveMeters();
+        }
     }
 
     /**
@@ -824,23 +866,39 @@ public class ControllerSession {
      * Shows a complete reading on the gauges, {@code systa.temperature{sensor=room}} for {@code temperature.room}, see
      * {@link HeatingValues#UNITS}, and {@code systa.fault{area=boiler}} (1 fault, 0 none) for {@code fault.boiler}. A
      * gauge is registered when its value first shows up and reads NaN while it is missing from the latest reading.
+     * Fresh live values go first, see {@link #value}.
      */
     void gauges(Map<String, Double> reading) {
         latest = reading;
-        for (String key : reading.keySet()) {
+        register(reading.keySet());
+    }
+
+    /** A gauge for each key that has none yet: registering one again only makes Micrometer warn. */
+    private void register(Set<String> keys) {
+        for (String key : keys) {
+            if (!registered.add(key)) {
+                continue;
+            }
             String group = key.substring(0, key.indexOf('.'));
             String unit = HeatingValues.UNITS.get(group);
             String tag = unit != null ? "sensor" : group.equals("fault") ? "area" : null;
             var gauge = Gauge.builder("systa." + (tag == null ? key : group), this,
-                    s -> s.latest.getOrDefault(key, Double.NaN));
+                    s -> s.value(key));
             if (unit != null) {
                 gauge.baseUnit(unit);
             }
             if (tag != null) {
                 gauge.tag(tag, key.substring(group.length() + 1));
             }
-            gauge.register(registry); // the same gauge again after the first reading
+            gauge.register(registry);
         }
+    }
+
+    /** A gauge's value: the live one while fresh, else the last complete reading's, NaN when neither has it. */
+    double value(String key) {
+        Live round = live.peek();
+        Double fresh = round == null ? null : round.values().get(key);
+        return fresh != null ? fresh : latest.getOrDefault(key, Double.NaN);
     }
 
     /** Appends a complete reading to {@code readings.jsonl}, one JSON line each; nothing without a values file. */
@@ -866,7 +924,7 @@ public class ControllerSession {
         return history.stream().filter(m -> m.read().isAfter(oldest)).toList();
     }
 
-    void saveMeters() {
+    synchronized void saveMeters() { // the worker and LiveValues both save
         if (meterFile == null) {
             return;
         }
