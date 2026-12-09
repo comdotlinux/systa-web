@@ -211,7 +211,7 @@ class Dashboard extends Div {
                 card.add(row(VaadinIcon.CLOUD, getTranslation("row.outside"), temperatures.get(1).text()));
             }
         }
-        faultRow(card, screens, "Sensor fault", "fault");
+        faultBadge(card, screens, "Sensor fault", "fault");
         return Optional.of(card);
     }
 
@@ -249,8 +249,11 @@ class Dashboard extends Div {
             }
             card.add(legend);
         }
-        faultRow(card, screens, "Fault hot water", "fault");
-        faultRow(card, screens, "Message hot water", "fault.message");
+        faultBadge(card, screens, "Fault hot water", "fault");
+        // only a message gets a badge: a second "no message" badge does not fit beside the title and wraps
+        if (!Optional.ofNullable(screens.get("Message hot water")).map(HeatingValues::fault).orElse("").isEmpty()) {
+            faultBadge(card, screens, "Message hot water", "fault.message");
+        }
         return Optional.of(card);
     }
 
@@ -263,7 +266,7 @@ class Dashboard extends Div {
         beside(solar, "Collector").ifPresent(c -> card.add(gauge(c, number(c), -20, 120, getTranslation("gauge.collector"), "#eab308")));
         beside(solar, "Today").ifPresent(v -> card.add(row(VaadinIcon.FLASH, getTranslation("row.today"), v)));
         beside(solar, "Total").ifPresent(v -> card.add(row(VaadinIcon.BAR_CHART, getTranslation("row.total"), v)));
-        faultRow(card, screens, "Solar fault", "fault"); // above the weather rows, which come and go
+        faultBadge(card, screens, "Solar fault", "fault");
         // the weather has its own hourly fetch: only its rows follow it, so the gauges don't fill in again
         var weatherRows = new ArrayList<Component>();
         Signal.effect(card, () -> {
@@ -333,7 +336,7 @@ class Dashboard extends Div {
         tankRow(card, screens, "Tank measurement 2", "Temperature heating water", VaadinIcon.FIRE, "row.heating-water");
         tankRow(card, screens, "Tank measurement 2", "Heating water flow", VaadinIcon.ARROWS_LONG_RIGHT,
                 "row.heating-water-flow");
-        faultRow(card, screens, "Sensor fault", "fault");
+        faultBadge(card, screens, "Sensor fault", "fault");
         return Optional.of(card);
     }
 
@@ -344,17 +347,17 @@ class Dashboard extends Div {
     }
 
     /**
-     * The line of a fault page: "No fault" ({@code key}.none) while it shows dashes, else a warning with the value as
-     * sent, unlocalized: its format is unknown, and a code like "1234" must not become "1.234".
+     * The badge of a fault page in the card's title row: "No fault" ({@code key}.none) while it shows dashes, else a
+     * warning with the value as sent, unlocalized: its format is unknown, and a code like "1234" must not become "1.234".
      */
-    private void faultRow(Div card, Map<String, Screen> screens, String page, String key) {
+    private void faultBadge(Div card, Map<String, Screen> screens, String page, String key) {
         Optional.ofNullable(screens.get(page)).map(HeatingValues::fault).ifPresent(fault -> {
-            var row = fault.isEmpty()
-                    ? new Div(VaadinIcon.CHECK_CIRCLE_O.create(), new Span(getTranslation(key + ".none")))
-                    : new Div(VaadinIcon.WARNING.create(), new Span(getTranslation(key)), new Span(fault));
-            row.addClassNames("value-row", "fault-line");
-            row.setClassName("warning", !fault.isEmpty());
-            card.add(row);
+            var badge = fault.isEmpty()
+                    ? new Span(VaadinIcon.CHECK_CIRCLE_O.create(), new Span(getTranslation(key + ".none")))
+                    : new Span(VaadinIcon.WARNING.create(), new Span(getTranslation(key)), new Span(fault));
+            badge.addClassName("fault-badge");
+            badge.setClassName("warning", !fault.isEmpty());
+            ((Div) card.getComponentAt(0)).add(badge); // the title row, see card()
         });
     }
 
@@ -398,7 +401,7 @@ class Dashboard extends Div {
             startsWithin(history, Duration.ofDays(7)).ifPresent(n -> card.add(
                     row(VaadinIcon.CALENDAR, getTranslation("row.starts-week"), Long.toString(n))));
         }
-        faultRow(card, screens, "Boiler fault", "fault");
+        faultBadge(card, screens, "Boiler fault", "fault");
         return Optional.of(card);
     }
 
@@ -534,7 +537,9 @@ class Dashboard extends Div {
         // the wrapper carries the icon's animation (sun waves, flame flicker, ...), see styles.css
         var symbol = new Span(icon);
         symbol.addClassName("card-icon");
-        var card = new Div(new H3(symbol, new Span(title)));
+        var head = new Div(new H3(symbol, new Span(title))); // the title row, also holds the fault badges
+        head.addClassName("card-head");
+        var card = new Div(head);
         card.addClassNames("card", theme);
         return card;
     }

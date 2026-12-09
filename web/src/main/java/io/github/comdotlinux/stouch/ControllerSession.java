@@ -230,7 +230,7 @@ public class ControllerSession {
     private volatile Map<String, Double> latest = Map.of();
 
     public ControllerSession(EditLock lock, @Value("${stouch.record-dir:}") String recordDir,
-            @Value("${stouch.tour-every:6h}") Duration tourEvery, @Value("${stouch.fresh-for:2h}") Duration freshFor,
+            @Value("${stouch.tour-every:2h}") Duration tourEvery, @Value("${stouch.fresh-for:1h}") Duration freshFor,
             @Value("${stouch.read-delay:2m}") Duration readDelay,
             @Value("${stouch.values-file:}") String valuesFile, MeterRegistry registry) {
         this.lock = lock;

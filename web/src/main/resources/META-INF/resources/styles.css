@@ -476,6 +476,16 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     font-weight: 600;
 }
 
+/* the title, then the fault badges, which wrap under it on a narrow card; the end stays free for the read time, which
+   sits over it at the top right (.card-time, up to "Mo 06:23") */
+.screen-view .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding-inline-end: 4.75rem;
+}
+
 .screen-view .card h3 {
     display: flex;
     align-items: center;
@@ -622,16 +632,33 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     color: var(--muted);
 }
 
-/* a fault the controller reports, on its card's fault line: the line turns red */
-.screen-view .value-row.fault-line.warning {
-    padding: 0.4rem 0.5rem;
-    border-top-color: transparent;
-    border-radius: 0.5rem;
-    background: color-mix(in srgb, #dc2626 16%, transparent);
+/* the fault pages, as small quiet badges in the title row (Dashboard.faultBadge); a fault the controller reports turns
+   its badge red */
+.screen-view .fault-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
 }
 
-.screen-view .value-row.fault-line.warning vaadin-icon {
-    color: #dc2626;
+.screen-view .fault-badge vaadin-icon {
+    flex-shrink: 0;
+    width: 0.875rem;
+    height: 0.875rem;
+}
+
+.screen-view .fault-badge.warning {
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, #dc2626 18%, transparent);
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.screen-view .fault-badge.warning vaadin-icon {
+    color: light-dark(#dc2626, #f87171);
 }
 
 /* the source the weather's licence (CC BY 4.0) asks for, at the bottom of the Solar card */

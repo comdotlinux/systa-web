@@ -56,8 +56,8 @@ class FakeController {
         when(session.events()).thenReturn(events.asReadonly());
         when(session.values()).thenReturn(values.asReadonly());
         when(session.meters()).thenReturn(meters.asReadonly());
-        when(session.tourEvery()).thenReturn(Duration.ofHours(6));
-        when(session.freshFor()).thenReturn(Duration.ofHours(2));
+        when(session.tourEvery()).thenReturn(Duration.ofHours(2));
+        when(session.freshFor()).thenReturn(Duration.ofHours(1));
         when(session.addViewer()).thenReturn(new ControllerSession.Viewer() {
             @Override
             public void visible(boolean visible) {

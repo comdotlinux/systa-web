@@ -309,8 +309,17 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void shows_how_often_the_values_are_read_and_no_last_read_before_the_first_reading() {
         var alice = resident();
 
-        assertThat(alice.page.showsText("Values are read every 6 hours, and refreshed when the page opens and they are more than 2 hours old")).isTrue();
+        assertThat(alice.page.showsText("Values are read every 2 hours, and refreshed when the page opens and they are more than 1 hour old. So they are usually less than 1 hour old, at most 2 hours.")).isTrue();
         assertThat(alice.page.showsLastRead()).isFalse();
+    }
+
+    @Test
+    void says_how_often_the_values_are_read_in_german_one_hour_singular() {
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.showsText("Die Werte werden alle 2 Stunden gelesen und beim Öffnen der Seite aufgefrischt, "
+                + "wenn sie älter als 1 Stunde sind. Meist sind sie also jünger als 1 Stunde, höchstens 2 Stunden alt."))
+                .isTrue();
     }
 
     @Test
@@ -361,7 +370,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsLastRead()).isTrue();
         assertThat(alice.page.lastRead()).isEqualTo("21:09");
-        assertThat(alice.page.showsText("Values are read every 6 hours, and refreshed when the page opens and they are more than 2 hours old")).isTrue();
+        assertThat(alice.page.showsText("Values are read every 2 hours, and refreshed when the page opens and they are more than 1 hour old. So they are usually less than 1 hour old, at most 2 hours.")).isTrue();
     }
 
     // read now
