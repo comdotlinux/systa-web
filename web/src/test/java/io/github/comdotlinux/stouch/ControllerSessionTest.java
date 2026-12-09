@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -253,7 +254,7 @@ class ControllerSessionTest {
 
     static final int SOLAR_READ = 29; // the step that reads "Solar" (section 4)
     static final int TANK_READ = 32; // the step that reads "Tank" (section 5)
-    static final int BOILER_READ = 44; // the step that reads "Boiler" (section 6, the last)
+    static final int FAULTS_READ = 52; // the step that reads "Sensor fault" (section 7, the last)
 
     String lastEvent(ControllerSession s) {
         return s.events().peek().getLast();
@@ -333,10 +334,10 @@ class ControllerSessionTest {
         var now = Instant.now();
         for (int attempt = 0; attempt < ControllerSession.SECTION_ATTEMPTS; attempt++) {
             stale.startTour(now);
-            stale.endTour(now, "the screen did not settle", BOILER_READ); // the last section
+            stale.endTour(now, "the screen did not settle", FAULTS_READ); // the last section
         }
 
-        assertThat(lastEvent(stale)).endsWith("Skipped \"Boiler\" after 3 failed attempts; "
+        assertThat(lastEvent(stale)).endsWith("Skipped \"Faults\" after 3 failed attempts; "
                 + "read again at the next scheduled reading or Read now"); // no retry line after it
         assertThat(stale.retryPending().peek()).isFalse();
         page.visible(true);
@@ -500,6 +501,23 @@ class ControllerSessionTest {
         assertThat(registry.get("systa.boiler.operating.hours").gauge().value()).isEqualTo(15931);
         assertThat(registry.get("systa.boiler.starts").gauge().value()).isEqualTo(21445);
         assertThat(registry.getMeters()).hasSize(27); // 26 values and the time of the reading
+    }
+
+    @Test
+    void the_fault_pages_show_on_one_gauge_tagged_by_area_1_for_a_fault_and_0_for_none() {
+        assertThat(registry.find("systa.fault").gauges()).isEmpty(); // nothing before a reading with the fault pages
+        session.gauges(HeatingValues.from(HeatingValuesTest.READING));
+        assertThat(registry.find("systa.fault").gauges()).isEmpty();
+
+        session.gauges(HeatingValues.from(Stream.concat(HeatingValuesTest.READING.stream(),
+                HeatingValuesTest.FAULTS.stream()).toList()));
+
+        assertThat(registry.get("systa.fault").gauges()).hasSize(5);
+        assertThat(registry.get("systa.fault").tag("area", "solar").gauge().value()).isEqualTo(1);
+        for (String area : List.of("sensor", "boiler", "hot_water", "hot_water_message")) {
+            assertThat(registry.get("systa.fault").tag("area", area).gauge().value()).isZero();
+        }
+        assertThat(registry.get("systa.temperature").gauges()).hasSize(17); // the others as before
     }
 
     @Test

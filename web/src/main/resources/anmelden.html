@@ -1,5 +1,9 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Vaadin-Refresh -->
+<!-- The line above is for an open dashboard whose Access session expired: Cloudflare answers its Vaadin request with
+     this page, and the Vaadin client reloads the page when a non-JSON response contains that token (no URL after it:
+     it reloads the current page, which lands here as a normal page load). Keep it in the file. -->
 <!-- The public sign-in page at /anmelden (SignInPage). Static: no Vaadin, nothing from other hosts. At /admin the
      app serves it with class="admin" on <html> and the links on /elevate/* instead of /signin/*: the admin login.
      German and light show without JavaScript; the scripts only pick and switch language and theme, with the app's keys

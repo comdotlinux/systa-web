@@ -23,7 +23,7 @@ final class MenuTour {
     record Wait() implements Action {
     }
 
-    /** Taps the middle of the button with this id. */
+    /** Taps (x, y) inside the button with this id, mostly its middle. */
     record Tap(int x, int y, int button) implements Action {
     }
 
@@ -40,12 +40,21 @@ final class MenuTour {
     private sealed interface Step {
     }
 
-    /** Taps the button with this id. */
-    private record Press(int button) implements Step {
+    /** Taps the middle of the button with this id, or (x, y) when given, which must lie inside it. */
+    private record Press(int button, int x, int y) implements Step {
+        Press(int button) {
+            this(button, -1, -1);
+        }
     }
 
-    /** Keeps the screen as {@code name} when its first text is exactly {@code title}. */
-    private record Read(String name, String title) implements Step {
+    /**
+     * Keeps the screen as {@code name} when its first text is exactly {@code title}, and its second {@code label} when
+     * given (pages with the same title).
+     */
+    private record Read(String name, String title, String label) implements Step {
+        Read(String name, String title) {
+            this(name, title, null);
+        }
     }
 
     /** Keeps the home screen (room and outside temperature) when the tour starts there. */
@@ -64,6 +73,7 @@ final class MenuTour {
     private static final int MENU_SOLAR = 31;
     private static final int MENU_TANK = 34;
     private static final int MENU_BOILER = 37;
+    private static final int MENU_SYSTEM = 35;
     private static final int TO_MENU = 8; // top right, back to the main menu
     private static final int MORE = 18; // the value area of tank and boiler, opens their sub-menu
     private static final int OPEN = 22; // bottom right, opens the selected sub-menu entry
@@ -72,6 +82,9 @@ final class MenuTour {
     private static final int DOWN = 20; // bottom middle, selects the next day group of a program
     private static final int NEXT = 25; // bottom right on program screens: days, then their switching times
     private static final int NEXT_PAGE = 5; // bottom middle on the tank values (recorded 2026-12-06): the next page
+    // the System list (recorded 2026-12-09): one button for its rows Settings, Language, Monitoring, Faults, whose
+    // middle is Monitoring; the owner's tap that selected Faults
+    private static final Press SELECT_FAULTS = new Press(21, 74, 146);
     // never tapped: 23 (edit times on the switching-time screen), 3/4/43/44 (room target and mode)
 
     /** A part of the walk: from the main menu through some value screens back to it. */
@@ -81,7 +94,8 @@ final class MenuTour {
     /** Reaches the main menu; every walk starts with it. */
     private static final List<Step> PRELUDE = List.of(new ReadHome(), new ToMenu());
 
-    // titles: the first text of each screen, seen on the controller (values file and tap log, 2026-12-07)
+    // titles: the first text of each screen, seen on the controller (values file and tap log, 2026-12-07); the fault
+    // pages all start with "System", their label below it tells them apart (recorded 2026-12-09)
     private static final List<Section> SECTIONS = List.of(
             new Section("Heating", List.of(new Press(MENU_HEATING), new Read("Heating circuit", "Heating circuit"),
                     new Press(TO_MENU))),
@@ -100,7 +114,14 @@ final class MenuTour {
                     new Read("Tank measurement 2", "Tank"), new Press(NEXT_PAGE), new Read("Tank measurement 3", "Tank"),
                     new Press(NEXT_PAGE), new Read("Tank measurement 4", "Tank"), new Press(TO_MENU))),
             new Section("Boiler", List.of(new Press(MENU_BOILER), new Read("Boiler", "Boiler"), new Press(MORE),
-                    new Press(OPEN), new Read("Boiler meter", "Boiler"), new Press(TO_MENU))));
+                    new Press(OPEN), new Read("Boiler meter", "Boiler"), new Press(TO_MENU))),
+            // last: a fault page that fails never keeps the value sections from being read
+            new Section("Faults", List.of(new Press(MENU_SYSTEM), SELECT_FAULTS, new Press(OPEN),
+                    new Read("Sensor fault", "System", "Sensor fault"), new Press(NEXT_PAGE),
+                    new Read("Boiler fault", "System", "Boiler fault"), new Press(NEXT_PAGE),
+                    new Read("Solar fault", "System", "Solar fault"), new Press(NEXT_PAGE),
+                    new Read("Fault hot water", "System", "Fault hot water"), new Press(NEXT_PAGE),
+                    new Read("Message hot water", "System", "Message hot water"), new Press(TO_MENU))));
 
     /** The whole walk: the prelude, then every section. Step numbers count in it, also when a walk skips sections. */
     private static final List<Step> ROUTE = Stream.concat(PRELUDE.stream(),
@@ -216,14 +237,17 @@ final class MenuTour {
     }
 
     Action next(Map<Integer, Area> buttons, String screen, Instant now, Instant lastPacket) {
-        return next(buttons, screen, screen.lines().findFirst().orElse(""), now, lastPacket);
+        return next(buttons, screen, screen, now, lastPacket);
     }
 
     /**
-     * @param title      the first text of the screen in reading order, which a read checks
+     * @param texts      the texts of the screen in reading order, one per line; a read checks the first (the title)
+     *                   and the second (the label)
      * @param lastPacket when the controller last sent anything
      */
-    Action next(Map<Integer, Area> buttons, String screen, String title, Instant now, Instant lastPacket) {
+    Action next(Map<Integer, Area> buttons, String screen, String texts, Instant now, Instant lastPacket) {
+        String title = texts.lines().findFirst().orElse("");
+        String label = texts.lines().skip(1).findFirst().orElse("");
         if (!screen.equals(lastScreen)) {
             previousScreen = lastScreen;
             lastScreen = screen;
@@ -265,18 +289,24 @@ final class MenuTour {
         stepStarted = now;
         changes = 0;
         return switch (step) {
-            case Read read when read.title().equals(title) -> new Snapshot(read.name());
             // the menu's first text is "Heating": a lost tap can leave it where "Heating circuit" is expected
-            case Read read -> new Abort("expected \"" + read.title() + "\", the screen shows \"" + title + "\"");
+            case Read read when !read.title().equals(title) ->
+                    new Abort("expected \"" + read.title() + "\", the screen shows \"" + title + "\"");
+            case Read read when read.label() != null && !read.label().equals(label) -> new Abort("expected \""
+                    + read.label() + "\" under \"" + title + "\", the screen shows \"" + label + "\"");
+            case Read read -> new Snapshot(read.name());
             case ReadHome _ when buttons.containsKey(HOME_SCREEN) && buttons.containsKey(HOME_MENU) ->
                     new Snapshot("Home");
-            case ReadHome _ -> next(buttons, screen, title, now, lastPacket);
-            case ToMenu _ when buttons.containsKey(MENU_HEATING) -> next(buttons, screen, title, now, lastPacket);
+            case ReadHome _ -> next(buttons, screen, texts, now, lastPacket);
+            case ToMenu _ when buttons.containsKey(MENU_HEATING) -> next(buttons, screen, texts, now, lastPacket);
             case ToMenu _ when buttons.containsKey(HOME_SCREEN) && buttons.containsKey(HOME_MENU) ->
-                    tap(buttons, HOME_MENU, now);
+                    tap(buttons, new Press(HOME_MENU), now);
             case ToMenu _ when tapLost(buttons) -> repeatTap(buttons, now);
             case ToMenu _ -> new Abort("not on the home screen or the main menu");
-            case Press press when buttons.containsKey(press.button()) -> tap(buttons, press.button(), now);
+            case Press press when buttons.containsKey(press.button()) && press.x() >= 0
+                    && !inside(buttons.get(press.button()), press.x(), press.y()) ->
+                    new Abort("(" + press.x() + ", " + press.y() + ") is not inside button " + press.button());
+            case Press press when buttons.containsKey(press.button()) -> tap(buttons, press, now);
             case Press _ when tapLost(buttons) -> repeatTap(buttons, now);
             case Press press -> new Abort("button " + press.button() + " is not on the screen, only "
                     + new TreeSet<>(buttons.keySet()));
@@ -298,14 +328,19 @@ final class MenuTour {
         return lastTap;
     }
 
-    /** Taps the middle of button {@code id}, then waits for the screen to change and settle again. */
-    private Tap tap(Map<Integer, Area> buttons, int id, Instant now) {
+    private static boolean inside(Area area, int x, int y) {
+        return area.xMin() <= x && x <= area.xMax() && area.yMin() <= y && y <= area.yMax();
+    }
+
+    /** Taps the button of {@code press}, then waits for the screen to change and settle again. */
+    private Tap tap(Map<Integer, Area> buttons, Press press, Instant now) {
         buttonsAtTap = Set.copyOf(buttons.keySet());
         stepAfterTap = next;
         tapped = true;
         tappedAt = now;
         retapped = false;
-        Area area = buttons.get(id);
-        return lastTap = new Tap((area.xMin() + area.xMax()) / 2, (area.yMin() + area.yMax()) / 2, id);
+        Area area = buttons.get(press.button());
+        return lastTap = press.x() >= 0 ? new Tap(press.x(), press.y(), press.button())
+                : new Tap((area.xMin() + area.xMax()) / 2, (area.yMin() + area.yMax()) / 2, press.button());
     }
 }

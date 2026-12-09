@@ -52,6 +52,28 @@ class HeatingValuesTest {
                     new Text(300, 76, "15931 h"), new Text(20, 110, "Number of boiler"), new Text(20, 134, "starts"),
                     new Text(300, 133, "21445")));
 
+    /** A fault page as recorded 2026-12-09: the title, the label, the value at the right. */
+    static Screen faultPage(String label, String value) {
+        return screen(label, new Text(31, 28, "System"), new Text(20, 53, label), new Text(300, 134, value));
+    }
+
+    // the recorded pages, but with a fault on the solar page (only dashes were seen so far)
+    static final List<Screen> FAULTS = List.of(faultPage("Sensor fault", "--"), faultPage("Boiler fault", "----"),
+            faultPage("Solar fault", "E12"), faultPage("Fault hot water", "--"), faultPage("Message hot water", "--"));
+
+    @Test
+    void a_fault_page_shows_its_value_as_sent_and_dashes_or_nothing_as_no_fault() {
+        assertThat(HeatingValues.fault(faultPage("Sensor fault", "--"))).isEmpty();
+        assertThat(HeatingValues.fault(faultPage("Boiler fault", "----"))).isEmpty();
+        assertThat(HeatingValues.fault(screen("Boiler fault", new Text(31, 28, "System"),
+                new Text(20, 53, "Boiler fault")))).isEmpty();
+        assertThat(HeatingValues.fault(faultPage("Solar fault", "E12"))).isEqualTo("E12");
+        assertThat(HeatingValues.fault(faultPage("Boiler fault", "1234"))).isEqualTo("1234");
+
+        assertThat(HeatingValues.from(FAULTS)).containsExactly(entry("fault.sensor", 0.0), entry("fault.boiler", 0.0),
+                entry("fault.solar", 1.0), entry("fault.hot_water", 0.0), entry("fault.hot_water_message", 0.0));
+    }
+
     @Test
     void every_value_of_a_reading_is_found_by_its_label() {
         assertThat(HeatingValues.from(READING)).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(

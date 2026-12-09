@@ -26,7 +26,8 @@ public final class HeatingValues {
     public static final Pattern COUNT = Pattern.compile("(\\d{1,12})(\\D*)");
     /**
      * The unit of each group of keys: {@code temperature.room} is the gauge {@code systa.temperature} with the tag
-     * {@code sensor=room}. Keys of other groups, such as {@code boiler.starts}, are gauges of their own without a unit.
+     * {@code sensor=room}. The {@code fault} keys are the gauge {@code systa.fault} with the tag {@code area}. Keys of
+     * other groups, such as {@code boiler.starts}, are gauges of their own without a unit.
      */
     public static final Map<String, String> UNITS = Map.of("temperature", "celsius", "flow", "liters_per_minute",
             "energy", "kilowatt_hours", "pressure", "bar");
@@ -76,7 +77,28 @@ public final class HeatingValues {
             beside(meter, "starts").flatMap(HeatingValues::count)
                     .ifPresent(n -> values.put("boiler.starts", n.doubleValue()));
         }
+        faulty(values, "fault.sensor", screens.get("Sensor fault"));
+        faulty(values, "fault.boiler", screens.get("Boiler fault"));
+        faulty(values, "fault.solar", screens.get("Solar fault"));
+        faulty(values, "fault.hot_water", screens.get("Fault hot water"));
+        faulty(values, "fault.hot_water_message", screens.get("Message hot water"));
         return values;
+    }
+
+    /** 1 while the fault page shows a fault, else 0. */
+    private static void faulty(Map<String, Double> values, String key, Screen page) {
+        if (page != null) {
+            values.put(key, fault(page).isEmpty() ? 0.0 : 1.0);
+        }
+    }
+
+    /**
+     * The fault on a fault page (its title "System", its label, then the value) as sent, or "" while the value is
+     * only dashes ("--", "----"). Only empty pages were seen (2026-12-09): all texts after the label count.
+     */
+    public static String fault(Screen page) {
+        String value = byPosition(page).stream().skip(2).map(Text::text).collect(Collectors.joining(" ")).strip();
+        return value.replace("-", "").isBlank() ? "" : value;
     }
 
     private static void at(Map<String, Double> values, String key, Screen screen,
