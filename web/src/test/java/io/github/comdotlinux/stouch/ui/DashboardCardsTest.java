@@ -245,9 +245,8 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         // only the values that still come from the menus carry the asterisk
         assertThat(alice.page.menuLabels()).containsExactly("Heating program 1", "target 50.0 °C");
         assertThat(alice.page.showsMenuNote()).isTrue();
-        assertThat(alice.page.showsText("* read from the controller's menus every 2 hours")).isTrue();
-        assertThat(alice.page.showsText("Most temperatures and the boiler counters come live from the controller every minute; values marked * come from the menus. "
-                + "The menus are read every 2 hours")).isTrue();
+        assertThat(alice.page.showsText("* not live, from the menus; so are fault badges and starts per day and week.")).isTrue();
+        assertThat(alice.page.showsText("Most values are live, updated every minute. Menus are read every 2 hours.")).isTrue();
         assertThat(alice.page.liveTime()).isEqualTo("Live values "
                 + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
                         .format(liveAt));

@@ -44,7 +44,7 @@ docker push "$image"
 echo "Layer sizes (compressed bytes), unchanged ones were not sent:"
 curl -sf -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
     "http://localhost:$LOCAL_PORT/v2/systa-web/manifests/$tag" | jq -r '.layers[] | "\(.size)\t\(.digest)"'
-kill "$tunnel"
+kill "$tunnel" 2>/dev/null || true
 trap - EXIT
 
 echo "== deploy $tag on $PI"

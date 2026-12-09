@@ -194,7 +194,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void shows_the_idle_status_with_the_official_app_note_when_disconnected() {
         var alice = resident();
 
-        assertThat(alice.page.status()).isEqualTo("Idle – the official app can connect");
+        assertThat(alice.page.status()).isEqualTo("Idle – nobody has control");
         assertThat(alice.page.showsTheOfficialAppNote()).isTrue();
         assertThat(alice.page.statusHasClass("live")).isFalse();
         assertThat(alice.page.statusHasClass("warn")).isFalse();
@@ -214,13 +214,13 @@ class ScreenViewTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void marks_the_connected_status_as_live() {
+    void a_connected_session_with_nobody_in_control_is_idle_and_marked_live() {
         var alice = resident();
 
         controller.status.set(Status.CONNECTED);
         alice.looksAgain();
 
-        assertThat(alice.page.status()).isEqualTo("Live");
+        assertThat(alice.page.status()).isEqualTo("Idle");
         assertThat(alice.page.statusHasClass("live")).isTrue();
         assertThat(alice.page.statusHasClass("warn")).isFalse();
         assertThat(alice.page.barHasClass("live")).isTrue();
@@ -309,10 +309,12 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void shows_how_often_the_values_are_read_and_no_last_read_before_the_first_reading() {
         var alice = resident();
 
-        assertThat(alice.page.showsText("The menus are read every 2 hours; while the page is open, after a countdown of 2 minutes.")).isTrue();
-        assertThat(alice.page.showsText("If no live values have come for 5 minutes and the menus were not read in that time, opening the page reads the menus, also after the countdown.")).isTrue();
-        assertThat(alice.page.showsText("boiler counters come live")).isFalse(); // only while they do
-        assertThat(alice.page.showsText("If a reading fails while a page is open, it is retried after a minute; the last values always stay.")).isTrue();
+        assertThat(alice.page.showsText("Menus are read every 2 hours.")).isTrue();
+        assertThat(alice.page.showsText("Most values are live")).isFalse(); // only while they are
+        // the details are in the hover text, not on the page: they are too long for a phone
+        assertThat(alice.page.everyTooltip()).contains("after a countdown of 2 minutes.")
+                .contains("If no live values have come for 5 minutes and the menus were not read in that time, opening the page reads the menus, also after the countdown.")
+                .contains("If a reading fails while a page is open, it is retried after a minute; the last values always stay.");
         assertThat(alice.page.showsLastRead()).isFalse();
     }
 
@@ -320,8 +322,8 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void says_how_often_the_values_are_read_in_german_one_hour_singular() {
         var alice = resident(Locale.GERMAN);
 
-        assertThat(alice.page.showsText("Die Menüs werden alle 2 Stunden gelesen; ist die Seite offen, erst nach 2 Minuten Countdown."))
-                .isTrue();
+        assertThat(alice.page.showsText("Die Menüs werden alle 2 Stunden gelesen.")).isTrue();
+        assertThat(alice.page.everyTooltip()).contains("ist die Seite offen, erst nach 2 Minuten Countdown.");
     }
 
     @Test
@@ -372,7 +374,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsLastRead()).isTrue();
         assertThat(alice.page.lastRead()).isEqualTo("21:09");
-        assertThat(alice.page.showsText("The menus are read every 2 hours; while the page is open, after a countdown of 2 minutes.")).isTrue();
+        assertThat(alice.page.showsText("Menus are read every 2 hours.")).isTrue();
     }
 
     // read now
@@ -495,7 +497,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.phase.set(Phase.CONNECTING);
         alice.looksAgainUntil(() -> !alice.page.canReadNow());
         bob.looksAgainUntil(() -> bob.page.valuesAreBusy());
-        assertThat(bob.page.status()).isEqualTo("Idle – Connecting to the controller…");
+        assertThat(bob.page.status()).isEqualTo("Busy – Connecting to the controller…");
         assertThat(bob.page.valuesAreBusy()).isTrue();
         assertThat(bob.page.showsReadingOverlay()).isTrue();
         assertThat(alice.page.canReadNow()).isFalse();
@@ -506,19 +508,19 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.phase.set(Phase.LOADING);
         controller.upload.set(47); // shown in 5 % steps
         bob.looksAgain();
-        assertThat(bob.page.status()).isEqualTo("Live – The controller is preparing its screen… 45 %");
+        assertThat(bob.page.status()).isEqualTo("Busy – The controller is preparing its screen… 45 %");
         assertThat(bob.page.valuesAreBusy()).isTrue();
 
         controller.upload.set(-1);
         controller.phase.set(Phase.READING);
         bob.looksAgain();
-        assertThat(bob.page.status()).isEqualTo("Live – Reading the values…");
+        assertThat(bob.page.status()).isEqualTo("Busy – Reading the values…");
         assertThat(bob.page.valuesAreBusy()).isTrue();
 
         controller.phase.set(Phase.IDLE);
         alice.looksAgain();
         bob.looksAgain();
-        assertThat(bob.page.status()).isEqualTo("Live");
+        assertThat(bob.page.status()).isEqualTo("Idle");
         assertThat(bob.page.valuesAreBusy()).isFalse();
         assertThat(bob.page.showsReadingOverlay()).isFalse();
         assertThat(alice.page.canReadNow()).isTrue();
@@ -534,12 +536,12 @@ class ScreenViewTest extends BrowserlessStoryTest {
         controller.events.set(List.of("21:09:01 Connected to controller",
                 "21:09:05 Read \"Heating circuit\" (step 4 of 52)"));
         alice.looksAgain();
-        assertThat(alice.page.status()).isEqualTo("Live – Read \"Heating circuit\" (step 4 of 52)");
+        assertThat(alice.page.status()).isEqualTo("Busy – Read \"Heating circuit\" (step 4 of 52)");
 
         controller.events.set(List.of("21:09:01 Connected to controller",
                 "21:09:05 Read \"Heating circuit\" (step 4 of 52)", "21:10 Read \"Hot water\" (step 7 of 52)"));
         alice.looksAgain();
-        assertThat(alice.page.status()).isEqualTo("Live – Read \"Hot water\" (step 7 of 52)");
+        assertThat(alice.page.status()).isEqualTo("Busy – Read \"Hot water\" (step 7 of 52)");
     }
 
     @Test
@@ -548,17 +550,17 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         controller.phase.set(Phase.CONNECTING);
         alice.looksAgain();
-        assertThat(alice.page.status()).isEqualTo("Bereit – Verbinde mit der Steuerung…");
+        assertThat(alice.page.status()).isEqualTo("Belegt – Verbinde mit der Steuerung…");
         assertThat(alice.page.readNowTooltip()).isEqualTo("Wird gerade gelesen");
 
         controller.phase.set(Phase.LOADING);
         controller.upload.set(45);
         alice.looksAgain();
-        assertThat(alice.page.status()).isEqualTo("Bereit – Steuerung bereitet Anzeige vor … 45 %");
+        assertThat(alice.page.status()).isEqualTo("Belegt – Steuerung bereitet Anzeige vor … 45 %");
 
         controller.phase.set(Phase.READING);
         alice.looksAgain();
-        assertThat(alice.page.status()).isEqualTo("Bereit – Werte werden gelesen…");
+        assertThat(alice.page.status()).isEqualTo("Belegt – Werte werden gelesen…");
     }
 
     @Test
@@ -716,6 +718,13 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(bob.page.lockInfo()).isEqualTo("Someone else has control.");
         assertThat(bob.page.canToggle()).isFalse();
+        assertThat(alice.page.barHasClass("mine")).isTrue(); // green for the holder
+        assertThat(bob.page.barHasClass("other")).isTrue(); // red for everyone else
+        assertThat(bob.page.barHasClass("mine")).isFalse();
+        assertThat(alice.page.status()).startsWith("Busy"); // busy for the holder and for everyone else
+        assertThat(bob.page.status()).startsWith("Busy");
+        assertThat(bob.page.toggleTooltip()).isNull(); // the button is off, the status text says why
+        assertThat(bob.page.readNowTooltip()).isNull();
         assertThat(bob.page.showsDangerBanner()).isFalse();
         assertThat(bob.page.showsNativeScreen()).isFalse();
         assertThat(bob.page.showsValues()).isTrue();
@@ -798,7 +807,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void speaks_german_when_the_page_is_in_german() {
         var alice = resident(Locale.GERMAN);
 
-        assertThat(alice.page.status()).isEqualTo("Bereit – die offizielle App kann sich verbinden");
+        assertThat(alice.page.status()).isEqualTo("Bereit – niemand hat die Steuerung");
         assertThat(alice.page.toggleText()).isEqualTo("Steuerung übernehmen");
         assertThat(alice.page.languageButton()).isEqualTo("EN");
     }
@@ -809,7 +818,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         alice.switchesLanguage();
 
-        assertThat(alice.page.status()).isEqualTo("Idle – the official app can connect");
+        assertThat(alice.page.status()).isEqualTo("Idle – nobody has control");
         assertThat(alice.page.toggleText()).isEqualTo("Take control");
         assertThat(alice.page.languageButton()).isEqualTo("DE");
     }
