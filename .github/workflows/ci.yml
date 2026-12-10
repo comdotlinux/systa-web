@@ -239,7 +239,8 @@ jobs:
           persist-credentials: false
       # the tests put a fake mise first on PATH, so no cf login and no mise; jq and column are on the runner image.
       # The tests of the publish script (.github/scripts/test/) run here too, against a fake docker and git.
-      - run: sudo apt-get install -y --no-install-recommends bats bsdextrautils
+      # update first: a runner without package lists fails with "Unable to locate package bats" (2026-12-10 on main)
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bats bsdextrautils
       - run: bats --report-formatter junit --output . cloudflare/test/ .github/scripts/test/
       - name: Test report
         if: ${{ !cancelled() }}
