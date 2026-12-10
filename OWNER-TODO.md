@@ -15,6 +15,20 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
 1. [ ] **Test the admin flow** (about 2 min): open `https://wds3331.munich-tech.de`, press **Take control**, log in again on the `/elevate` page. You should land on the live controller screen. Don't tap anything on it yet.
 2. [ ] **Names for the greeting** ("Hallo Anna"): the KV namespace `wds3331-heating-system-names` exists (2026-12-08); create an Access app with a Service Auth policy and service token for `wds3331-names.munich-tech.de`, deploy `cloudflare/names-worker`, put the URL and the service token in `/etc/systa-web/names.env` on the Pi (`EnvironmentFile=`, like `grafana.env`). No KV API token: those are account-wide. Optionally the `name` claim for Google and Apple and the Apple bridge deploy. Steps and how to revert each: `cloudflare/names.md`.
 3. [ ] **Apple portal clean-up:** Services ID `de.munich-tech.wds3331` → Sign in with Apple → Configure → Website URLs. Remove `kulkarni.cloudflareaccess.com` and its `/cdn-cgi/access/callback` return URL. Keep `wds3331-login.munich-tech.de` and `https://wds3331-login.munich-tech.de/apple/callback`.
+4. [ ] **Private image package for the Pi** (once, about 5 min). After your approval, CI publishes the Pi's image to `ghcr.io/comdotlinux/systa-web`. CI must not create that package: created from this public repo it may come out public, and a public package can never be made private again. So you create it, with a first tiny image:
+   1. Open `https://github.com/settings/tokens/new?scopes=write:packages` (a classic token; only `write:packages` and `read:packages` ticked), expiration 7 days, generate it.
+   2. On the laptop (the first command asks for a password: paste the token):
+      ```
+      docker login ghcr.io -u comdotlinux
+      printf 'FROM scratch\nWORKDIR /bootstrap\n' | docker build -t ghcr.io/comdotlinux/systa-web:bootstrap -
+      docker push ghcr.io/comdotlinux/systa-web:bootstrap
+      docker logout ghcr.io
+      ```
+   3. Open `https://github.com/users/comdotlinux/packages/container/package/systa-web`. It must say **Private**. Then Package settings → Manage Actions access → Add repository → `systa-web` → role **Write**. Leave the visibility alone and do not connect the repository.
+   4. Delete the token at `https://github.com/settings/tokens`.
+   5. From then on: after a merge that changed the app, the run on `main` waits at job `publish`. Open the run → **Review deployments** → tick `pi` → **Approve and deploy**. Approve the run of `main`'s newest commit; an older one stops by itself. The job fails with a clear message when the package is missing, has no access for the repository, or is public.
+
+   The Pi does not pull this image yet, so nothing changes there. Revert: delete the package in its settings (Danger Zone).
 
 ## Heating history in Grafana Cloud (optional)
 
