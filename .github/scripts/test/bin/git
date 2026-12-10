@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Fake `git` for publish-image.bats: answers `git ls-remote <url> refs/heads/main` with $FAKE_HEAD, nothing else.
+if [ "${1:-}" != ls-remote ] || [ "${3:-}" != refs/heads/main ]; then
+    echo "FAKE GIT: unmocked call: $*" >&2
+    exit 99
+fi
+printf '%s\t%s\n' "$FAKE_HEAD" refs/heads/main
