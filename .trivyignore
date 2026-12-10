@@ -1,0 +1,6 @@
+# Vulnerabilities the image scan (CI job "image") passes over, each with its reason and an end date.
+# After the date behind "exp:" the scan reports the entry again.
+
+# glibc: local privilege escalation through setuid programs; Ubuntu fixed it in 2.43-2ubuntu2.8. The base image
+# eclipse-temurin:25-jre had no build with the fix on 2026-12-10. Dependabot proposes the new digest once it exists.
+CVE-2026-136270 exp:2026-12-24
