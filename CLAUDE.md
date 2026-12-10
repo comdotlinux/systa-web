@@ -54,7 +54,7 @@ Code map (`web/`): `CloudflareAccessFilter` + `SecurityConfig` (who is viewer or
 
 ## CI and repo settings (2026-12-10)
 
-`.github/workflows/ci.yml` runs on every pull request and every push to `main`: `web` (Gradle build with tests), the two Worker test suites and the bats tests. No job has a secret, the token is read-only, and nothing deploys. `.github/dependabot.yml` opens weekly update pull requests: Actions, the Gradle catalog and wrapper, the Workers' npm packages, the Docker base images (not Java's major version).
+`.github/workflows/ci.yml` runs on every pull request, every push to `main` and Mondays 05:23 UTC: `web` (Gradle build with tests), the two Worker test suites, the bats tests, and `image`. `image` builds the Pi's arm64 image from `web/Dockerfile.pi` on `ubuntu-24.04-arm` (the jar's layers come from the `web` job as one tar, because an artifact drops the empty `snapshot-dependencies/`), then Trivy scans it: the base image's OS packages and every jar. A HIGH or CRITICAL vulnerability that has a fix fails the job and so blocks the merge; the usual fix is the Dependabot pull request for the base image or the version. When the base image has no build with the fix yet, the finding goes into `.trivyignore` with its reason and an end date (`exp:`), after which the scan reports it again (first entry 2026-12-10: glibc CVE-2026-136270 until 2026-12-24). No job has a secret, the token is read-only, and nothing deploys. `.github/dependabot.yml` opens weekly update pull requests: Actions, the Gradle catalog and wrapper, the Workers' npm packages, the Docker base images (not Java's major version).
 
 Repo settings, not in the repo (set with `gh api` as the owner; before, after and revert in `PLANS.local.md`):
 

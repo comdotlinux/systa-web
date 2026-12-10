@@ -1,5 +1,5 @@
-# Build and test on every push to main and every pull request. No secrets: nothing here deploys or reaches the
-# controller or Cloudflare (the tests mock both).
+# Build, test and scan the Pi's image on every push to main and every pull request. No secrets: nothing here deploys
+# or reaches the controller or Cloudflare (the tests mock both).
 name: CI
 
 on:
@@ -7,6 +7,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Mondays: the image scan then sees the vulnerabilities published since the last push
+  schedule:
+    - cron: '23 5 * * 1'
 
 permissions:
   contents: read
@@ -35,6 +38,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       # tests, then the Vaadin production bundle and the boot jar
       - run: ./gradlew build
+      # The jar's layers for the image job, as one tar: an artifact drops empty directories, and Dockerfile.pi copies
+      # snapshot-dependencies/, which is empty.
+      - name: Extract the jar's layers
+        run: |
+          java -Djarmode=tools -jar build/libs/systa-web-1.0-SNAPSHOT.jar extract --layers --launcher --destination build/layers
+          tar -C build/layers -cf build/layers.tar .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-layers
+          path: web/build/layers.tar
+          retention-days: 1
+          if-no-files-found: error
       # every test with its result on the run's summary page, also when tests failed
       - name: Test report
         if: ${{ !cancelled() }}
@@ -46,6 +61,41 @@ jobs:
           name: web-test-report
           path: web/build/reports/tests/test/
           retention-days: 14
+
+  # The Pi's image, built as scripts/pi-deploy-image.sh builds it, then scanned: the base image's OS packages and
+  # every jar in it. A HIGH or CRITICAL vulnerability that has a fix fails the job. The scanner is third-party code
+  # (its action's tags were moved to a credential stealer on 2026-03-19; a commit SHA cannot be moved), so this job
+  # has no secret and only the read-only token.
+  image:
+    name: image (arm64 build + Trivy scan)
+    needs: web
+    # arm64 like the Pi, so the Dockerfile's RUN needs no emulation
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-layers
+          path: web/build
+      - name: Build the image
+        run: |
+          mkdir web/build/layers
+          tar -C web/build/layers -xf web/build/layers.tar
+          docker buildx build --platform linux/arm64 --provenance=false -f web/Dockerfile.pi -t systa-web:ci --load web/build/layers
+      # The scanner's version is the action's default, so it moves with the action's SHA.
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: systa-web:ci
+          # accepted findings, each with a reason and an end date
+          trivyignores: .trivyignore
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
 
   apple-bridge:
     name: apple-bridge (Worker tests)
