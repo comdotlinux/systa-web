@@ -1,0 +1,41 @@
+# Dependency updates as pull requests, once a week. Dependabot waits 3 days after a release before it proposes it (its
+# default cooldown); security fixes come at once (repo setting "Dependabot security updates").
+# Its pull requests run CI with a read-only token and no secrets. CI needs neither.
+version: 2
+updates:
+  # Actions are pinned by commit SHA; Dependabot moves the SHA and its "# vX.Y.Z" comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # web/gradle/libs.versions.toml (Spring Boot, Vaadin, the plugins) and the Gradle wrapper. Every other version comes
+  # from the Spring Boot and Vaadin BOMs, so it moves with these.
+  - package-ecosystem: gradle
+    directory: /web
+    schedule:
+      interval: weekly
+
+  # The two Workers have the same devDependencies: one pull request for both.
+  - package-ecosystem: npm
+    directories:
+      - /cloudflare/apple-bridge
+      - /cloudflare/names-worker
+    schedule:
+      interval: weekly
+    groups:
+      workers:
+        patterns: ["*"]
+
+  # The base images in web/Dockerfile.pi (the Pi's image, pinned by digest) and web/Dockerfile.
+  - package-ecosystem: docker
+    directory: /web
+    schedule:
+      interval: weekly
+    ignore:
+      # Stay on Java 25 until the code moves.
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]

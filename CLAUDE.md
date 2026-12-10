@@ -52,6 +52,17 @@ Before 2026-12-08, Raspberry Pi `rpi0h` (`ssh rpi0h`, Pi Zero 2W, Debian 13, 415
 
 Code map (`web/`): `CloudflareAccessFilter` + `SecurityConfig` (who is viewer or admin, see Auth), `stouch/LiveValues` (live values from UDP 7260 every minute, beside the S-Touch session) and `stouch/ServiceFrames` (its frames: the 3 start frames, the decoded blocks), `stouch/ControllerSession` (the one S-Touch session, worker thread, shared signals, connection policy in `wanted()`), `stouch/MenuTour` (pure state machine for the value-reading walk; button ids recorded in its `ROUTE`), `stouch/EditLock` (3 min idle expiry), `stouch/Weather` (Open-Meteo every hour, a shared signal for the Solar card; mocked in tests), `stouch/ui/ScreenView` (route `""`, no layout, phone first; dashboard by default, live screen only for the lock holder), `stouch/ui/Dashboard` (cards and gauges parsed from the tour's screen texts by label position; needs the controller in English), `de/freaklamarsch/systarest/ScreenTexts` (screen texts in reading order; in SystaPi's package because the object tree is package-private), upstream `STouchCanvas` (the pixels). The upstream classes live in `web/src/main/java/de/freaklamarsch/systarest/`.
 
+## CI and repo settings (2026-12-10)
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`: `web` (Gradle build with tests), the two Worker test suites and the bats tests. No job has a secret, the token is read-only, and nothing deploys. `.github/dependabot.yml` opens weekly update pull requests: Actions, the Gradle catalog and wrapper, the Workers' npm packages, the Docker base images (not Java's major version).
+
+Repo settings, not in the repo (set with `gh api` as the owner; before, after and revert in `PLANS.local.md`):
+
+- Only collaborators and Dependabot can open pull requests. `main` changes only through a pull request with every CI job green; the owner can bypass. Required checks go by job name: rename a job there first.
+- Actions: only GitHub's own plus `gradle/actions/setup-gradle`, `aquasecurity/trivy-action` and `aquasecurity/setup-trivy`, each pinned by full commit SHA (enforced). Another third-party action needs its pattern in the allow-list first, else the run fails at its start.
+- Never `pull_request_target` and never a self-hosted runner (the Pi is not one): either lets a pull request run code with secrets or on the Pi. A job with write permission runs only on a push to `main`.
+- On: Dependabot alerts and security updates, secret scanning with push protection, private vulnerability reporting.
+
 ## Rules
 
 - **Never call `/stouchrest/findsystacomfort`.** It prints the S-Touch UDP password. Don't log or print `DeviceTouchDeviceInfo.password` anywhere.
