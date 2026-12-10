@@ -31,7 +31,7 @@ Home Assistant integration is deferred.
 
 ## Layout
 
-- `web/`: the new **Vaadin 25.3 + Spring Boot 4.1 + Java 25** app, scaffolded from start.vaadin.com, built with **Gradle 9.9.3** (Kotlin DSL, version catalog `gradle/libs.versions.toml`). Package `io.github.comdotlinux`. The starter samples (`examplefeature`, `base/ui`, JPA/H2) and Maven files were left out of this repo.
+- `web/`: the new **Vaadin 25.3 + Spring Boot 4.2 + Java 25** app, scaffolded from start.vaadin.com, built with **Gradle 9.9.3** (Kotlin DSL, version catalog `gradle/libs.versions.toml`). Package `io.github.comdotlinux`. The starter samples (`examplefeature`, `base/ui`, JPA/H2) and Maven files were left out of this repo.
 - `helpers/`, `resources/`, `docs/`: upstream material. `resources/protocols.md` covers the reverse-engineering notes.
 
 ## Web app design (decided)

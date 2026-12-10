@@ -1,5 +1,5 @@
 [versions]
-spring-boot = "4.1.3"
+spring-boot = "4.2.0"
 spring-dependency-management = "1.1.7"
 vaadin = "25.3.7"
 graalvm-native = "1.1.20"
@@ -21,6 +21,8 @@ spring-boot-opentelemetry = { module = "org.springframework.boot:spring-boot-ope
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 browserless-test-spring = { module = "com.vaadin:browserless-test-spring" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+# Not in the BOMs: OtlpExportTest decodes the pushed protobuf (Micrometer 1.18 no longer brings it)
+opentelemetry-proto = { module = "io.opentelemetry.proto:opentelemetry-proto", version = "1.10.0-alpha" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

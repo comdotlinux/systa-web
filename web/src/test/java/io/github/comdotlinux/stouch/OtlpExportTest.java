@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.registry.otlp.OtlpMeterRegistry;
 import io.micrometer.registry.otlp.OtlpMetricsSender;
+import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest;
 import java.lang.ref.Reference;
 import java.time.Duration;
 import java.util.Arrays;
@@ -72,7 +73,7 @@ class OtlpExportTest {
     }
 
     @Test
-    void with_the_env_file_the_heating_values_and_a_few_jvm_series_are_pushed_with_the_token() {
+    void with_the_env_file_the_heating_values_and_a_few_jvm_series_are_pushed_with_the_token() throws Exception {
         withEnv(pi, Map.of("MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED", "true",
                 "MANAGEMENT_OTLP_METRICS_EXPORT_URL", "https://otlp.example.invalid/otlp/v1/metrics",
                 "MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION", "Basic dGVzdDp0ZXN0")).run(context -> {
@@ -91,7 +92,8 @@ class OtlpExportTest {
             assertThat(name).isEqualToIgnoringCase("authorization");
             assertThat(value).isEqualTo("Basic dGVzdDp0ZXN0");
         });
-        String text = request.toString();
+        // the protobuf text form; since Micrometer 1.18 Request.toString() shows the raw bytes
+        String text = ExportMetricsServiceRequest.parseFrom(request.getMetricsData()).toString();
         assertThat(text).containsPattern("key: \"service.name\"\\s+value \\{\\s+string_value: \"systa-web\"");
         var metrics = Pushed.of(text);
 
