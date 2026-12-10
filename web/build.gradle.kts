@@ -53,6 +53,7 @@ dependencies {
     }
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.browserless.test.spring)
+    testImplementation(libs.opentelemetry.proto)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

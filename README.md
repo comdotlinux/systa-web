@@ -6,7 +6,7 @@ A shared web page for a Paradigma SystaComfort II heating controller. It replace
 - One person at a time takes control and operates the controller's own screen; their taps are the only ones that reach it.
 - The server connects to the controller only while someone has control or a value reading is due, so the official app works the rest of the time.
 
-The app lives in `web/` (Vaadin 25.3, Spring Boot 4.1, Java 25, Gradle). See `CLAUDE.md` for the design, how to build and run it, and its rules.
+The app lives in `web/` (Vaadin 25.3, Spring Boot 4.2, Java 25, Gradle). See `CLAUDE.md` for the design, how to build and run it, and its rules.
 
 ## Credits and license
 
