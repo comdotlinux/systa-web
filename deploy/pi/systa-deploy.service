@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Installs the newest published image (ghcr.io/comdotlinux/systa-web:main) when it is new. Started by
+# systa-deploy.timer; install and revert: deploy/pi/README-container.md.
+[Unit]
+Description=systa-web: deploy the newest published image
+Wants=network-online.target
+After=network-online.target kiri.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/systa-deploy follow
+# The read-only GHCR login, written by the owner with docker login (root only). Never printed.
+Environment=DOCKER_CONFIG=/etc/systa-web/ghcr
+StateDirectory=systa-deploy
+# 15 min busy wait + pull + 120 s health check + rollback
+TimeoutStartSec=30min

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Fake `sleep` for systa-deploy.bats: logs the wait and returns at once.
+echo "sleep $*" >> "$CALLS"

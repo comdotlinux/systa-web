@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Fake `systemctl` for systa-deploy.bats: only `is-active --quiet systa-web`, active when $FAKE_UNIT_ACTIVE is 1.
+echo "systemctl $*" >> "$CALLS"
+[ "$*" = "is-active --quiet systa-web" ] || { echo "FAKE SYSTEMCTL: unmocked call: $*" >&2; exit 99; }
+[ "${FAKE_UNIT_ACTIVE:-0}" = 1 ]

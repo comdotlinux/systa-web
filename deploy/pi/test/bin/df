@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Fake `df` for systa-deploy.bats: `df -Pk /` with $FAKE_FREE_KB available (default about 23 GB).
+[ "$*" = "-Pk /" ] || { echo "FAKE DF: unmocked call: $*" >&2; exit 99; }
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/sda2 30000000 6000000 ${FAKE_FREE_KB:-24000000} 20% /"

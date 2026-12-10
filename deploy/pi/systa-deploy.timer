@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs systa-deploy.service every 5 minutes. systemd does not start the oneshot again while it still runs.
+[Unit]
+Description=systa-web: look for a new published image every 5 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target

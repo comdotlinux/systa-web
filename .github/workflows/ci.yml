@@ -89,11 +89,16 @@ jobs:
         with:
           name: web-layers
           path: web/build
+      # The same command as in the publish job. The cache import needs a login to the private package, which this
+      # job does not have: BuildKit then only warns and builds without the cache, so the scan is the same.
       - name: Build the image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
         run: |
           mkdir web/build/layers
           tar -C web/build/layers -xf web/build/layers.tar
-          docker buildx build --platform linux/arm64 --provenance=false -f web/Dockerfile.pi -t systa-web:ci --load web/build/layers
+          docker buildx build --platform linux/arm64 --provenance=false -f web/Dockerfile.pi -t systa-web:ci --load \
+            --cache-from "type=registry,ref=$IMAGE:main" --cache-to type=inline web/build/layers
       # The scanner's version is the action's default, so it moves with the action's SHA.
       - name: Scan the image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -175,12 +180,22 @@ jobs:
         env:
           SHA256: ${{ needs.web.outputs.layers-sha256 }}
         run: echo "$SHA256  web/build/layers.tar" | sha256sum --check --strict
-      # the same command as in the image job
+      # Before the build, for its cache import. publish-image.sh logs in again before its push.
+      - name: Log in to the registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+      # The same command as in the image job. With the inline cache of the published :main, a layer whose content did
+      # not change keeps its digest, so a code change sends only the application layer (about 3 MB). A failed cache
+      # import (no :main yet) only warns.
       - name: Build the image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
         run: |
           mkdir web/build/layers
           tar -C web/build/layers -xf web/build/layers.tar
-          docker buildx build --platform linux/arm64 --provenance=false -f web/Dockerfile.pi -t systa-web:ci --load web/build/layers
+          docker buildx build --platform linux/arm64 --provenance=false -f web/Dockerfile.pi -t systa-web:ci --load \
+            --cache-from "type=registry,ref=$IMAGE:main" --cache-to type=inline web/build/layers
       # stops unless this is still main's newest commit and the package exists and is private
       - name: Push the image
         env:
@@ -238,10 +253,11 @@ jobs:
         with:
           persist-credentials: false
       # the tests put a fake mise first on PATH, so no cf login and no mise; jq and column are on the runner image.
-      # The tests of the publish script (.github/scripts/test/) run here too, against a fake docker and git.
+      # The tests of the publish script (.github/scripts/test/) run here too, against a fake docker and git, and those
+      # of the Pi's deploy script (deploy/pi/test/), against a fake docker, curl and systemctl.
       # update first: a runner without package lists fails with "Unable to locate package bats" (2026-12-10 on main)
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bats bsdextrautils
-      - run: bats --report-formatter junit --output . cloudflare/test/ .github/scripts/test/
+      - run: bats --report-formatter junit --output . cloudflare/test/ .github/scripts/test/ deploy/pi/test/
       - name: Test report
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/test-summary.py "bats tests" report.xml >> "$GITHUB_STEP_SUMMARY"

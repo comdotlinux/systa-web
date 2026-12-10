@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Fake `curl` for systa-deploy.bats, only for the app's /internal/busy. No answer while the running image is in
+# $FAKE_DEAD. While the image of the test's start ($FAKE_RUNNING.start) runs, it answers by $FAKE_BEFORE: idle
+# (default), busy (always), busy:N (busy N times, then idle), down (no answer). Any other image: idle.
+[ "${*: -1}" = http://127.0.0.1:8095/internal/busy ] || { echo "FAKE CURL: unmocked call: $*" >&2; exit 99; }
+running=$(cat "$FAKE_RUNNING" 2> /dev/null || true)
+[[ -n $running && " ${FAKE_DEAD:-} " == *" $running "* ]] && exit 7
+if [ "$running" = "$(cat "$FAKE_RUNNING.start")" ]; then
+    case ${FAKE_BEFORE:-idle} in
+        idle) echo idle ;;
+        busy) echo busy ;;
+        busy:*)
+            n=$(cat "$FAKE_RUNNING.busy" 2> /dev/null || echo 0)
+            echo $((n + 1)) > "$FAKE_RUNNING.busy"
+            if ((n < ${FAKE_BEFORE#busy:})); then echo busy; else echo idle; fi
+            ;;
+        down) exit 7 ;;
+    esac
+    exit 0
+fi
+echo idle

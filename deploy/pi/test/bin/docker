@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Fake `docker` for systa-deploy.bats: logs every call to $CALLS and reaches no registry and no container.
+#   pull REF                      fails for the refs in $FAKE_PULL_FAIL ("all" = every ref)
+#   image inspect --format F :main  prints $FAKE_MAIN_DIGESTS
+#   image inspect REF             succeeds when REF is in $FAKE_LOCAL
+#   inspect --format F CONTAINER  prints the image in $FAKE_RUNNING (a file), fails when there is none
+#   compose -f FILE up -d APP     "starts" the image of SYSTA_WEB_IMAGE in FILE's .env: writes it to $FAKE_RUNNING
+#   compose -f FILE logs ...      prints a line
+# Any call it does not know exits 99.
+fail() {
+    echo "FAKE DOCKER: unmocked call: $*" >&2
+    exit 99
+}
+[ -n "${CALLS:-}" ] && [ -n "${FAKE_RUNNING:-}" ] || fail "CALLS or FAKE_RUNNING unset: $*"
+echo "docker $*" >> "$CALLS"
+has() { [ "$1" = all ] || [[ " $1 " == *" $2 "* ]]; }
+
+case "$*" in
+    "pull "*)
+        if has "${FAKE_PULL_FAIL:-}" "$2"; then
+            echo "Error response from daemon: unauthorized" >&2
+            exit 1
+        fi
+        echo "Status: Downloaded newer image for $2"
+        ;;
+    "image inspect --format "*)
+        if [ "$5" = ghcr.io/comdotlinux/systa-web:main ]; then
+            # shellcheck disable=SC2086 # one digest per word
+            printf '%s\n' ${FAKE_MAIN_DIGESTS:-}
+        else
+            fail "$*"
+        fi
+        ;;
+    "image inspect "*) [ $# -eq 3 ] && has "${FAKE_LOCAL:-}" "$3" || exit 1 ;;
+    "inspect --format {{.Config.Image}} systa-systa-web-1")
+        [ -s "$FAKE_RUNNING" ] || { echo "Error: No such object: systa-systa-web-1" >&2; exit 1; }
+        cat "$FAKE_RUNNING"
+        ;;
+    "compose -f "*" up -d systa-web")
+        image=$(sed -n 's/^SYSTA_WEB_IMAGE=//p' "$(dirname "$3")/.env")
+        [ -n "$image" ] || fail "no SYSTA_WEB_IMAGE in .env"
+        echo "up $image" >> "$CALLS"
+        echo "$image" > "$FAKE_RUNNING"
+        ;;
+    "compose -f "*" logs --tail 40 systa-web") echo "fake app log line" ;;
+    *) fail "$*" ;;
+esac
