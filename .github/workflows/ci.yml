@@ -26,6 +26,9 @@ jobs:
     name: web (Gradle build + tests)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      # for the publish job: any job of a run can replace an artifact, but not another job's output
+      layers-sha256: ${{ steps.layers.outputs.sha256 }}
     defaults:
       run:
         working-directory: web
@@ -44,9 +47,11 @@ jobs:
       # The jar's layers for the image job, as one tar: an artifact drops empty directories, and Dockerfile.pi copies
       # snapshot-dependencies/, which is empty.
       - name: Extract the jar's layers
+        id: layers
         run: |
           java -Djarmode=tools -jar build/libs/systa-web-1.0-SNAPSHOT.jar extract --layers --launcher --destination build/layers
           tar -C build/layers -cf build/layers.tar .
+          echo "sha256=$(sha256sum build/layers.tar | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-layers
@@ -127,11 +132,11 @@ jobs:
         run: |
           # the tag is git's hash of the web/ directory: the same sources give the same tag
           tag=tree-$(git rev-parse --short=12 HEAD:web)
-          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN" || true
           digest() { docker buildx imagetools inspect "$IMAGE:$1" --format '{{.Manifest.Digest}}' 2> /dev/null; }
-          # any failure (no package yet, registry down) counts as new: the publish job then says what is wrong
+          # any failure (no package yet, no login, registry down) counts as new: the publish job then says what is wrong
           new=true
-          if main=$(digest main) && [[ -n $main && $main == "$(digest "$tag")" ]]; then new=false; fi
+          if main=$(digest main) && [[ $main == sha256:* && $main == "$(digest "$tag")" ]]; then new=false; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "new=$new" >> "$GITHUB_OUTPUT"
           if [[ $new == true ]]; then
@@ -144,7 +149,8 @@ jobs:
   # other job is green, and only after the owner's click. The environment "pi" has the owner as required reviewer,
   # so the job waits here until then. It is the only job whose token can write, and that only to packages, and it
   # runs no third-party action. The image is built again, by the same command from the same layers and Dockerfile
-  # as the one the image job scanned. Nothing connects to the Pi.
+  # as the one the image job scanned; the layers are checked against the hash the web job reported. Nothing
+  # connects to the Pi.
   publish:
     name: publish (image to GHCR, after approval)
     needs: [changed, web, image, apple-bridge, names-worker, manage-access]
@@ -163,6 +169,12 @@ jobs:
         with:
           name: web-layers
           path: web/build
+      # Any job of this run could have replaced the artifact, also the scanner's action in the image job. The web
+      # job's output cannot be changed by another job.
+      - name: Check the layers are the ones the web job built
+        env:
+          SHA256: ${{ needs.web.outputs.layers-sha256 }}
+        run: echo "$SHA256  web/build/layers.tar" | sha256sum --check --strict
       # the same command as in the image job
       - name: Build the image
         run: |

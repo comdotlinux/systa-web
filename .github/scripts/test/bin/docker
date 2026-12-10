@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Fake `docker` for publish-image.bats: logs every call to $CALLS and reaches no registry. A call with --config is
-# docker without a login ("anonymous"), any other is docker after `docker login` ("login"). `manifest inspect`
-# succeeds for the tags in $FAKE_ANONYMOUS_TAGS or $FAKE_LOGIN_TAGS. Any call it does not know exits 99.
+# docker without a login ("anonymous"; the directory must be empty), any other is docker after `docker login`
+# ("login"). `manifest inspect` succeeds for the tags in $FAKE_ANONYMOUS_TAGS or $FAKE_LOGIN_TAGS. Any call it does
+# not know exits 99.
 fail() {
     echo "FAKE DOCKER: unmocked call: $*" >&2
     exit 99
@@ -11,6 +12,7 @@ fail() {
 
 who=login
 if [ "${1:-}" = --config ]; then
+    [ -d "$2" ] && [ -z "$(ls -A "$2")" ] || fail "--config $2 is not an empty directory, so not a docker without a login"
     who=anonymous
     shift 2
 fi

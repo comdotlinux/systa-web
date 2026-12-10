@@ -16,6 +16,8 @@ setup() {
 
 publish() { run bash "$BATS_TEST_DIRNAME/../publish-image.sh"; }
 pushed() { grep '^login push ' "$CALLS" || true; }
+# no logged call matches this regex (a bare "! grep" would not fail a test unless it is its last line)
+never() { ! grep -q -- "$1" "$CALLS" || { echo "unexpected call: $1"; cat "$CALLS"; return 1; }; }
 
 @test "pushes the tree tag first and main last, the token only on stdin" {
     publish
@@ -23,7 +25,7 @@ pushed() { grep '^login push ' "$CALLS" || true; }
     [ "$(pushed)" = "login push ghcr.io/someone/app:tree-0a1b2c3d4e5f
 login push ghcr.io/someone/app:main" ]
     grep -Fxq 'login login ghcr.io --username someone --password-stdin' "$CALLS"
-    ! grep -Fq the-token "$CALLS"
+    never the-token
 }
 
 @test "the first publish: the package has only the owner's bootstrap tag" {
@@ -56,7 +58,7 @@ login push ghcr.io/someone/app:main" ]
         publish
         [ "$status" -eq 1 ]
         [[ "$output" == *"::error::ghcr.io/someone/app is public"* ]]
-        ! grep -q '^login ' "$CALLS"
+        never '^login '
     done
 }
 
@@ -67,7 +69,7 @@ login push ghcr.io/someone/app:main" ]
     [[ "$output" == *"::error::ghcr.io/someone/app does not exist"* ]]
     grep -q '^login login ' "$CALLS"
     [ -z "$(pushed)" ]
-    ! grep -q ' tag ' "$CALLS"
+    never ' tag '
 }
 
 @test "a failing push of the tree tag leaves main where it is" {

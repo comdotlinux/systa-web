@@ -31,7 +31,8 @@ shows() {
     "$@" manifest inspect "$IMAGE:main" > /dev/null 2>&1 || "$@" manifest inspect "$IMAGE:bootstrap" > /dev/null 2>&1
 }
 
-# an empty config directory: docker without any login
+# An empty config directory: docker without any login. A check that fails for another reason (the network) reads as
+# "not public" too: this push cannot change the visibility, and the next run checks again.
 if shows docker --config "$(mktemp -d)"; then
     stop "$IMAGE is public. It must be private, and a public package cannot be made private again (OWNER-TODO.md)."
 fi
