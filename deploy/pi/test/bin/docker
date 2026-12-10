@@ -5,7 +5,9 @@
 #   image inspect --format F :main  prints $FAKE_MAIN_DIGESTS
 #   image inspect REF             succeeds when REF is in $FAKE_LOCAL
 #   inspect --format F CONTAINER  prints the image in $FAKE_RUNNING (a file), fails when there is none
-#   compose -f FILE up -d APP     "starts" the image of SYSTA_WEB_IMAGE in FILE's .env: writes it to $FAKE_RUNNING
+#   compose -f FILE up -d APP     "starts" the image of SYSTA_WEB_IMAGE in FILE's .env: writes it to $FAKE_RUNNING;
+#                                 fails for the images in $FAKE_UP_FAIL; with FAKE_UP_KEEP=1 succeeds but the old
+#                                 container keeps running
 #   compose -f FILE logs ...      prints a line
 # Any call it does not know exits 99.
 fail() {
@@ -22,6 +24,7 @@ case "$*" in
             echo "Error response from daemon: unauthorized" >&2
             exit 1
         fi
+        echo "pull-config ${DOCKER_CONFIG:-unset}" >> "$CALLS"
         echo "Status: Downloaded newer image for $2"
         ;;
     "image inspect --format "*)
@@ -40,7 +43,13 @@ case "$*" in
     "compose -f "*" up -d systa-web")
         image=$(sed -n 's/^SYSTA_WEB_IMAGE=//p' "$(dirname "$3")/.env")
         [ -n "$image" ] || fail "no SYSTA_WEB_IMAGE in .env"
+        if has "${FAKE_UP_FAIL:-}" "$image"; then
+            echo "up-failed $image" >> "$CALLS"
+            echo "Error response from daemon: fake start failure" >&2
+            exit 1
+        fi
         echo "up $image" >> "$CALLS"
+        [ "${FAKE_UP_KEEP:-0}" = 1 ] && exit 0
         echo "$image" > "$FAKE_RUNNING"
         ;;
     "compose -f "*" logs --tail 40 systa-web") echo "fake app log line" ;;

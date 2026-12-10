@@ -36,7 +36,8 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
       Put a calendar note a week before it expires. You enter the token yourself; Claude never sees it.
    2. Then, together: install the script and units (timer off), the first switch at a quiet time, then the timer on
       (same section, steps 2 to 4). Each step has its revert there.
-   3. Old images are never removed automatically. When the deploy log warns (below 5 GB free), prune by hand
+   3. Before you ever switch back to the systemd unit, first `sudo systemctl disable --now systa-deploy.timer`.
+   4. Old images are never removed automatically. When the deploy log warns (below 5 GB free), prune by hand
       ("Pruning by hand" in the same file).
 
 ## Heating history in Grafana Cloud (optional)

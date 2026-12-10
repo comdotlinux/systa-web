@@ -88,13 +88,18 @@ the unit is active.
 Two ways, one script: `deploy/pi/systa-deploy.sh`, installed as `/usr/local/bin/systa-deploy` (next section). It waits
 until the app is idle (max 15 min; no wait when the app does not answer), writes `SYSTA_WEB_IMAGE=<image>` to
 `/opt/systa-web/.env`, runs `docker compose up -d systa-web` and goes back to the image the container ran before when
-the new one does not answer within 120 s. Every attempt adds a line to `/var/lib/systa-deploy/deploys.log` (time,
+within 120 s the container does not run the new image or `/internal/busy` does not answer `busy` or `idle`. When the
+container already runs the new image (power lost during a health check), it goes back to the last other image with
+`ok` in `deploys.log`. Known limit: a laptop tag pushed again with new content (`git-<hash>-dirty`) goes back to the
+last other good image, not to that tag's earlier build. Every attempt adds a line to `/var/lib/systa-deploy/deploys.log` (time,
 image, `ok` / `rolled back to <image>` / `failed`). Below 5 GB free on `/` it warns; it never removes anything.
 
 - **From GHCR (not yet on the Pi):** after a merge that changed the app, approve the run's job `publish` in GitHub.
-  Within about 5 minutes `systa-deploy.timer` sees the new `:main` and installs it by its digest. A failed deploy marks
-  that digest as handled: the Pi does not try the same image again, the next publish does. A manual deploy or rollback
-  stays until the next publish.
+  Within about 5 minutes `systa-deploy.timer` sees the new `:main` and installs it by its digest. A failed deploy is
+  tried once more on the next run; after the second failure that digest counts as handled
+  (`/var/lib/systa-deploy/main-seen`, the count in `attempts`), and only the next publish is tried. A manual deploy or
+  rollback stays until the next publish. While the systemd unit `systa-web` is active the timer does nothing. It
+  never starts a container that is not there: with no container it only logs and fails.
 - **From the laptop** (an unmerged build): `scripts/pi-deploy-image.sh`. It pushes tag `git-<sha>` (`-dirty` with
   uncommitted changes) to the Pi's registry and runs `sudo systa-deploy 127.0.0.1:5000/systa-web:<tag>`. After a good
   deploy it keeps the running tag and the 4 newest others in the registry, removes the rest and garbage-collects their
@@ -123,9 +128,9 @@ The Pi pulls `ghcr.io/comdotlinux/systa-web:main` every 5 minutes with a read-on
    `sudo docker image inspect --format '{{json .RepoDigests}}' ghcr.io/comdotlinux/systa-web:main` shows a
    `ghcr.io/...@sha256:` entry.
 
-   If the pull says "unauthorized", Kiri's CLI may ignore `DOCKER_CONFIG` (not verified). Then log in for root instead
-   (`sudo docker login ghcr.io -u comdotlinux`, writes `/root/.docker/config.json`) and remove the `Environment=` line
-   from the service.
+   `systa-deploy` uses this folder whenever `DOCKER_CONFIG` is unset, also through `sudo`. If the pull says
+   "unauthorized", Kiri's CLI may ignore `DOCKER_CONFIG` (not verified). Then log in for root instead
+   (`sudo docker login ghcr.io -u comdotlinux`, writes `/root/.docker/config.json`).
 
 Revert: delete the token at `https://github.com/settings/tokens`, then
 `sudo DOCKER_CONFIG=/etc/systa-web/ghcr docker logout ghcr.io`. The downloaded image stays (harmless).
@@ -150,9 +155,9 @@ step 1.
    ```sh
    cd /opt/systa-web
    cp compose.yml compose.yml.pre-pull-20261211 && cp .env .env.pre-pull-20261211
-   running=$(sudo docker inspect --format '{{.Config.Image}}' systa-systa-web-1)
+   sudo docker inspect --format '{{.Config.Image}}' systa-systa-web-1 > ~/systa-image-pre-pull-20261211
    cp ~/compose.yml compose.yml
-   echo "SYSTA_WEB_IMAGE=$running" > .env
+   echo "SYSTA_WEB_IMAGE=$(cat ~/systa-image-pre-pull-20261211)" > .env
    sudo docker compose -f /opt/systa-web/compose.yml config --quiet
    sudo docker compose -f /opt/systa-web/compose.yml up -d systa-web   # must say up to date, not recreated
    ```
@@ -175,7 +180,8 @@ sudo tail -n 3 /var/lib/systa-deploy/deploys.log  # ... ok
 `docker ps` shows `ghcr.io/comdotlinux/systa-web@sha256:...`. Then the page through Cloudflare shows values and Read
 now completes.
 
-Revert: `sudo systa-deploy <the image from step 2>` (it is still in Kiri's store and the local registry).
+Revert: `sudo systa-deploy "$(cat ~/systa-image-pre-pull-20261211)"` (the image from step 2; it is still in Kiri's
+store and the local registry).
 
 ### 4. Turn on the timer
 
@@ -219,6 +225,9 @@ Then deploy from the laptop with the previous `scripts/pi-deploy-image.sh` (git 
 `/var/lib/systa-deploy/` and the token directory may stay; delete the token on GitHub.
 
 ## Revert to systemd
+
+First stop the pull deploy, so it never starts the container beside the unit: `sudo systemctl disable --now
+systa-deploy.timer` (if installed). Turn it on again only after the container runs again.
 
 ```sh
 sudo docker compose -f /opt/systa-web/compose.yml stop systa-web

@@ -23,7 +23,10 @@ setup() {
     echo "SYSTA_WEB_IMAGE=127.0.0.1:5000/systa-web:something-else" > "$SYSTA_DIR/.env"
     echo "$OLD" > "$SYSTA_STATE/main-seen"
     export FAKE_MAIN_DIGESTS="$NEW"
-    unset FAKE_PULL_FAIL FAKE_LOCAL FAKE_BEFORE FAKE_DEAD FAKE_UNIT_ACTIVE FAKE_FREE_KB
+    unset FAKE_PULL_FAIL FAKE_LOCAL FAKE_BEFORE FAKE_DEAD FAKE_UNIT_ACTIVE FAKE_FREE_KB FAKE_UP_FAIL FAKE_UP_KEEP
+    unset FAKE_CURL_PAGE DOCKER_CONFIG
+    # never the real /etc/systa-web/ghcr of the machine running the tests
+    export SYSTA_GHCR_CONFIG="$BATS_TEST_TMPDIR/no-ghcr-config"
 }
 
 deploy() { run bash "$SCRIPT" "$@"; }
@@ -41,8 +44,17 @@ last_log() { tail -n 1 "$SYSTA_STATE/deploys.log" | cut -d ' ' -f 2-; }
     deploy follow
     [ "$status" -eq 0 ]
     [ "$(calls '^docker pull ')" -eq 1 ]
-    never 'compose|systemctl'
+    never compose
     [ ! -e "$SYSTA_STATE/deploys.log" ]
+}
+
+@test "nothing new and no container: says so, starts nothing, exit 1" {
+    echo "$NEW" > "$SYSTA_STATE/main-seen"
+    : > "$FAKE_RUNNING"
+    deploy follow
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"No container systa-systa-web-1; nothing started"* ]]
+    never compose
 }
 
 @test "a new digest, app idle: switches by digest, passes the health check, marks it seen" {
@@ -86,8 +98,17 @@ last_log() { tail -n 1 "$SYSTA_STATE/deploys.log" | cut -d ' ' -f 2-; }
     seen_is "$OLD"
 }
 
-@test "the new image does not answer: rolls back to the running container's image and marks the digest seen" {
+@test "the new image does not answer twice: rolls back to the running container's image, then marks the digest seen" {
     export FAKE_DEAD="$NEW"
+    deploy follow
+    [ "$status" -eq 1 ]
+    env_is "$RUNNING"
+    # the first failure: the next run tries again
+    seen_is "$OLD"
+    [ "$(cat "$SYSTA_STATE/attempts")" = "$NEW 1" ]
+    [[ "$output" == *"Failed attempt 1 of 2"* ]]
+    : > "$CALLS"
+    echo "SYSTA_WEB_IMAGE=127.0.0.1:5000/systa-web:something-else" > "$SYSTA_DIR/.env"
     deploy follow
     [ "$status" -eq 1 ]
     [ "$(grep '^up ' "$CALLS")" = "up $NEW
@@ -105,7 +126,50 @@ up $RUNNING" ]
     [ "$status" -eq 1 ]
     [[ "$output" == *"Rollback to $RUNNING does not answer either. See: sudo docker compose -f $SYSTA_DIR/compose.yml logs systa-web"* ]]
     [ "$(last_log)" = "$NEW failed" ]
+    seen_is "$OLD"
+}
+
+@test "a good digest that fails once: deployed on the next run" {
+    export FAKE_UP_FAIL="$NEW"
+    deploy follow
+    [ "$status" -eq 1 ]
+    seen_is "$OLD"
+    unset FAKE_UP_FAIL
+    deploy follow
+    [ "$status" -eq 0 ]
     seen_is "$NEW"
+    [ "$(cat "$SYSTA_STATE/attempts")" = "$NEW 0" ]
+}
+
+@test "compose up fails: rolls back to the running image" {
+    export FAKE_UP_FAIL="$NEW"
+    deploy follow
+    [ "$status" -eq 1 ]
+    [ "$(grep -E '^up(-failed)? ' "$CALLS")" = "up-failed $NEW
+up $RUNNING" ]
+    env_is "$RUNNING"
+    [ "$(last_log)" = "$NEW rolled back to $RUNNING" ]
+}
+
+@test "the old container still runs after compose up: the health check does not pass on it" {
+    export FAKE_UP_KEEP=1
+    deploy follow
+    [ "$status" -eq 1 ]
+    [ "$(calls '^sleep 5$')" -ge 24 ]
+    [ "$(last_log)" = "$NEW rolled back to $RUNNING" ]
+}
+
+@test "power loss during the health check: the new image already runs, rolls back to the last other good image" {
+    echo "$NEW" > "$FAKE_RUNNING"
+    cp "$FAKE_RUNNING" "$FAKE_RUNNING.start"
+    printf '%s\n' "2026-12-10T10:00:00+01:00 $RUNNING ok" "2026-12-10T11:00:00+01:00 $OLD ok" \
+        "2026-12-10T12:00:00+01:00 $GHCR@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd failed" \
+        > "$SYSTA_STATE/deploys.log"
+    export FAKE_DEAD="$NEW"
+    deploy follow
+    [ "$status" -eq 1 ]
+    env_is "$OLD"
+    [ "$(last_log)" = "$NEW rolled back to $OLD" ]
 }
 
 @test "no running container: no rollback target, the failure is recorded" {
@@ -123,7 +187,7 @@ up $RUNNING" ]
     deploy follow
     [ "$status" -eq 1 ]
     [[ "$output" == *"nothing changed"* ]]
-    never 'compose|systemctl|inspect'
+    never 'compose|inspect'
     env_is 127.0.0.1:5000/systa-web:something-else
     seen_is "$OLD"
     [ ! -e "$SYSTA_STATE/deploys.log" ]
@@ -137,14 +201,48 @@ up $RUNNING" ]
     seen_is "$OLD"
 }
 
-@test "the systemd unit systa-web is active: refuses before any compose call" {
+@test "the systemd unit systa-web is active: follow does nothing, one line, exit 0" {
     export FAKE_UNIT_ACTIVE=1
     deploy follow
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"never run both"* ]]
-    never compose
+    [ "$status" -eq 0 ]
+    [ "$output" = "The systemd unit systa-web is active; the container is left alone." ]
+    never docker
     env_is 127.0.0.1:5000/systa-web:something-else
     seen_is "$OLD"
+}
+
+@test "the systemd unit systa-web is active: a manual deploy refuses, exit 1" {
+    export FAKE_UNIT_ACTIVE=1
+    deploy 127.0.0.1:5000/systa-web:git-1234567
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"never run both"* ]]
+    never docker
+}
+
+@test "a manual image reference is checked before any use" {
+    for bad in -x 'a$b' $'a\nb' 'a b' "$GHCR@sha256:abc" "$GHCR@sha256:${NEW##*:}x" "'q'"; do
+        deploy "$bad"
+        [ "$status" -eq 2 ] || { echo "accepted: $bad"; return 1; }
+        [[ "$output" == *"Not an image reference"* ]]
+    done
+    [ ! -s "$CALLS" ]
+    deploy "$OLD"
+    [ "$status" -eq 0 ]
+}
+
+@test "an HTTP error page is no answer: deploys without waiting, then fails the health check" {
+    export FAKE_CURL_PAGE=error
+    deploy follow
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"App not answering"* ]]
+    [ "$(last_log)" = "$NEW failed" ]
+}
+
+@test "another body than busy or idle is no answer" {
+    export FAKE_CURL_PAGE=other
+    deploy follow
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"App not answering"* ]]
 }
 
 @test "the app does not answer before the switch: deploys without waiting" {
@@ -199,15 +297,23 @@ up $RUNNING" ]
     never compose
 }
 
-@test "the token in the docker config never shows up" {
-    export DOCKER_CONFIG="$BATS_TEST_TMPDIR/ghcr"
-    mkdir -p "$DOCKER_CONFIG"
-    echo '{"auths":{"ghcr.io":{"auth":"ZmFrZS10b2tlbi0xMjM0NQ=="}}}' > "$DOCKER_CONFIG/config.json"
-    export FAKE_DEAD="$NEW"
+@test "docker uses the GHCR login folder when DOCKER_CONFIG is unset (sudo drops it); never logs in" {
+    mkdir -p "$SYSTA_GHCR_CONFIG"
     deploy follow
-    hasnt ZmFrZS10b2tlbi0xMjM0NQ
-    never 'ZmFrZS10b2tlbi0xMjM0NQ|login|config'
-    ! grep -rq ZmFrZS10b2tlbi0xMjM0NQ "$SYSTA_STATE" "$SYSTA_DIR" || { echo "token in the state"; return 1; }
+    [ "$status" -eq 0 ]
+    grep -Fxq "pull-config $SYSTA_GHCR_CONFIG" "$CALLS"
+    never 'login|config (ls|inspect|show)|pull-config unset'
+}
+
+@test "a DOCKER_CONFIG that is set wins; without the folder it stays unset" {
+    export DOCKER_CONFIG="$BATS_TEST_TMPDIR/own"
+    deploy follow
+    grep -Fxq "pull-config $BATS_TEST_TMPDIR/own" "$CALLS"
+    unset DOCKER_CONFIG
+    : > "$CALLS"
+    echo "$OLD" > "$SYSTA_STATE/main-seen"
+    deploy follow
+    grep -Fxq "pull-config unset" "$CALLS"
 }
 
 @test "low disk: warns and still deploys; removes nothing" {
