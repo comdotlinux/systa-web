@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Writes /etc/alloy/container-names.alloy from the running containers (deploy/pi/systa-container-names.sh). Started by
+# systa-container-names.timer; install and revert: deploy/pi/README-container.md.
+[Unit]
+Description=systa-web: container names for Alloy's container metrics
+After=kiri.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/systa-container-names

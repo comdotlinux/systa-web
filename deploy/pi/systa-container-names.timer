@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs systa-container-names.service every minute, so a new container has its name in Grafana after about two minutes.
+[Unit]
+Description=systa-web: refresh the container names for Alloy every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+
+[Install]
+WantedBy=timers.target

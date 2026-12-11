@@ -237,6 +237,42 @@ cd /opt/systa-web && sudo cp compose.yml.pre-pull-20261211 compose.yml && sudo c
 Then deploy from the laptop with the previous `scripts/pi-deploy-image.sh` (git history). The unit files, the script,
 `/var/lib/systa-deploy/` and the token directory may stay; delete the token on GitHub.
 
+## Container names for Grafana (on rpi3h since 2026-12-11)
+
+Alloy's cAdvisor sees Kiri's containers by cgroup id only. A root timer writes an Alloy module with the labels `name`
+and `image` per running container; Alloy imports it. Alloy itself gets no access to Kiri's socket.
+
+1. `scp deploy/pi/systa-container-names.sh deploy/pi/systa-container-names.service deploy/pi/systa-container-names.timer rpi3h:`
+2. On the Pi:
+   ```
+   sudo install -m 755 ~/systa-container-names.sh /usr/local/bin/systa-container-names
+   sudo install -m 644 ~/systa-container-names.service ~/systa-container-names.timer /etc/systemd/system/
+   sudo /usr/local/bin/systa-container-names
+   sudo alloy fmt /etc/alloy/container-names.alloy > /dev/null
+   ```
+   The last line prints nothing when the module is valid. Do not go on when it prints an error.
+3. In `/etc/alloy/config.alloy` (back it up first), let the container scrape forward to the module:
+   ```
+   prometheus.scrape "containers" {
+     ...
+     forward_to = [names.container_names.containers.receiver]
+   }
+
+   import.file "names" {
+     filename = "/etc/alloy/container-names.alloy"
+   }
+
+   names.container_names "containers" {
+     forward_to = [prometheus.remote_write.cloud.receiver]
+   }
+   ```
+4. `sudo systemctl daemon-reload`, `sudo systemctl enable --now systa-container-names.timer`, `sudo systemctl restart alloy`.
+5. Check: `sudo journalctl -u alloy --since -1min | grep -c level=error` prints 0, and after two minutes Grafana has
+   `container_memory_usage_bytes{instance="rpi-3",name!=""}`.
+
+Revert: put the config's backup back (`/etc/alloy/config.alloy.before-names-2026-12-11` holds the state before),
+`sudo systemctl restart alloy`, `sudo systemctl disable --now systa-container-names.timer`.
+
 ## Revert to systemd
 
 First stop the pull deploy, so it never starts the container beside the unit: `sudo systemctl disable --now
