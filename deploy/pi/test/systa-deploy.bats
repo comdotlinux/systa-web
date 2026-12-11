@@ -48,6 +48,28 @@ last_log() { tail -n 1 "$SYSTA_STATE/deploys.log" | cut -d ' ' -f 2-; }
     [ ! -e "$SYSTA_STATE/deploys.log" ]
 }
 
+@test "nothing new: the pass writes nothing" {
+    echo "$NEW" > "$SYSTA_STATE/main-seen"
+    deploy follow
+    [ "$status" -eq 0 ]
+    [ -z "$output" ] || { echo "output: $output"; return 1; }
+}
+
+@test "the first follow run with an empty state directory prints no file error" {
+    mkdir "$BATS_TEST_TMPDIR/empty-state"
+    export SYSTA_STATE="$BATS_TEST_TMPDIR/empty-state"
+    deploy follow
+    [ "$status" -eq 0 ]
+    hasnt "No such file"
+    [ "$(cat "$SYSTA_STATE/main-seen")" = "$NEW" ]
+}
+
+@test "a manual deploy shows the pull's progress" {
+    deploy 127.0.0.1:5000/systa-web:git-1234567
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Already exists"* ]]
+}
+
 @test "nothing new and no container: says so, starts nothing, exit 1" {
     echo "$NEW" > "$SYSTA_STATE/main-seen"
     : > "$FAKE_RUNNING"
@@ -60,7 +82,7 @@ last_log() { tail -n 1 "$SYSTA_STATE/deploys.log" | cut -d ' ' -f 2-; }
 @test "a new digest, app idle: switches by digest, passes the health check, marks it seen" {
     deploy follow
     [ "$status" -eq 0 ]
-    grep -Fxq "docker pull $GHCR:main" "$CALLS"
+    grep -Fxq "docker pull --quiet $GHCR:main" "$CALLS"
     grep -Fxq "up $NEW" "$CALLS"
     env_is "$NEW"
     seen_is "$NEW"

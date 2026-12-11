@@ -94,7 +94,7 @@ container already runs the new image (power lost during a health check), it goes
 last other good image, not to that tag's earlier build. Every attempt adds a line to `/var/lib/systa-deploy/deploys.log` (time,
 image, `ok` / `rolled back to <image>` / `failed`). Below 5 GB free on `/` it warns; it never removes anything.
 
-- **From GHCR (not yet on the Pi):** after a merge that changed the app, approve the run's job `publish` in GitHub.
+- **From GHCR (on rpi3h since 2026-12-11):** after a merge that changed the app, approve the run's job `publish` in GitHub.
   Within about 5 minutes `systa-deploy.timer` sees the new `:main` and installs it by its digest. A failed deploy is
   tried once more on the next run; after the second failure that digest counts as handled
   (`/var/lib/systa-deploy/main-seen`, the count in `attempts`), and only the next publish is tried. A manual deploy or
@@ -107,9 +107,22 @@ image, `ok` / `rolled back to <image>` / `failed`). Below 5 GB free on `/` it wa
 
 `sudo docker compose -f /opt/systa-web/compose.yml ps` shows the running image.
 
-## Deploys from GHCR (not yet on the Pi)
+## Deploys from GHCR (on rpi3h since 2026-12-11)
 
-The Pi pulls `ghcr.io/comdotlinux/systa-web:main` every 5 minutes with a read-only token. Do the steps in this order.
+The Pi pulls `ghcr.io/comdotlinux/systa-web:main` every 5 minutes with a read-only token. Steps 1 to 4 were done on
+2026-12-11; they stay here for a reinstall, each with its revert.
+
+- The token (classic, `read:packages`) is in `/etc/systa-web/ghcr` and expires about 2027-12-11. After that the timer
+  fails to pull and the Pi keeps its image: repeat step 1.
+- First switch, 2026-12-11 01:09-01:16: the pull of about 100 MB took 2 min. Kiri needed about 4.5 min to create the
+  container from the new image (as on 2026-12-09); `compose up -d` blocks meanwhile, so the 120 s health wait starts
+  only after it. The app started in 37.6 s. The app was down about 5.5 min. The container runs
+  `ghcr.io/comdotlinux/systa-web@sha256:0476337120e5...` (`tree-adf738a2f9ba`).
+- Seen on the Pi: `DOCKER_CONFIG` works in the unit; the digest is there after a pull; a pass with nothing new takes
+  under 2 s and leaves the container alone; `compose up -d` with an unchanged image reference does not restart it.
+- Still open: whether a publish after the deterministic layers tar makes later pulls small. The installed image was
+  built before that change, so the next publish sends the layers once more.
+- The laptop script works again with `/usr/local/bin/systa-deploy` installed (not run since).
 
 ### 1. The read-only token (the owner only; agents never see it)
 
