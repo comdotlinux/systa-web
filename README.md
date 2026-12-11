@@ -112,7 +112,7 @@ claude plugin install ponytail@ponytail --scope project
 claude plugin install i-have-adhd@i-have-adhd --scope project
 ```
 
-A plugin runs code on your machine. Read its source first: `JuliusBrussee/caveman`, `DietrichGebert/ponytail` and `ayghri/i-have-adhd` on GitHub. `OWNER-TODO.md` lists the owner's setup steps.
+A plugin runs code on your machine, so each one is pinned to the commit of a release the owner has looked at: caveman v5.1.0, ponytail v5.3.3 and i-have-adhd v0.5.0 (the `ref` values in the file; a pin by commit needs Claude Code 2.1.324 or newer). Read the source first: `JuliusBrussee/caveman`, `DietrichGebert/ponytail` and `ayghri/i-have-adhd` on GitHub. To move to a newer release, change the `ref` to that release's commit. `OWNER-TODO.md` lists the owner's setup steps.
 
 ## Safety rules
 
