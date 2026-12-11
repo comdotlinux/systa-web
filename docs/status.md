@@ -47,6 +47,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-11 | [S2 and tank target live](#s2-and-tank-target-live) | done, on rpi3h since 17:14 |
 | 2026-12-11 | [Solar today, hot water target and boiler status live](#solar-today-hot-water-target-and-boiler-status-live) | done, on rpi3h since 18:53 |
 | 2026-12-11 | [Restart keeps the whole-run times](#restart-keeps-the-whole-run-times) | done, on rpi3h since 21:01 |
+| 2026-12-11 | [Short reading reads only Faults](#short-reading-reads-only-faults) | done, not yet on the Pi |
 
 ## Open
 
@@ -766,3 +767,19 @@ Done. On rpi3h since 21:01 that day. A restart with the new values file not yet 
 - A values file from an older version has neither time (it kept the control time only in memory).
 - So the first start of this version reads once whole, as without a values file.
 - The gauges are loaded from the saved screens, so the boiler pressure stays after a restart and a short run.
+
+### Short reading reads only Faults
+
+Done. Not yet on the Pi. 2026-12-11, late evening, the owner's decision.
+
+- The 2-hourly short reading reads only the fault pages: 9 taps (to the menu 1, Faults 8) instead of 16.
+- Tank moved to the whole run (once a day, after someone had control, on Read now, without live values, when never read). Its values that do not come live (heating water S1, hot water outlet TWW, both flows) are read once a day, like the boiler pressure.
+- The change is one flag: `MenuTour.SECTIONS`, Tank is no longer `always`.
+- Nothing else in the code needed a change. A short run already keeps the screens it left out with their own read instant, so:
+  - the Tank card's time is the live one with "Menus read" at the whole run's time in its tooltip (or the whole run's time without live values);
+  - the tank pages' values keep the "*" while live values are fresh; live values carry none;
+  - the gauges keep the tank pages' values from the whole run, as they keep the pressure;
+  - a short run's line in `readings.jsonl` has the fault pages only.
+- The note "* not live, from the menus; so are fault badges and starts per day and week." (`menu.note`) stays: it names no interval.
+- The line "Menus are read every 2 hours." (`tour.every`) was no longer true and now says "Fault pages are read every 2 hours, the other menus at least once a day." (German: "Die Störungsseiten werden alle 2 Stunden gelesen, die übrigen Menüs mindestens einmal am Tag."). Its tooltip `tour.details` is unchanged.
+- Tests: `MenuTourTest` asserts the short walk's 9 taps and that it reads Faults and no Tank page; `ControllerSessionTest` covers a short run that skips Faults and the gauges keeping the tank values; `DashboardCardsTest` covers the "*" and the Tank card's time after a short run.

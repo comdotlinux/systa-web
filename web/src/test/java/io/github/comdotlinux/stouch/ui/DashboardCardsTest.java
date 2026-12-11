@@ -246,7 +246,7 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.menuLabels()).containsExactly("Heating program 1", "target 50.0 °C");
         assertThat(alice.page.showsMenuNote()).isTrue();
         assertThat(alice.page.showsText("* not live, from the menus; so are fault badges and starts per day and week.")).isTrue();
-        assertThat(alice.page.showsText("Most values are live, updated every minute. Menus are read every 2 hours.")).isTrue();
+        assertThat(alice.page.showsText("Most values are live, updated every minute. Fault pages are read every 2 hours, the other menus at least once a day.")).isTrue();
         assertThat(alice.page.liveTime()).isEqualTo("Live values "
                 + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
                         .format(liveAt));
@@ -305,6 +305,33 @@ class DashboardCardsTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.cardTime("tank")).isEqualTo(label(read, EN_DAYS));
         assertThat(alice.page.menuLabels()).containsExactly("64.8 °C", "50.1 °C", "31.0 °C");
+    }
+
+    @Test
+    void after_a_short_run_the_tank_values_only_the_whole_run_reads_keep_their_asterisk_and_read_time() {
+        Instant whole = Instant.now().minus(Duration.ofHours(20)); // the tank pages: only a whole run reads them
+        Instant shortRun = Instant.now().minus(Duration.ofMinutes(10)); // a short run reads only the fault pages
+        controller.values.insertLast(at(new Screen("Tank", "21:10", List.of(new Text(100, 60, "64,8 °C"),
+                new Text(100, 120, "50,1 °C"), new Text(100, 180, "31,0 °C"))), whole));
+        controller.values.insertLast(at(MEASUREMENT, whole));
+        controller.values.insertLast(at(TANK_2, whole));
+        controller.values.insertLast(at(HOT_WATER, whole));
+        controller.values.insertLast(at(TANK_4, whole));
+        controller.values.insertLast(at(new Screen("Sensor fault", "21:10", List.of(new Text(31, 28, "System"),
+                new Text(20, 53, "Sensor fault"), new Text(300, 134, "--"))), shortRun));
+        Instant liveAt = Instant.now();
+        controller.live.set(new Live(liveAt, Map.of("temperature.buffer_top", 58.1,
+                "temperature.buffer_middle", 45.6, "temperature.buffer_bottom", 44.4,
+                "temperature.buffer_target", 66.0)));
+        var alice = resident();
+
+        // S1, its flow and the outlet TWW never come live: marked; the live layers and target are not
+        assertThat(alice.page.menuLabels()).contains("Heating water (S1)", "Heating water flow (S1)",
+                "Hot water outlet (TWW)").doesNotContain("58.1 °C", "45.6 °C", "44.4 °C", "Buffer target");
+        // the menus' time in the tank card's tooltip is the whole run's, not the short run's
+        assertThat(alice.page.cardTime("tank")).isEqualTo(label(liveAt, EN_DAYS));
+        assertThat(alice.page.cardTimeTip("tank")).isEqualTo("Last read at " + label(liveAt, EN_DAYS)
+                + " · Menus read " + label(whole, EN_DAYS));
     }
 
     @Test

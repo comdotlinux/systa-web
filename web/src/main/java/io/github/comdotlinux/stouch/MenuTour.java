@@ -88,11 +88,11 @@ final class MenuTour {
     // never tapped: 23 (edit times on the switching-time screen), 3/4/43/44 (room target and mode)
 
     /**
-     * A part of the walk: from the main menu through some value screens back to it. {@code always}: it shows a
-     * measurement the live values lack (heating water S1, both flows, the hot water outlet, the fault pages), so a
-     * short walk reads it too. The others hold only settings and values that also come live (compared offline, last
-     * on 2026-12-11), and only a whole walk reads them; so does Boiler, whose pressure the live values lack too: the
-     * owner's decision (2026-12-11), it moves slowly and once a day is enough.
+     * A part of the walk: from the main menu through some value screens back to it. {@code always}: a short walk
+     * reads it too; only Faults, whose pages the live values lack. The others hold only settings and values that also
+     * come live (compared offline, last on 2026-12-11), and only a whole walk reads them. So do Boiler and Tank,
+     * whose pressure and menu-only values (heating water S1, both flows, the hot water outlet) the live values lack
+     * too: the owner's decisions (2026-12-11), once a day is enough for them.
      */
     private record Section(String name, boolean always, List<Step> steps) {
     }
@@ -115,7 +115,7 @@ final class MenuTour {
                     new Read("Circulation program", "Circulation prog"), new Press(NEXT), new Press(NEXT),
                     new Read("Circulation times", "Circulation prog"), new Press(TO_MENU))),
             new Section("Solar", false, List.of(new Press(MENU_SOLAR), new Read("Solar", "Solar"), new Press(TO_MENU))),
-            new Section("Tank", true, List.of(new Press(MENU_TANK), new Read("Tank", "Tank"), new Press(MORE),
+            new Section("Tank", false, List.of(new Press(MENU_TANK), new Read("Tank", "Tank"), new Press(MORE),
                     new Press(OPEN), new Read("Tank measurement", "Tank"), new Press(NEXT_PAGE),
                     new Read("Tank measurement 2", "Tank"), new Press(NEXT_PAGE), new Read("Tank measurement 3", "Tank"),
                     new Press(NEXT_PAGE), new Read("Tank measurement 4", "Tank"), new Press(TO_MENU))),

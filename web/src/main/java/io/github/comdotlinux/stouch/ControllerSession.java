@@ -236,7 +236,7 @@ public class ControllerSession {
     private final List<String> runSkipped = new ArrayList<>();
     // the last run ended with skipped sections or without reaching the main menu: it does not count as complete
     private boolean runSkippedSome;
-    // A short run reads only the sections with a measurement the live values lack (MenuTour.reads): 16 taps, not 40.
+    // A short run reads only the sections with a measurement the live values lack (MenuTour.reads): 9 taps, not 40.
     // A whole run is due when none ever completed, after someone had control (settings change only there: no wall
     // panel, and the official app cannot reach the controller), once a day, on Read now, and without fresh live
     // values. wholeAt and controlAt are kept in the values file, so a restart alone causes none.

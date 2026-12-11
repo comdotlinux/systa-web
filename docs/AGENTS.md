@@ -9,7 +9,7 @@ Two things share this directory. The Markdown files are this project's design an
 ## Key Files
 | File | Description |
 |------|-------------|
-| `readings.md` | The menu readings: schedule, countdown, short (16 taps) and whole (40 taps) runs, retries, the values file, gauges, `readings.jsonl`, the weather. Moved from the root `AGENTS.md` on 2026-12-11 |
+| `readings.md` | The menu readings: schedule, countdown, short (9 taps) and whole (40 taps) runs, retries, the values file, gauges, `readings.jsonl`, the weather. Moved from the root `AGENTS.md` on 2026-12-11 |
 | `raspberry-pi.md` | The Pi `rpi3h` (network, container, systemd fallback, deploy) and the old `rpi0h`. Moved from the root `AGENTS.md` on 2026-12-11 |
 | `ci.md` | The CI jobs, the image publishing with the owner's approval, and the repo settings that are not in the repo. Moved from the root `AGENTS.md` on 2026-12-11 |
 | `status.md` | The dated status log: what was built, decided and verified, and what is open. New entries go at its end |
