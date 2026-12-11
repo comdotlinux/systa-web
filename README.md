@@ -13,12 +13,12 @@ A shared web page for one house's Paradigma SystaComfort II heating controller. 
 ## How it works
 
 ```mermaid
-flowchart LR
-    B["Browser<br/>anywhere"]
-    L["Browser<br/>home LAN"]
+flowchart TB
+    B["Browser, anywhere"]
+    L["Browser, home LAN"]
     CF["Cloudflare Access<br/>login, groups"]
     subgraph PI["Raspberry Pi"]
-        T["cloudflared<br/>tunnel"]
+        T["cloudflared tunnel"]
         A["systa-web app<br/>checks the Access token"]
     end
     C["SystaComfort II controller<br/>on the Pi's cable"]
