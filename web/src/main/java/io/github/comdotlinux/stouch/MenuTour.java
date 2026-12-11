@@ -89,9 +89,10 @@ final class MenuTour {
 
     /**
      * A part of the walk: from the main menu through some value screens back to it. {@code always}: it shows a
-     * measurement the live values lack (heating water S1, both flows, the hot water outlet, the pressure, the fault
-     * pages), so a short walk reads it too. The others hold only settings and values that also come live (compared
-     * offline, last on 2026-12-11), and only a whole walk reads them.
+     * measurement the live values lack (heating water S1, both flows, the hot water outlet, the fault pages), so a
+     * short walk reads it too. The others hold only settings and values that also come live (compared offline, last
+     * on 2026-12-11), and only a whole walk reads them; so does Boiler, whose pressure the live values lack too: the
+     * owner's decision (2026-12-11), it moves slowly and once a day is enough.
      */
     private record Section(String name, boolean always, List<Step> steps) {
     }
@@ -118,7 +119,7 @@ final class MenuTour {
                     new Press(OPEN), new Read("Tank measurement", "Tank"), new Press(NEXT_PAGE),
                     new Read("Tank measurement 2", "Tank"), new Press(NEXT_PAGE), new Read("Tank measurement 3", "Tank"),
                     new Press(NEXT_PAGE), new Read("Tank measurement 4", "Tank"), new Press(TO_MENU))),
-            new Section("Boiler", true, List.of(new Press(MENU_BOILER), new Read("Boiler", "Boiler"), new Press(MORE),
+            new Section("Boiler", false, List.of(new Press(MENU_BOILER), new Read("Boiler", "Boiler"), new Press(MORE),
                     new Press(OPEN), new Read("Boiler meter", "Boiler"), new Press(TO_MENU))),
             // last: a fault page that fails never keeps the value sections from being read
             new Section("Faults", true, List.of(new Press(MENU_SYSTEM), SELECT_FAULTS, new Press(OPEN),

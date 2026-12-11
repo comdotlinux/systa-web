@@ -231,7 +231,7 @@ public class ControllerSession {
     private final List<String> runSkipped = new ArrayList<>();
     // the last run ended with skipped sections or without reaching the main menu: it does not count as complete
     private boolean runSkippedSome;
-    // A short run reads only the sections with a measurement the live values lack (MenuTour.reads): 20 taps, not 40.
+    // A short run reads only the sections with a measurement the live values lack (MenuTour.reads): 16 taps, not 40.
     // A whole run is due after a start, after someone had control (settings change only there: no wall panel, and
     // the official app cannot reach the controller), once a day, on Read now, and without fresh live values.
     // shortcut: when the live values stop between two runs, the screens a short run left out show values up to a
@@ -859,7 +859,19 @@ public class ControllerSession {
             // have their numbers
             var reading = HeatingValues.from(runWhole ? screens() : screens().stream()
                     .filter(s -> s.readAt() != null && !s.readAt().isBefore(since)).toList());
-            gauges(reading);
+            if (runWhole) {
+                gauges(reading);
+            } else {
+                // the gauges keep what only a whole run reads (the pressure), but no older copy of a live value: that
+                // would show as current once the live values stop
+                var kept = new java.util.HashMap<>(latest);
+                Live round = live.peek();
+                if (round != null) {
+                    kept.keySet().removeAll(round.values().keySet());
+                }
+                kept.putAll(reading);
+                gauges(kept);
+            }
             append(now, reading);
         } else if (failure == null) {
             event("Read the values except "

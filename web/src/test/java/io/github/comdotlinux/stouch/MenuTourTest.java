@@ -600,14 +600,12 @@ class MenuTourTest {
 
         assertThat(run(new MenuTour(now, 5, false), controller)).isInstanceOf(Done.class);
 
-        // 20 taps instead of 40: to the menu, Tank, Boiler, Faults
-        assertThat(controller.pressed).containsExactly(11, 34, 18, 22, 5, 5, 5, 8, 37, 18, 22, 8, 35, 21, 22, 5, 5,
-                5, 5, 8);
+        // 16 taps instead of 40: to the menu, Tank, Faults
+        assertThat(controller.pressed).containsExactly(11, 34, 18, 22, 5, 5, 5, 8, 35, 21, 22, 5, 5, 5, 5, 8);
         assertThat(snapshots).containsExactly("Home=home", "Tank=tank", "Tank measurement=tank values",
                 "Tank measurement 2=tank page 2", "Tank measurement 3=tank page 3", "Tank measurement 4=tank page 4",
-                "Boiler=boiler", "Boiler meter=boiler meter", "Sensor fault=sensor fault",
-                "Boiler fault=boiler fault", "Solar fault=solar fault", "Fault hot water=fault hot water",
-                "Message hot water=message hot water");
+                "Sensor fault=sensor fault", "Boiler fault=boiler fault", "Solar fault=solar fault",
+                "Fault hot water=fault hot water", "Message hot water=message hot water");
         assertThat(controller.screen).isEqualTo("menu");
     }
 
@@ -617,9 +615,9 @@ class MenuTourTest {
 
         assertThat(run(new MenuTour(now, 3, false), controller)).isInstanceOf(Done.class); // 3: Circulation
 
-        assertThat(controller.pressed).startsWith(11, 34).hasSize(20);
+        assertThat(controller.pressed).startsWith(11, 34).hasSize(16);
         assertThat(MenuTour.reads(0, true)).isZero();
-        assertThat(MenuTour.reads(6, false)).isEqualTo(6);
+        assertThat(MenuTour.reads(6, false)).isEqualTo(7); // Boiler is left out: Faults
         assertThat(MenuTour.reads(MenuTour.sections(), false)).isEqualTo(MenuTour.sections());
     }
 }
