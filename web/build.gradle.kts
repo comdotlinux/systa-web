@@ -71,9 +71,10 @@ tasks.test {
 }
 
 // Agent tools write their state (.omc/, with session transcripts) into the directory they run in; .gitignore keeps it
-// out of git, this keeps it out of the jar (found in it 2026-12-06)
+// out of git, this keeps it out of the jar (found in it 2026-12-06).
+// Directory guides (AGENTS.md) may sit in any source directory; they do not belong in the jar.
 tasks.processResources {
-    exclude("**/.omc/**")
+    exclude("**/.omc/**", "**/AGENTS.md")
 }
 
 // The production build writes styles.css.br/.gz next to styles.css, which browsers get instead of it; without this

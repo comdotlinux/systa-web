@@ -39,6 +39,6 @@ COPY --from=build /app/web/extracted/snapshot-dependencies/ ./
 COPY --from=build /app/web/extracted/application/ ./
 EXPOSE 8080
 # Let the heap use 75% of the container's memory limit, instead of the default 25%
-# Run: docker run --network host -e STOUCH_TARGET_IP=192.168.10.101 -e SERVER_ADDRESS=0.0.0.0 <image>
+# Run: docker run --network host -e STOUCH_TARGET_IP=192.168.10.100 -e SERVER_ADDRESS=0.0.0.0 <image>
 # (unicast target, since broadcasts don't reach the controller; bind beyond localhost only behind the auth proxy)
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "application.jar", "--spring.profiles.active=prod"]

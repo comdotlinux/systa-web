@@ -88,7 +88,7 @@ Dependabot opens weekly update pull requests.
 | `docs/` | Auth design (`auth-cloudflare.md`), Pi WiFi notes, SystaPi's javadoc |
 | `helpers/`, `resources/`, `SystaPi_files/` | SystaPi's material; `resources/protocols.md` has its protocol notes |
 
-`CLAUDE.md` holds the full design notes and status. `OWNER-TODO.md` lists the owner's setup steps.
+`AGENTS.md` holds the full design notes and status, and each directory has its own `AGENTS.md` guide. `OWNER-TODO.md` lists the owner's setup steps.
 
 ## Safety rules
 
