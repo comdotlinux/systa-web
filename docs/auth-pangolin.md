@@ -40,11 +40,18 @@ Option B would only matter if the app were ever reachable without Pangolin. The 
 
 ## Topology (the security boundary)
 
-```
-browser --HTTPS--> Pangolin (Traefik + Badger: SSO, strips + sets Remote-*)
-                       |  WireGuard (Gerbil <-> Newt, opened outbound by the Pi)
-                       v
-        Pi: newt (systemd) --TCP--> 127.0.0.1:8095  systa-web (Spring Security reads Remote-*)
+```mermaid
+flowchart TB
+    B["Browser"]
+    P["Pangolin<br/>Traefik + Badger: SSO, strips + sets Remote-*"]
+    subgraph PI["Pi"]
+        N["newt (systemd)"]
+        A["systa-web, 127.0.0.1:8095<br/>Spring Security reads Remote-*"]
+    end
+
+    B -- HTTPS --> P
+    P -- "WireGuard between Gerbil and Newt,<br/>opened outbound by the Pi" --> N
+    N -- TCP --> A
 ```
 
 - **The rule: trust the `Remote-*` headers only on connections from 127.0.0.1**, which is Newt on the Pi itself. Never trust them from anywhere else. Otherwise anyone on the home WiFi can send `Remote-Role: Heating Admin` straight to port 8095 and operate the heating.
