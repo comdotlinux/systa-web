@@ -13,7 +13,7 @@ Records and saved state for the heating page's own sign-in, not code that runs f
 | `redirect-rules.json` | The three redirect rules as set (after-sign-in `/signin/*` to `/`, signed-in `/anmelden` and `/login` to `/`, catch-all to `/anmelden`) |
 | `pwa-app-before.json` | The public-files (bypass) Access app before `/anmelden` and `/login` were added (only the manifest and `/icons/*`); revert step 3 reapplies it |
 | `tunnel-config-before.json` | Tunnel config before step 6 (public path regex only manifest and icons, two audience tags); revert step 4 reapplies it |
-| `tunnel-config-now.json` | Tunnel config version 6 after step 9 (public path regex incl. `anmelden` and `login`, five audience tags on the main rule). A snapshot: its `service` address is the app's address on the Pi of that time, while the root `AGENTS.md` says cloudflared now reaches the app on loopback, so do not reapply it unchecked |
+| `tunnel-config-now.json` | Tunnel config version 6 after step 9 (public path regex incl. `anmelden` and `login`, five audience tags on the main rule). A snapshot: its `service` address is the app's address on the Pi of that time, while `docs/raspberry-pi.md` says cloudflared now reaches the app on loopback, so do not reapply it unchecked |
 | `login.html` | Custom Access login page for the unused plan-gated approach: HTML, CSS and Liquid, Access's `<cf-access-authbox>`, icons from the public `/icons/`; carries an SPDX header |
 | `README.md` | How `login.html` would be installed with `cf zero-trust access custom-pages ...`, the plan limit (Pay-as-you-go or Enterprise), and the renamed `Apple` / `Google` login methods |
 
