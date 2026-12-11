@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * The names people are greeted with, kept in the Workers KV namespace {@code systa-names} (key = lower-case email,
+ * The names people are greeted with, kept in the Workers KV namespace {@code wds3331-heating-system-names} (key = lower-case email,
  * value = the name) and reached only through the names Worker ({@code cloudflare/names-worker/}), with a Cloudflare
  * Access service token: a KV API token would be account-wide. Written by the owner ({@code manage-access.sh}) or by the
  * person on the page. Off unless {@code SYSTA_NAMES_URL}, {@code SYSTA_NAMES_CLIENT_ID} and
