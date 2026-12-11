@@ -1,11 +1,13 @@
 # systa-web as a container on the Pi (rpi3h), run by Kiri's docker compose. Lives at /opt/systa-web/compose.yml.
-# scripts/pi-deploy-image.sh sets SYSTA_WEB_TAG in /opt/systa-web/.env (compose reads it from there).
+# /usr/local/bin/systa-deploy (deploy/pi/systa-deploy.sh) sets SYSTA_WEB_IMAGE, a full image reference, in
+# /opt/systa-web/.env (compose reads it from there): ghcr.io/comdotlinux/systa-web@sha256:... from the timer or a manual
+# rollback, 127.0.0.1:5000/systa-web:git-... from scripts/pi-deploy-image.sh.
 # Never run this while the systemd unit systa-web is active: the controller accepts one client only.
 name: systa
 
 services:
   systa-web:
-    image: 127.0.0.1:5000/systa-web:${SYSTA_WEB_TAG:-unset}
+    image: ${SYSTA_WEB_IMAGE:?set SYSTA_WEB_IMAGE in /opt/systa-web/.env}
     # Host network: CloudflareAccessFilter trusts the TCP peer address (cloudflared on 127.0.0.1), and the app talks
     # UDP to the controller on eth0 (192.168.10.100: 8001, 3477, 7260).
     network_mode: host

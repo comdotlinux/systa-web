@@ -29,6 +29,16 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
    5. From then on: after a merge that changed the app, the run on `main` waits at job `publish`. Open the run → **Review deployments** → tick `pi` → **Approve and deploy**. Approve the run of `main`'s newest commit; an older one stops by itself. The job fails with a clear message when the package is missing, has no access for the repository, or is public.
 
    The Pi does not pull this image yet, so nothing changes there. Revert: delete the package in its settings (Danger Zone).
+5. [ ] **Let the Pi pull the image** (about 15 min for the token, then about 30 min together for the switch). The repo
+   has the deploy script, a timer every 5 minutes and the tests; nothing is on the Pi yet.
+   1. Create a classic token with only `read:packages`, expiry 1 year, and log in with it on the Pi into
+      `/etc/systa-web/ghcr` (root only). Exact commands: `deploy/pi/README-container.md`, "Deploys from GHCR", step 1.
+      Put a calendar note a week before it expires. You enter the token yourself; Claude never sees it.
+   2. Then, together: install the script and units (timer off), the first switch at a quiet time, then the timer on
+      (same section, steps 2 to 4). Each step has its revert there.
+   3. Before you ever switch back to the systemd unit, first `sudo systemctl disable --now systa-deploy.timer`.
+   4. Old images are never removed automatically. When the deploy log warns (below 5 GB free), prune by hand
+      ("Pruning by hand" in the same file).
 
 ## Heating history in Grafana Cloud (optional)
 

@@ -9,9 +9,11 @@
 # 2. docker buildx build an arm64 image from web/Dockerfile.pi, tag git-<short sha> (+ -dirty for uncommitted changes).
 # 3. Push through an ssh tunnel (laptop localhost:5001 -> Pi 127.0.0.1:5000, the registry from deploy/pi/compose.yml).
 #    Docker allows plain HTTP to localhost registries, so no insecure-registry setting is needed on the laptop.
-# 4. On the Pi: wait until /internal/busy says idle (max 15 min; no wait when the app is down), switch the tag in
-#    /opt/systa-web/.env, docker compose pull + up -d systa-web, wait up to 120 s for /internal/busy to answer.
-#    On failure the previous tag goes back in and is started again.
+# 4. On the Pi: sudo systa-deploy 127.0.0.1:5000/systa-web:<tag> (deploy/pi/systa-deploy.sh, the same code the
+#    timer runs): pull, wait until /internal/busy says idle (max 15 min; no wait when the app is down), set the image in
+#    /opt/systa-web/.env, docker compose up -d systa-web, wait up to 120 s for /internal/busy to answer. On failure the
+#    container's previous image is started again.
+# 5. After a good deploy: prune the Pi's local registry (prune_registry below).
 #
 # One-time Pi setup and the revert to systemd: deploy/pi/README-container.md.
 set -euo pipefail
@@ -48,46 +50,14 @@ kill "$tunnel" 2>/dev/null || true
 trap - EXIT
 
 echo "== deploy $tag on $PI"
+# Fails (and stops this script) when the deploy failed, also after a rollback.
+# shellcheck disable=SC2029 # $tag is meant to expand here, on the laptop
+ssh "$PI" sudo /usr/local/bin/systa-deploy "127.0.0.1:5000/systa-web:$tag"
+
 ssh "$PI" bash -s -- "$tag" <<'REMOTE'
 set -euo pipefail
 tag=$1
-dir=${SYSTA_DIR:-/opt/systa-web}  # override only for a local dry run with fake docker/curl
-busy() { curl -s --max-time 5 http://127.0.0.1:8095/internal/busy || true; }
-
-if systemctl is-active --quiet systa-web; then
-    echo "The systemd unit systa-web is active; never run both. Stop and disable it first." >&2
-    exit 1
-fi
-
-state=$(busy)
-if [[ -n $state ]]; then
-    deadline=$((SECONDS + 900))
-    while [[ $state == busy ]]; do
-        if ((SECONDS >= deadline)); then
-            echo "Still busy after 15 minutes; not deployed. Try again later." >&2
-            exit 1
-        fi
-        echo "App busy (reading or someone has control), waiting..."
-        sleep 15
-        state=$(busy)
-    done
-else
-    echo "App not answering; deploying without waiting."
-fi
-
-previous=$(sed -n 's/^SYSTA_WEB_TAG=//p' "$dir/.env" 2>/dev/null || true)
-start() {
-    echo "SYSTA_WEB_TAG=$1" > "$dir/.env"
-    sudo docker compose -f "$dir/compose.yml" pull systa-web && sudo docker compose -f "$dir/compose.yml" up -d systa-web
-}
-answers() {
-    local deadline=$((SECONDS + 120))
-    while ((SECONDS < deadline)); do
-        [[ -n $(busy) ]] && return 0
-        sleep 5
-    done
-    return 1
-}
+dir=${SYSTA_DIR:-/opt/systa-web}
 
 # After a good deploy: keep the running tag and the 4 newest others in the registry, remove the rest, then
 # garbage-collect their layers. Needs REGISTRY_STORAGE_DELETE_ENABLED=true (deploy/pi/compose.yml).
@@ -123,20 +93,5 @@ prune_registry() {
     ((used <= 5120)) || echo "WARNING: registry data is over 5 GB." >&2
 }
 
-if start "$tag" && answers; then
-    echo "Deployed $tag (was ${previous:-none})."
-    prune_registry "$tag" || echo "Registry clean-up failed; the deploy itself is fine." >&2
-    exit 0
-fi
-echo "Deploy of $tag failed." >&2
-sudo docker compose -f "$dir/compose.yml" logs --tail 40 systa-web >&2 || true
-if [[ -n $previous && $previous != "$tag" ]]; then
-    echo "Rolling back to $previous." >&2
-    if start "$previous" && answers; then
-        echo "Rolled back to $previous; it answers again." >&2
-    else
-        echo "Rollback to $previous does not answer either. See: sudo docker compose -f $dir/compose.yml logs systa-web" >&2
-    fi
-fi
-exit 1
+prune_registry "$tag" || echo "Registry clean-up failed; the deploy itself is fine." >&2
 REMOTE

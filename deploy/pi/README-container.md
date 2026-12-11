@@ -7,8 +7,8 @@ Kiri (https://docs.runkiri.com/linux/) runs the containers from `deploy/pi/compo
 `/opt/systa-web/compose.yml`. The systemd unit `systa-web` stays installed as the fallback.
 
 **Never run both.** The controller accepts one S-Touch client. The unit must be stopped and disabled before the
-container starts, and the container stopped before the unit starts. `scripts/pi-deploy-image.sh` refuses to deploy
-while the unit is active.
+container starts, and the container stopped before the unit starts. `systa-deploy` (below) refuses to deploy while
+the unit is active.
 
 ## Caveats
 
@@ -85,15 +85,149 @@ while the unit is active.
 
 ## Each deploy
 
-`scripts/pi-deploy-image.sh` on the laptop. It waits until the app is idle (max 15 min), deploys tag `git-<sha>`
-(`-dirty` with uncommitted changes) and rolls back to the previous tag from `/opt/systa-web/.env` when the new one does
-not answer within 120 s. `docker compose ... ps` shows the running tag. After a good deploy the script keeps the running tag and the 4 newest others in the registry, removes the rest
-and garbage-collects their layers (`prune_registry`; it warns above 5 GB). This needs
-`REGISTRY_STORAGE_DELETE_ENABLED=true` on the registry: copy `compose.yml` to `/opt/systa-web/` and run
-`sudo docker compose -f /opt/systa-web/compose.yml up -d registry` (recreates only the registry). Old images stay in
-Kiri's store (a few MB each; nothing is pruned there).
+Two ways, one script: `deploy/pi/systa-deploy.sh`, installed as `/usr/local/bin/systa-deploy` (next section). It waits
+until the app is idle (max 15 min; no wait when the app does not answer), writes `SYSTA_WEB_IMAGE=<image>` to
+`/opt/systa-web/.env`, runs `docker compose up -d systa-web` and goes back to the image the container ran before when
+within 120 s the container does not run the new image or `/internal/busy` does not answer `busy` or `idle`. When the
+container already runs the new image (power lost during a health check), it goes back to the last other image with
+`ok` in `deploys.log`. Known limit: a laptop tag pushed again with new content (`git-<hash>-dirty`) goes back to the
+last other good image, not to that tag's earlier build. Every attempt adds a line to `/var/lib/systa-deploy/deploys.log` (time,
+image, `ok` / `rolled back to <image>` / `failed`). Below 5 GB free on `/` it warns; it never removes anything.
+
+- **From GHCR (not yet on the Pi):** after a merge that changed the app, approve the run's job `publish` in GitHub.
+  Within about 5 minutes `systa-deploy.timer` sees the new `:main` and installs it by its digest. A failed deploy is
+  tried once more on the next run; after the second failure that digest counts as handled
+  (`/var/lib/systa-deploy/main-seen`, the count in `attempts`), and only the next publish is tried. A manual deploy or
+  rollback stays until the next publish. While the systemd unit `systa-web` is active the timer does nothing. It
+  never starts a container that is not there: with no container it only logs and fails.
+- **From the laptop** (an unmerged build): `scripts/pi-deploy-image.sh`. It pushes tag `git-<sha>` (`-dirty` with
+  uncommitted changes) to the Pi's registry and runs `sudo systa-deploy 127.0.0.1:5000/systa-web:<tag>`. After a good
+  deploy it keeps the running tag and the 4 newest others in the registry, removes the rest and garbage-collects their
+  layers (`prune_registry`; it warns above 5 GB). This needs `REGISTRY_STORAGE_DELETE_ENABLED=true` on the registry.
+
+`sudo docker compose -f /opt/systa-web/compose.yml ps` shows the running image.
+
+## Deploys from GHCR (not yet on the Pi)
+
+The Pi pulls `ghcr.io/comdotlinux/systa-web:main` every 5 minutes with a read-only token. Do the steps in this order.
+
+### 1. The read-only token (the owner only; agents never see it)
+
+1. Open `https://github.com/settings/tokens/new?scopes=read:packages`. A classic token, only `read:packages` ticked,
+   expiry 1 year (put a calendar note a week before), note "rpi3h systa pull". Generate.
+2. On the Pi:
+
+   ```sh
+   sudo install -d -m 700 -o root -g root /etc/systa-web/ghcr
+   sudo DOCKER_CONFIG=/etc/systa-web/ghcr docker login ghcr.io -u comdotlinux   # paste the token at the prompt
+   sudo chmod 600 /etc/systa-web/ghcr/config.json
+   sudo DOCKER_CONFIG=/etc/systa-web/ghcr docker pull ghcr.io/comdotlinux/systa-web:main   # downloads, starts nothing
+   ```
+
+   Never `cat` the config file. Check:
+   `sudo docker image inspect --format '{{json .RepoDigests}}' ghcr.io/comdotlinux/systa-web:main` shows a
+   `ghcr.io/...@sha256:` entry.
+
+   `systa-deploy` uses this folder whenever `DOCKER_CONFIG` is unset, also through `sudo`. If the pull says
+   "unauthorized", Kiri's CLI may ignore `DOCKER_CONFIG` (not verified). Then log in for root instead
+   (`sudo docker login ghcr.io -u comdotlinux`, writes `/root/.docker/config.json`).
+
+Revert: delete the token at `https://github.com/settings/tokens`, then
+`sudo DOCKER_CONFIG=/etc/systa-web/ghcr docker logout ghcr.io`. The downloaded image stays (harmless).
+
+When the token expires, the pull fails every 5 minutes and the app runs on (`systemctl status systa-deploy`). Repeat
+step 1.
+
+### 2. Install the script and the units (timer still off)
+
+1. From the laptop, copy to the home directory (never the Pi's `/tmp`, it is RAM):
+   `scp deploy/pi/systa-deploy.sh deploy/pi/systa-deploy.service deploy/pi/systa-deploy.timer deploy/pi/compose.yml rpi3h:`
+2. On the Pi:
+
+   ```sh
+   sudo install -m 755 ~/systa-deploy.sh /usr/local/bin/systa-deploy
+   sudo install -m 644 ~/systa-deploy.service ~/systa-deploy.timer /etc/systemd/system/
+   sudo systemctl daemon-reload                     # do not enable the timer yet
+   ```
+
+3. Keep the old files, then switch compose to `SYSTA_WEB_IMAGE` with the image that runs now, so nothing changes:
+
+   ```sh
+   cd /opt/systa-web
+   cp compose.yml compose.yml.pre-pull-20261211 && cp .env .env.pre-pull-20261211
+   sudo docker inspect --format '{{.Config.Image}}' systa-systa-web-1 > ~/systa-image-pre-pull-20261211
+   cp ~/compose.yml compose.yml
+   echo "SYSTA_WEB_IMAGE=$(cat ~/systa-image-pre-pull-20261211)" > .env
+   sudo docker compose -f /opt/systa-web/compose.yml config --quiet
+   sudo docker compose -f /opt/systa-web/compose.yml up -d systa-web   # must say up to date, not recreated
+   ```
+
+   `docker ps` must show the same container with the same uptime; `systemctl list-timers` shows no `systa-deploy`.
+
+Revert: `sudo cp compose.yml.pre-pull-20261211 compose.yml && sudo cp .env.pre-pull-20261211 .env` in `/opt/systa-web`
+(sudo: `systa-deploy` runs as root and leaves `.env` owned by root). The
+script and the units can stay unused. Note: the laptop script needs the installed script from this step on.
+
+### 3. First switch to GHCR (the owner present, at a quiet time)
+
+```sh
+curl -s http://127.0.0.1:8095/internal/busy        # idle
+sudo systemctl start systa-deploy.service
+journalctl -u systa-deploy -n 50
+sudo tail -n 3 /var/lib/systa-deploy/deploys.log  # ... ok
+```
+
+`docker ps` shows `ghcr.io/comdotlinux/systa-web@sha256:...`. Then the page through Cloudflare shows values and Read
+now completes.
+
+Revert: `sudo systa-deploy "$(cat ~/systa-image-pre-pull-20261211)"` (the image from step 2; it is still in Kiri's
+store and the local registry).
+
+### 4. Turn on the timer
+
+`sudo systemctl enable --now systa-deploy.timer`. After the next approved publish, `deploys.log` gets a new `ok`
+line within about 5 minutes (plus any busy wait).
+
+Revert: `sudo systemctl disable --now systa-deploy.timer`. The app keeps running the last image.
+
+### Manual rollback
+
+```sh
+sudo tail /var/lib/systa-deploy/deploys.log
+sudo systa-deploy ghcr.io/comdotlinux/systa-web@sha256:<earlier digest>
+```
+
+It uses the copy already on the Pi when the pull needs a login. It stays until the next publish.
+
+### Pause
+
+`sudo systemctl disable --now systa-deploy.timer`; resume with `sudo systemctl enable --now systa-deploy.timer`.
+
+### Pruning by hand (the owner only)
+
+Nothing removes old images automatically. When the deploy warns (below 5 GB free):
+
+```sh
+sudo docker image ls --digests
+sudo docker image rm <ref>      # only images not in the last 3 lines of deploys.log and not running
+```
+
+Never `docker image prune -a`: it removes the rollback targets.
+
+### Remove the whole pull deploy
+
+```sh
+sudo systemctl disable --now systa-deploy.timer
+cd /opt/systa-web && sudo cp compose.yml.pre-pull-20261211 compose.yml && sudo cp .env.pre-pull-20261211 .env
+```
+
+Then deploy from the laptop with the previous `scripts/pi-deploy-image.sh` (git history). The unit files, the script,
+`/var/lib/systa-deploy/` and the token directory may stay; delete the token on GitHub.
 
 ## Revert to systemd
+
+First stop the pull deploy, so it never starts the container beside the unit: `sudo systemctl disable --now
+systa-deploy.timer` (if installed). Turn it on again only after the container runs again.
 
 ```sh
 sudo docker compose -f /opt/systa-web/compose.yml stop systa-web

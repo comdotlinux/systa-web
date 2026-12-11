@@ -45,12 +45,13 @@ jobs:
       # tests, then the Vaadin production bundle and the boot jar
       - run: ./gradlew build
       # The jar's layers for the image job, as one tar: an artifact drops empty directories, and Dockerfile.pi copies
-      # snapshot-dependencies/, which is empty.
+      # snapshot-dependencies/, which is empty. Deterministic (sorted, one fixed time and owner, not the commit's
+      # time): a layer whose files did not change keeps its digest, so a publish sends only the changed layers.
       - name: Extract the jar's layers
         id: layers
         run: |
           java -Djarmode=tools -jar build/libs/systa-web-1.0-SNAPSHOT.jar extract --layers --launcher --destination build/layers
-          tar -C build/layers -cf build/layers.tar .
+          tar -C build/layers --sort=name --mtime='2026-01-01 00:00:00Z' --owner=0 --group=0 --numeric-owner -cf build/layers.tar .
           echo "sha256=$(sha256sum build/layers.tar | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -238,10 +239,11 @@ jobs:
         with:
           persist-credentials: false
       # the tests put a fake mise first on PATH, so no cf login and no mise; jq and column are on the runner image.
-      # The tests of the publish script (.github/scripts/test/) run here too, against a fake docker and git.
+      # The tests of the publish script (.github/scripts/test/) run here too, against a fake docker and git, and those
+      # of the Pi's deploy script (deploy/pi/test/), against a fake docker, curl and systemctl.
       # update first: a runner without package lists fails with "Unable to locate package bats" (2026-12-10 on main)
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bats bsdextrautils
-      - run: bats --report-formatter junit --output . cloudflare/test/ .github/scripts/test/
+      - run: bats --report-formatter junit --output . cloudflare/test/ .github/scripts/test/ deploy/pi/test/
       - name: Test report
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/test-summary.py "bats tests" report.xml >> "$GITHUB_STEP_SUMMARY"
