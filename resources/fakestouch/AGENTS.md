@@ -4,30 +4,30 @@
 # fakestouch
 
 ## Purpose
-Upstream's comparison images for FakeSTouch: nine 320x240 S-Touch screens (`STouch_NN.png`) and the same nine as FakeSTouch drew them (`STouch_NN_fake.png`), plus one overview picture. The fake renderings show text only (no symbols or fonts from the controller); this project's `STouchCanvas` draws pixel-true from the uploaded resources instead. Only the overview picture is used by upstream's README.
+Upstream's comparison images for FakeSTouch: nine 320x240 screenshots of the S-Touch app (`STouch_NN.png`) and the same nine as upstream's FakeSTouch drew them (`STouch_NN_fake.png`), plus one overview picture. The screenshots carry yellow outlines on the buttons. The fake renderings show texts, rectangles, colour fills and button outlines with their ids, but no symbols and not the controller's fonts; this project's `STouchCanvas` draws pixel-true from the uploaded resources instead.
 
 ## Key Files
 | File | Description |
 |------|-------------|
-| `STouch_01.png` to `STouch_09.png` | 320x240 screens of the S-Touch app (from upstream's controller). |
+| `STouch_01.png` to `STouch_09.png` | 320x240 S-Touch app screens (for example the main menu, Tank, Heating circuit, a Hot water setting), button outlines in yellow. |
 | `STouch_01_fake.png` to `STouch_09_fake.png` | The same screens as upstream's FakeSTouch renders them. |
-| `fake_stouch_screens.png` | 1280x794 overview of the screens. |
+| `fake_stouch_screens.png` | 1280x794 overview: three fake renderings above the matching three app screens (Tank, Heating circuit, main menu). |
 
 ## For AI Agents
 ### Working In This Directory
 - Upstream material. Keep changes small or none; images are binary, never dump them. Open one only when a task needs it.
-- These are not this controller's captures and are not a spec for this project's rendering. The repo rule still holds: never commit captured controller resources or menu recordings (they are Paradigma's bitmaps).
-- One of upstream's REST endpoints, `/stouchrest/findsystacomfort`, prints the S-Touch UDP password. Never call it and never copy it.
+- These are upstream's screens, not this controller's captures, and not a spec for this project's rendering. The repo rule still holds: never commit captured controller resources or menu recordings (they are Paradigma's bitmaps).
+- Upstream's `/SystaREST/findsystacomfort` returns the S-Touch UDP password. Never call it and never copy it.
 
 ### Testing Requirements
-None. No test reads these files (checked only by name; grep the tests before deleting or renaming anything).
+None. No code or test in this repo reads these files (checked by a text search for their names).
 
 ### Common Patterns
 Pairs: `STouch_NN.png` and `STouch_NN_fake.png`.
 
 ## Dependencies
 ### Internal
-`../../SYSTAPI.md` links `fake_stouch_screens.png`; the pairs are not linked by name in the docs.
+None. No doc in this repo links any file here, also not `../../SYSTAPI.md` (checked by a text search).
 
 ### External
 None.

@@ -4,41 +4,44 @@
 # resources
 
 ## Purpose
-Upstream (beep-projects/SystaPi, GPL-3.0) documentation material: contributor docs, the protocol notes, class diagrams and pictures for its README. `protocols.md` is the one file this project reads: it holds the reverse-engineering notes of the controller's protocols (S-Touch search, Wireshark dissector, S-Touch flow chart). This project's own findings are in the root `AGENTS.md`; the rest here is upstream's.
+Upstream (beep-projects/SystaPi, GPL-3.0) documentation material: contributor docs, the protocol notes, class diagrams and pictures for upstream's README (`../SYSTAPI.md` here). Nothing in this project's build, tests or app reads these files. The root `AGENTS.md` points to `protocols.md` for upstream's reverse-engineering notes; this project's own findings are in the root `AGENTS.md`.
 
 ## Key Files
 | File | Description |
 |------|-------------|
-| `protocols.md` | Reverse-engineering notes: S-Touch protocol, controller search, dissector, state diagram (mermaid). Links to `../helpers/stouch.lua`. |
-| `DEVELOPMENT.md` | Upstream's guide to its Java services (`FakeSystaWeb`, `FakeSTouch`) and how to add attributes or UI elements. Refers to upstream's `build.sh` and `SystaRESTServer/`, not this Gradle build. |
-| `CONTRIBUTING.md` | Upstream's contribution guide (issues and pull requests go to upstream). Does not apply: changes here are not sent upstream. |
-| `fakestouch_classes.excalidraw`, `fakesystaweb_classes.excalidraw` | Class diagram sources (JSON, large) with `.excalidraw.png` exports beside them. |
-| `SystaComfort_and_Pi.xcf` | GIMP source of the two `SystaComfort_and_Pi_*.png` photos. |
-| `*.jpg`, `*.png` | Screenshots and photos used by upstream's README (`SYSTAPI.md`): dashboards, debug screen, dissector, ENC28J60 jumper settings, the Pi in the controller housing. |
+| `protocols.md` | Short reverse-engineering notes: the S-Touch app as a canvas, the controller search (sample `systa_test.py` output), the Wireshark dissector, and a small mermaid state diagram of the S-Touch screens. Links `../helpers/systa_test.py`, `../helpers/stouch.lua` and `s-touch_dissector.jpg`. |
+| `DEVELOPMENT.md` | Upstream's guide to its Java services: `FakeSystaWeb` and `SystaIndex` (not in this repo), `FakeSTouch`, `STouchProtocol`, `FakeSTouchDisplay` (in `../web/src/main/java/de/freaklamarsch/systarest/`, modified here), with worked examples for a new attribute, UI element and command. Refers to upstream's `build.sh` and pre-commit hook, not this Gradle build. |
+| `CONTRIBUTING.md` | Upstream's contribution guide (issues, discussions and pull requests on upstream's GitHub; ShellCheck for shell scripts). Does not apply: changes here are not sent upstream. |
+| `fakestouch_classes.excalidraw`, `fakesystaweb_classes.excalidraw` | Class diagram sources (Excalidraw JSON, large); `DEVELOPMENT.md` shows their `.excalidraw.png` exports. |
+| `SystaComfort_and_Pi_open.png`, `SystaComfort_and_Pi_closed.png`, `SystaComfort_and_Pi.xcf` | Photos of the Pi Zero with ENC28J60 HAT inside the open and closed controller housing; the `.xcf` is their GIMP source. |
+| `SystaPi.jpg` | Photo of the Pi Zero with ENC28J60 HAT on top of the controller. Not linked by any doc here. |
+| `enc28j60_right.jpg`, `enc28j60_wrong.jpg` | Correct and wrong jumper settings of the ENC28J60 HAT. |
+| `systapidashboard.jpg`, `rawData_react_html.jpg`, `systaWeb_react_html.jpg`, `debug_screen.jpg` | Screenshots of upstream's dashboard, raw data monitor (both themes) and debug screen. |
+| `s-touch_dissector.jpg` | Screenshot of the dissector in Wireshark (used by `protocols.md`). |
 
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
-| `fakestouch/` | Screen images: real S-Touch screens and FakeSTouch renderings (see `fakestouch/AGENTS.md`) |
+| `fakestouch/` | Screen images: S-Touch screens and FakeSTouch renderings (see `fakestouch/AGENTS.md`) |
 | `systapi/` | Upstream's logo and banner images (see `systapi/AGENTS.md`) |
 
 ## For AI Agents
 ### Working In This Directory
-- Upstream material. Keep changes small or none. `protocols.md` may get a short note when this project learns something about the protocol; keep upstream's text.
-- Scripts and setup steps described in these docs are for upstream's Raspberry Pi setup and are not part of this project's deploy.
-- One of upstream's REST endpoints, `/stouchrest/findsystacomfort`, prints the S-Touch UDP password. Never call it and never copy it. The sample output in `protocols.md` shows a password field; do not paste real values into any file.
+- Upstream material. Keep changes small or none. `protocols.md` may get a short note when this project learns something about the protocol; keep upstream's text and add the dated "Modified ... for systa-web" notice (root `AGENTS.md`, Rules).
+- Scripts and setup steps described in these docs (`build.sh`, the pre-commit hook) are for upstream's setup and are not part of this project's build or deploy.
+- Upstream's `/SystaREST/findsystacomfort` returns the S-Touch UDP password. Never call it and never copy it. The sample output in `protocols.md` shows a password field (`None`); do not paste real values into any file.
 - Do not read the images, `.xcf` or `.excalidraw` files in bulk. Open one image only when a task needs it.
-- Never commit captured controller resources or menu recordings (the root `AGENTS.md`, Rules).
+- Never commit captured controller resources or menu recordings (root `AGENTS.md`, Rules).
 
 ### Testing Requirements
 No tests. After editing `protocols.md`, check that its relative links still resolve (for example `../helpers/stouch.lua`).
 
 ### Common Patterns
-Docs start with the banner image `systapi/banner.png` and a "Back to README" link to upstream's README (`../SYSTAPI.md` in this repo).
+The three docs start with the banner `systapi/banner.png` and a "Back to README" link to `../README.md`. Upstream's README was renamed `../SYSTAPI.md` here, so that link now opens this project's README.
 
 ## Dependencies
 ### Internal
-`../helpers/stouch.lua`, `../SYSTAPI.md` (links to most files here).
+`../helpers/stouch.lua` and `../helpers/systa_test.py` (linked from `protocols.md`), `../SYSTAPI.md` (links the docs and most images here).
 
 ### External
 None at run time. Viewing the diagrams needs an Excalidraw editor or the PNG exports.

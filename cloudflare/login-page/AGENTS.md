@@ -9,13 +9,13 @@ Records and saved state for the heating page's own sign-in, not code that runs f
 ## Key Files
 | File | Description |
 |------|-------------|
-| `redirect-rule.md` | The record of the redirect approach: state before, steps 1-9, known limits, and the ordered revert commands |
+| `redirect-rule.md` | The record of the redirect approach (2026-12-07): state before, steps 1-9 (bypass destinations `/anmelden` and `/login`, three viewer sign-in apps, redirect rules, tunnel path regex, three admin apps at `/elevate/*` with the deny URL `/?admin=denied`), known limits, and the ordered revert commands. Its revert step 5 still names the old branch `login-redirect-test` |
 | `redirect-rules.json` | The three redirect rules as set (after-sign-in `/signin/*` to `/`, signed-in `/anmelden` and `/login` to `/`, catch-all to `/anmelden`) |
-| `pwa-app-before.json` | The public-files Access app before `/anmelden` was added; revert step 3 reapplies it |
-| `tunnel-config-before.json` | Tunnel config before the public path regex grew; revert step 4 reapplies it |
-| `tunnel-config-now.json` | Tunnel config as deployed (public path regex incl. `anmelden` and `login`, five audience tags on the main rule) |
-| `login.html` | Custom Access login page for the unused plan-gated approach; carries an SPDX header |
-| `README.md` | How `login.html` would be installed with `cf zero-trust access custom-pages ...`, and the plan limit |
+| `pwa-app-before.json` | The public-files (bypass) Access app before `/anmelden` and `/login` were added (only the manifest and `/icons/*`); revert step 3 reapplies it |
+| `tunnel-config-before.json` | Tunnel config before step 6 (public path regex only manifest and icons, two audience tags); revert step 4 reapplies it |
+| `tunnel-config-now.json` | Tunnel config version 6 after step 9 (public path regex incl. `anmelden` and `login`, five audience tags on the main rule). A snapshot: its `service` address is the app's address on the Pi of that time, while the root `AGENTS.md` says cloudflared now reaches the app on loopback, so do not reapply it unchecked |
+| `login.html` | Custom Access login page for the unused plan-gated approach: HTML, CSS and Liquid, Access's `<cf-access-authbox>`, icons from the public `/icons/`; carries an SPDX header |
+| `README.md` | How `login.html` would be installed with `cf zero-trust access custom-pages ...`, the plan limit (Pay-as-you-go or Enterprise), and the renamed `Apple` / `Google` login methods |
 
 ## For AI Agents
 ### Working In This Directory

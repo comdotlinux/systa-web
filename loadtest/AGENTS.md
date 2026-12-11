@@ -10,8 +10,8 @@ Measures how many viewers the Pi carries. `viewers.js` (k6 with its browser modu
 | File | Description |
 |------|-------------|
 | `README.md` | How to run, results of runs 1 to 7, causes found (live screen sent to every page, unbounded Atmosphere pools, per-screen updates), remaining ideas |
-| `viewers.js` | k6 browser scenario. Env: `BASE_URL`, `STEPS` (default `1,5,10,20,40`), `STEP_SECONDS` (120), `ARRIVE_SECONDS` (30; 0 opens all tabs in the same second); reports `page_ready` per step |
-| `run.sh` | Runs k6 and samples the Pi over ssh into `<out-dir>/pi.csv` (app RSS and swap, CPU, threads, load, free memory, connections) and `threads.log`; a watchdog stops k6 when free memory plus free swap drop under 40 MB. Usage `loadtest/run.sh [out-dir]`; env `BASE_URL`, `STEPS`, `STEP_SECONDS`, `PI` |
+| `viewers.js` | k6 browser scenario, one `constant-vus` scenario per step, a fresh browser context per viewer; ready when `.bar` shows. Env: `BASE_URL` (default the old Pi's LAN address, port 8095), `STEPS` (default `1,5,10,20,40`), `STEP_SECONDS` (120), `ARRIVE_SECONDS` (30; 0 opens all tabs in the same second). Trend `page_ready` per step; thresholds p95 under 15 s and checks over 99 % |
+| `run.sh` | Runs k6 through `mise x k6@latest` and samples the Pi over ssh every 5 s into `<out-dir>/pi.csv` (app RSS and swap, CPU, load, available memory, free swap, connections on 8095, threads), thread pool names every 15 s into `threads.log`, k6 output into `k6.log`, summary into `k6-summary.json`. A watchdog sends SIGINT to k6 when available memory plus free swap drop under 40 MB. Usage `loadtest/run.sh [out-dir]`; env `BASE_URL`, `STEPS`, `STEP_SECONDS`, `ARRIVE_SECONDS`, `PI` |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -23,7 +23,7 @@ Measures how many viewers the Pi carries. `viewers.js` (k6 with its browser modu
 | `results-2026-12-06-screenfix-reading/`, `-capped-reading/` | 20 viewers across a reading after the live-screen fix, then after the Atmosphere thread caps |
 | `results-2026-12-06-final/` | Run 7: all fixes, the reference numbers |
 
-Each results directory holds `k6-summary.json` and `pi.csv`.
+Each results directory tracks `k6-summary.json` and `pi.csv`; `k6.log` and `threads.log` are not in git. Run 1's `pi.csv` has no `threads` column.
 
 ## For AI Agents
 ### Working In This Directory
@@ -33,7 +33,7 @@ Each results directory holds `k6-summary.json` and `pi.csv`.
 - Keep the SPDX line in new files.
 
 ### Testing Requirements
-- No automated tests. A run needs k6 with the browser module, Chromium (`K6_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium`), `ssh`, `bc`.
+- No automated tests. A run needs `mise` (it fetches k6), Chromium (`K6_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium`) and `ssh` on the laptop, and `bc`, `ss` and `systemctl` on the Pi.
 
 ### Common Patterns
 - Result tables in `README.md` list viewers, page-ready median (max), app memory (RSS + swap), CPU peak, threads, lowest free memory plus swap.
@@ -43,6 +43,6 @@ Each results directory holds `k6-summary.json` and `pi.csv`.
 - The running app on the Pi (`web/`); `ScreenView`, `Application.atmosphereThreadLimits` and `ControllerSession.endTour` are the code the README ties to its fixes.
 
 ### External
-- k6 (browser module), Chromium, ssh access to the Pi.
+- k6 (`k6/browser`, via mise), Chromium, ssh access to the Pi.
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

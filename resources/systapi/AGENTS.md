@@ -4,30 +4,31 @@
 # systapi
 
 ## Purpose
-Upstream's SystaPi logo, icon and banner images with their GIMP sources. Upstream's README and docs show `banner.png` at the top. Nothing in this project's code uses them.
+Upstream's SystaPi logo, icon, social preview and banner images with their GIMP sources. Only `banner.png` is used: upstream's README and docs show it at the top. Nothing in this project's code uses any of them.
 
 ## Key Files
 | File | Description |
 |------|-------------|
-| `banner.png`, `banner.xcf` | Banner (1721x320) shown on top of upstream's docs; `.xcf` is the GIMP source. |
-| `SystaPi.png`, `SystaPi.xcf`, `SystaPi_small.png`, `SystaPi_icon.png` | Logo and icon in several sizes. |
-| `GitHub_SystaPi.png`, `GitHub_Systapi.xcf` | 1280x640 social preview image. |
+| `banner.png`, `banner.xcf` | Banner (1721x320) shown on top of `../../SYSTAPI.md`, `../CONTRIBUTING.md`, `../DEVELOPMENT.md` and `../protocols.md`; `.xcf` is the GIMP source. |
+| `SystaPi.png`, `SystaPi.xcf` | Logo (1067x1299) and its GIMP source. |
+| `SystaPi_small.png`, `SystaPi_icon.png` | Smaller logo (526x640) and icon (568x725); no `.xcf` of their own. |
+| `GitHub_SystaPi.png`, `GitHub_Systapi.xcf` | 1280x640 social preview image and its GIMP source (note the different case of the stem). |
 
 ## For AI Agents
 ### Working In This Directory
 - Upstream material. Keep changes small or none; binary files, never dump them.
 - This is upstream's branding. Do not reuse it for systa-web's own pages (the web app has its own look).
-- Scripts in sibling directories are for upstream's Raspberry Pi setup and are not part of this project's deploy. One upstream REST endpoint, `/stouchrest/findsystacomfort`, prints the S-Touch UDP password: never call or copy it.
+- Upstream's `/SystaREST/findsystacomfort` returns the S-Touch UDP password: never call or copy it.
 
 ### Testing Requirements
 None.
 
 ### Common Patterns
-Each exported PNG has a `.xcf` source with the same stem, except `SystaPi_small.png` and `SystaPi_icon.png`, which are exports of `SystaPi.xcf`.
+GIMP `.xcf` sources sit beside the exported PNGs.
 
 ## Dependencies
 ### Internal
-`../CONTRIBUTING.md`, `../DEVELOPMENT.md`, `../protocols.md` and `../../SYSTAPI.md` link the images here (checked with a text search, not every file).
+`../../SYSTAPI.md`, `../CONTRIBUTING.md`, `../DEVELOPMENT.md` and `../protocols.md` link `banner.png`; no file in this repo links the other images (checked by a text search).
 
 ### External
 None.

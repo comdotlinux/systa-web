@@ -9,15 +9,16 @@ The Gradle project of the app: a Vaadin 25.3 + Spring Boot 4.2 + Java 25 web pag
 ## Key Files
 | File | Description |
 |------|-------------|
-| `build.gradle.kts` | Plugins (Spring Boot, dependency management, Vaadin, optional GraalVM native via `-Pnative`), Java 25 toolchain, only free Vaadin components (`vaadin-core`, GPL-3.0 fit), `vaadin-dev` only on the bootRun and test classpaths, plain `jar` task disabled (executable jar only), `processResources` excludes `**/.omc/**`, `vaadinBuildFrontend` takes `src/main/resources/META-INF/resources` as input (stale `styles.css.br/.gz` otherwise) |
+| `build.gradle.kts` | Plugins (Spring Boot, dependency management, Vaadin; GraalVM native applied only with `-Pnative`), Java 25 toolchain, Maven Central plus the Vaadin add-ons repository, the Vaadin BOM. Only the free Vaadin components (`vaadin-core`, fits GPL-3.0); `vaadin-dev` only on the bootRun and test classpaths. Plain `jar` task disabled (executable jar only). `processResources` excludes `**/.omc/**` and `**/AGENTS.md`. `vaadinBuildFrontend` takes `src/main/resources/META-INF/resources` as input (stale `styles.css.br/.gz` otherwise) |
 | `settings.gradle.kts` | Root project name `systa-web` |
-| `gradle/libs.versions.toml` | Version catalog: Spring Boot, Vaadin BOM, plugins, test libraries; most library versions come from the Spring Boot and Vaadin BOMs |
-| `gradle/wrapper/`, `gradlew`, `gradlew.bat` | Gradle wrapper (9.9.3, checksum-pinned) |
-| `Dockerfile` | JVM fallback image; build from the repo root: `docker build -f web/Dockerfile .` (Gradle `bootJar` in the image, layered jar) |
-| `Dockerfile.pi` | Runtime-only arm64 image for the Raspberry Pi: Temurin 25 JRE, one `COPY` per Spring Boot layer, uid 10001, same JVM flags as the systemd unit. Built by `scripts/pi-deploy-image.sh` and CI from extracted layers, not from this directory |
-| `.dockerignore`, `Dockerfile.dockerignore` | Build context filters for the two Docker builds |
-| `README.md` | Short stub (run, test, native image); the project's real docs are the root `AGENTS.md` and `../docs/` |
-| `.gitignore` | Ignores build output, IDE files and Vaadin's generated frontend files (`dev-values.json` is ignored by the repo's own rules) |
+| `gradle/libs.versions.toml` | Version catalog: Spring Boot 4.2.0, Vaadin 25.3.7, dependency-management plugin 1.1.7, GraalVM native plugin 1.1.20. Library versions come from the BOMs; only `opentelemetry-proto` is pinned here |
+| `gradle/wrapper/`, `gradlew`, `gradlew.bat` | Gradle wrapper 9.9.3, pinned by `distributionSha256Sum` |
+| `Dockerfile` | JVM fallback image, built from the repo root: `docker build -f web/Dockerfile .`. Runs `./gradlew clean bootJar` on `eclipse-temurin:25-jdk`, extracts the layers, runs on `eclipse-temurin:25-jre-alpine` as user `app` with `-XX:MaxRAMPercentage=75` and profile `prod`. |
+| `Dockerfile.pi` | Runtime-only arm64 image for the Raspberry Pi: Temurin 25 JRE on Ubuntu pinned by digest, one `COPY` per Spring Boot layer, uid/gid 10001, the systemd unit's JVM flags (`-Xmx180m -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1`). Its build context is the extracted layers (`web/build/layers-<n>/` from `scripts/pi-deploy-image.sh`, or CI's layers artifact), not this directory |
+| `.dockerignore` | Context filter for builds with `web/` as context |
+| `Dockerfile.dockerignore` | Context filter for `docker build -f web/Dockerfile .` (repo root as context): only `web/`, without build output and `.omc` |
+| `README.md` | Short stub (run, test, native image). The real docs are the root `AGENTS.md` |
+| `.gitignore` | Build output, IDE files, Vaadin's generated frontend files. `dev-values.json` is ignored in the root `.gitignore` |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -30,24 +31,25 @@ The Gradle project of the app: a Vaadin 25.3 + Spring Boot 4.2 + Java 25 web pag
 | `gradle/` | Version catalog and wrapper |
 
 ### `src/main/resources/`
-Packaged into the jar. Never put scratch files, logs or recordings here.
+Packaged into the jar (except `.omc/` and `AGENTS.md`). Never put scratch files, logs or recordings here.
 
 | Path | Description |
 |------|-------------|
-| `application.properties` | Server bind (`SERVER_ADDRESS`, default loopback), Cloudflare Access settings (`systa.access.*`, `systa.lan-cidr`, `systa.dev-roles`), names Worker (`systa.names.*`, off unless all three env vars are set), Vaadin heartbeat 30 s and session timeout 2 m (a closed tab frees the controller), virtual threads, OTLP metrics export (off by default, only `systa.*` and a few JVM meters, no actuator endpoints). No secrets belong here |
-| `vaadin-featureflags.properties` | Vaadin experimental flag: tooltips on disabled buttons |
+| `application.properties` | Port `${PORT:8080}` (`SERVER_PORT` overrides it), bind `${SERVER_ADDRESS:127.0.0.1}`, no forwarded headers. Cloudflare Access: team domain, viewer `systa.access.aud`, admin `systa.access.admin-aud` (a list; AUDs are not secrets), `systa.lan-cidr`, `systa.dev-roles` (only with profile `dev`). Names Worker `systa.names.*`, off unless all three env vars are set. Heartbeat 30 s and session timeout 2 min (a closed tab frees the controller), virtual threads, OTLP metrics export off by default (only `systa.*`, JVM memory and threads, process uptime and CPU; no actuator endpoints). No secrets belong here |
+| `vaadin-featureflags.properties` | `accessibleDisabledButtons`: disabled Read now and Take control show their tooltip |
 | `vaadin-i18n/translations.properties` | German, the default language |
-| `vaadin-i18n/translations_de.properties`, `translations_en.properties` | Explicit German and English; keep all three files at the same keys |
-| `anmelden.html` | Static sign-in page served by `SignInPage` at `/anmelden`, `/login`, and in admin mode at `/admin`. No Vaadin. Keeps the `Vaadin-Refresh` comment token (the client reloads on it) |
-| `META-INF/resources/styles.css` | The app's stylesheet and palette (loaded by `@StyleSheet` in `Application`) |
-| `META-INF/resources/icons/icon.png`, `images/sun.svg`, `images/moon.svg` | PWA icon and theme switch icons |
+| `vaadin-i18n/translations_de.properties`, `translations_en.properties` | Explicit German and English. All three files have the same keys; keep it so |
+| `anmelden.html` | Static sign-in page served by `SignInPage` at `/anmelden`, `/login`, and in admin mode at `/admin` (class `admin`, links to `/elevate/*`). No Vaadin, nothing from other hosts. Keep its `Vaadin-Refresh` comment: when Cloudflare answers an expired session's Vaadin request with this page, the client reloads on that token |
+| `META-INF/resources/styles.css` | The app's stylesheet, with the sign-in page's palette (`@StyleSheet` in `Application`) |
+| `META-INF/resources/icons/icon.png` | PWA icon, 512x512 (the `@PWA` default path) |
+| `META-INF/resources/images/sun.svg`, `moon.svg` | Theme switch icons (`ScreenView`) |
 | `META-INF/native-image/io.github.comdotlinux/systa-web-charsets/native-image.properties` | GraalVM `-H:+AddAllCharsets`, because `STouchProtocol` decodes controller text as windows-1252. Own directory: Spring AOT overwrites `.../systa-web/native-image.properties` |
 
 ### `src/test/resources/`
 | Path | Description |
 |------|-------------|
-| `de/freaklamarsch/systarest/tests/s-touch-test-communication.h`, `s-touch-test-search-connect-disconnect.h` | Recorded S-Touch packet dumps, loaded from the classpath by the upstream `FakeSTouchTest` |
-| `io/github/comdotlinux/stouch/open-meteo.json` | Weather response fixture for `WeatherTest` and the UI page object `HeatingPage` |
+| `de/freaklamarsch/systarest/tests/s-touch-test-communication.h` (8.5 MB), `s-touch-test-search-connect-disconnect.h` (150 KB) | Recorded S-Touch packets as C byte arrays, loaded from the classpath by the upstream `FakeSTouchTest` |
+| `io/github/comdotlinux/stouch/open-meteo.json` | Open-Meteo response fixture for `WeatherTest` |
 
 ## For AI Agents
 ### Working In This Directory
@@ -74,6 +76,6 @@ Packaged into the jar. Never put scratch files, logs or recordings here.
 - `../deploy/pi/` (Pi compose file and deploy script), `../scripts/pi-deploy-image.sh`, `../.github/workflows/ci.yml` (build, image scan, publish), `../cloudflare/` (names Worker, login page rules).
 
 ### External
-- Vaadin 25.3 (`vaadin-core`, Spring Boot starter, Hilla starter, browserless test), Spring Boot 4.2 (security, `oauth2-jose` for the Access JWT, Micrometer metrics, OTLP registry), `jakarta.json-api` (needed by the embedded SystaPi core), JUnit Platform, `opentelemetry-proto` (test only, decodes the pushed metrics).
+- Vaadin 25.3 (`vaadin-core`, Spring Boot starter, Hilla starter, `vaadin-dev`, browserless test). Spring Boot 4.2 (security, `oauth2-jose` for the Access JWT, Micrometer metrics, OTLP registry, `spring-boot-opentelemetry` without the OpenTelemetry SDK). `jakarta.json-api` (the embedded SystaPi core). Test only: Spring Boot test starter, JUnit Platform launcher, `opentelemetry-proto` 1.10.0-alpha (decodes the pushed metrics).
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

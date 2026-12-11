@@ -9,14 +9,14 @@ bats tests for `../manage-access.sh` against a fake `mise`/`cf`. Nothing here re
 ## Key Files
 | File | Description |
 |------|-------------|
-| `manage-access.bats` | The tests: usage, `list`, `awaiting-approvals`, `view`, `admin`, `name`, `unname`, `unadmin`, `remove`, and a check that the fake refuses unknown calls |
-| `helpers.bash` | `setup_sandbox` (copies fixtures to a temp dir, sets `FX`, `CALLS`, `TZ=UTC`, `FAKE_NOW`, `SYSTA_NAMES_NAMESPACE=testns`), `run_script`, assertions `has`, `hasnt`, `called`, `no_calls`, `update_emails` |
+| `manage-access.bats` | The tests: usage and unknown command, `list` (KV name before provider name, names in no group, cf notices skipped, "x ago" times, more than one page of users), `ap` / `awaiting-approvals` (only denied logins to the heating app of people in no group, days argument), `view`, `admin`, `name`, `unname`, `unadmin`, `remove` (refusing to empty a group), email and name validation (no leading `-`, 40 code points, control and bidi characters), and a check that the fake refuses unknown calls |
+| `helpers.bash` | `setup_sandbox` (copies fixtures to a temp dir, puts `bin/` first on `PATH` and checks it, unsets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_API_KEY`, `CLOUDFLARE_EMAIL`, sets `FX`, `CALLS`, `TZ=UTC`, `FAKE_NOW` (2026-12-08 10:00 UTC), `SYSTA_NAMES_NAMESPACE=testns`), `run_script`, assertions `has`, `hasnt`, `called`, `no_calls`, `update_emails` |
 
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
 | `bin/` | Fakes put first on `PATH`: `mise` (stands in for `mise x npm:cf@1.0.0-rc.7 -- cf ...`, logs calls to `$CALLS`) and `date` (`date +%s` answers `FAKE_NOW`, so "(x days ago)" is stable) |
-| `fixtures/` | JSON answers the fake `cf` returns: `group-<id>.json` (the two Access groups), `users-1.json`, `logs.json` (access-request log), `kv-keys.json`, `kv-values.json`; all use `example.com` addresses |
+| `fixtures/` | JSON answers the fake `cf` returns: `group-<id>.json` (the two Access groups), `users-1.json` (page 1 of Access users; a missing page answers `[]`), `logs.json` (access-request log, also with allowed logins and another app), `kv-keys.json`, `kv-values.json`. People use `example.com` addresses; tests overwrite fixture copies in `$FX` for special cases |
 
 ## For AI Agents
 ### Working In This Directory
@@ -25,7 +25,7 @@ bats tests for `../manage-access.sh` against a fake `mise`/`cf`. Nothing here re
 - When `manage-access.sh` makes a new `cf` call, add a matching `case` in `bin/mise` (and a fixture if it returns data), else the test fails with 99 by design.
 
 ### Testing Requirements
-From the repo root: `bats cloudflare/test/`. Needs `bats` and `jq`. Part of the bats CI job.
+From the repo root: `bats cloudflare/test/`. Needs `bats`, `jq` and `column` (`bsdextrautils` on Ubuntu). Part of the bats CI job.
 
 ### Common Patterns
 - A regression test carries a comment saying what once broke.
