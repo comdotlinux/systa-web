@@ -229,12 +229,6 @@ final class MenuTour {
         return section;
     }
 
-    /** The names of the screens a whole walk reads, without "Home" (only read when the walk starts there). */
-    static Set<String> screens() {
-        return ROUTE.stream().filter(s -> s instanceof Read).map(s -> ((Read) s).name())
-                .collect(java.util.stream.Collectors.toSet());
-    }
-
     /** The name of section {@code section} for the log, such as "Solar". */
     static String sectionName(int section) {
         return SECTIONS.get(section).name();

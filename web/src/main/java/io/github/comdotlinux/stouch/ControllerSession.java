@@ -330,7 +330,8 @@ public class ControllerSession {
                     readAt = saved.read();
                     tourEnded = saved.read();
                 }
-                wholeAt = saved.whole() != null ? saved.whole() : wholeStart(saved.screens());
+                // an older file has no control time either: whether someone had control since is unknown, so whole
+                wholeAt = saved.whole();
                 controlAt = saved.control();
                 log.info("Loaded the values, last complete reading {}", saved.read());
                 gauges(HeatingValues.from(saved.screens()));
@@ -340,19 +341,6 @@ public class ControllerSession {
             }
         }
         loadMeters(Instant.now());
-    }
-
-    /**
-     * For a values file saved before {@link Saved#whole()}: the oldest read time of the route's screens, null when one
-     * of them is missing (then the first run is whole).
-     */
-    static Instant wholeStart(List<Screen> screens) {
-        var read = new java.util.HashMap<String, Instant>();
-        screens.stream().filter(s -> s.readAt() != null).forEach(s -> read.put(s.name(), s.readAt()));
-        if (!read.keySet().containsAll(MenuTour.screens())) {
-            return null;
-        }
-        return MenuTour.screens().stream().map(read::get).min(Instant::compareTo).orElse(null);
     }
 
     /** Counts an open page until the returned registration is removed. */
@@ -1129,9 +1117,10 @@ public class ControllerSession {
     void stop() throws InterruptedException {
         stopping = true;
         worker.shutdownNow();
-        worker.awaitTermination(15, TimeUnit.SECONDS); // a running connect() finishes its retries first
+        // a running connect() finishes its retries first
+        boolean ended = worker.awaitTermination(15, TimeUnit.SECONDS);
         disconnect(Status.DISCONNECTED); // free the controller for the official app
-        if (controlled) {
+        if (ended && controlled) { // never while the worker may still write the values file
             save(); // the control time of the last ticks
         }
     }

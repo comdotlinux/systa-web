@@ -942,21 +942,16 @@ class ControllerSessionTest {
     }
 
     @Test
-    void a_values_file_from_before_the_kept_times_gives_the_whole_run_as_its_oldest_route_screen(@TempDir Path dir)
-            throws Exception {
+    void a_values_file_from_before_the_kept_times_starts_with_a_whole_run(@TempDir Path dir) throws Exception {
         Path values = dir.resolve("values.json");
-        var screens = MenuTour.screens().stream().map(n -> n.equals("Boiler") ? BOILER
-                : screen(n, "09:00", n.equals("Solar") ? READ.minusSeconds(60) : READ)).toList();
         Files.writeString(values, new tools.jackson.databind.json.JsonMapper().writeValueAsString(
-                Map.of("read", READ, "screens", screens))); // the old format: no "whole", no "control"
+                Map.of("read", READ, "screens", List.of(BOILER)))); // the old format: no "whole", no "control"
 
-        assertThat(ControllerSession.wholeStart(screens)).isEqualTo(READ.minusSeconds(60));
         var soon = READ.plus(Duration.ofHours(2));
         var s = restarted(values.toString(), soon);
+        assertThat(s.value("pressure.boiler")).isEqualTo(1.9); // its screens are loaded
         s.startTour(soon);
-        assertThat(lastEvent(s)).endsWith(SHORT);
-        // one screen of the route missing: no whole run known, the first run is whole
-        assertThat(ControllerSession.wholeStart(screens.subList(1, screens.size()))).isNull();
+        assertThat(lastEvent(s)).endsWith("Reading the values from the menus");
     }
 
     @Test
