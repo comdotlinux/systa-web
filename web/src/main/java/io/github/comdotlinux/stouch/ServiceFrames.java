@@ -69,8 +69,9 @@ final class ServiceFrames {
 
     /**
      * The values in a reply, keyed like {@link HeatingValues}. Empty for an invalid frame, an echo, an answer, and the
-     * blocks not decoded yet. Only the fields verified against the menu tour on 2026-12-09 are read; the offsets count
-     * from the data after {@code [dev] [blk]}.
+     * blocks not decoded yet. Only the fields verified against the menu tour are read: on 2026-12-09, and on 2026-12-11
+     * the drinking water S2 temperature and the tank target in block {@code 14 01}, matched offline against 12 complete
+     * menu readings. The offsets count from the data after {@code [dev] [blk]}.
      */
     static Map<String, Double> parse(byte[] reply, int length) {
         var values = new LinkedHashMap<String, Double>();
@@ -104,7 +105,11 @@ final class ServiceFrames {
                 tenths(values, data, 0, "temperature.collector");
                 values.put("energy.solar_total", (double) Short.toUnsignedInt(data.getShort(33))); // whole kWh
             }
-            case "1401/37" -> tenths(values, data, 44, "flow.drinking_water_max");
+            case "1401/37" -> {
+                tenths(values, data, 8, "temperature.drinking_water"); // S2
+                tenths(values, data, 22, "temperature.tank_target");
+                tenths(values, data, 44, "flow.drinking_water_max");
+            }
             default -> {
                 // not decoded (0b01, ...)
             }

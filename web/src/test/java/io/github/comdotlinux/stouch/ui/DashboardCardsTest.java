@@ -326,6 +326,26 @@ class DashboardCardsTest extends BrowserlessStoryTest {
     }
 
     @Test
+    void the_drinking_water_s2_comes_live_and_falls_back_to_the_menus_once_live_is_stale() {
+        Instant read = Instant.now().minus(Duration.ofMinutes(30));
+        controller.values.insertLast(at(HOT_WATER, read));
+        controller.values.insertLast(at(TANK_3, read));
+        controller.live.set(new Live(Instant.now(), Map.of("temperature.drinking_water", 41.1)));
+        var alice = resident();
+
+        assertThat(alice.page.showsText("41.1 °C")).isTrue();
+        assertThat(alice.page.showsText("46.8 °C")).isFalse();
+        assertThat(alice.page.menuLabels()).doesNotContain("Drinking water (S2)")
+                .contains("Drinking water flow (S2)"); // the flow is not live
+
+        controller.live.set(null); // stale
+        alice.looksAgain();
+        assertThat(alice.page.showsText("46.8 °C")).isTrue();
+        assertThat(alice.page.showsText("41.1 °C")).isFalse();
+        assertThat(alice.page.menuLabels()).isEmpty();
+    }
+
+    @Test
     void shows_a_tank_card_with_the_buffer_target() {
         controller.values.insertLast(new Screen("Tank", "21:10", List.of(
                 new Text(100, 60, "64,8 °C"), new Text(100, 120, "50,1 °C"), new Text(100, 180, "31,0 °C"))));

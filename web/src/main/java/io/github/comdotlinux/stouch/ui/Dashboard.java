@@ -330,7 +330,10 @@ class Dashboard extends Div {
                 target(target), "#0d9488")));
         // the fresh water side of the tank: the flows are what runs at the moment of the reading, mostly 0
         tankRow(card, screens, "Tank measurement 4", "Temperature hot water", VaadinIcon.LEVEL_DOWN, "row.hot-water-outlet");
-        tankRow(card, screens, "Tank measurement 3", "Temperature drinking water", VaadinIcon.DROP, "row.drinking-water");
+        Screen tank3 = screens.get("Tank measurement 3");
+        live("temperature.drinking_water", tank3, "°C")
+                .or(() -> menu(Optional.ofNullable(tank3).flatMap(s -> under(s, "Temperature drinking water"))))
+                .ifPresent(v -> card.add(row(VaadinIcon.DROP, getTranslation("row.drinking-water"), v)));
         tankRow(card, screens, "Tank measurement 3", "Drinking water flow", VaadinIcon.ARROWS_LONG_RIGHT,
                 "row.drinking-water-flow");
         Screen tank4 = screens.get("Tank measurement 4");

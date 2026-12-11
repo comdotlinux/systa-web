@@ -143,6 +143,7 @@ class LiveValuesTest {
                 entry("temperature.boiler_flow", 47.0), entry("temperature.boiler_return", 45.6),
                 entry("boiler.operating.hours", 15987.0), entry("boiler.starts", 21480.0),
                 entry("temperature.collector", 5.9), entry("energy.solar_total", 28519.0),
+                entry("temperature.drinking_water", 41.1), entry("temperature.tank_target", 56.3),
                 entry("flow.drinking_water_max", 15.9));
         var allowed = ServiceFrames.startFrames(PASSWORD).stream().map(HexFormat.of()::formatHex).toList();
         var sent = controller.received.stream().map(HexFormat.of()::formatHex).toList();
