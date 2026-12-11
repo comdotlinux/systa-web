@@ -49,6 +49,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-11 | [Restart keeps the whole-run times](#restart-keeps-the-whole-run-times) | done, on rpi3h since 21:01 |
 | 2026-12-11 | [Short reading reads only Faults](#short-reading-reads-only-faults) | done, not yet on the Pi |
 | 2026-12-11 | [Metrics through Alloy on the Pi](#metrics-through-alloy-on-the-pi) | done on rpi3h 2026-12-11 |
+| 2026-12-11 | [Container names in Grafana](#container-names-in-grafana) | done on rpi3h 2026-12-11 |
 
 ## Open
 
@@ -798,3 +799,15 @@ Done on rpi3h, 2026-12-11, late evening (set up on the Pi by hand; this entry re
 - A Grafana dashboard "WDS-Heating" (uid `wds-heating`) exists in the owner's stack.
 - Backups on the Pi: `/etc/alloy/config.alloy.before-cadvisor-2026-12-11`, `/etc/alloy/config.alloy.before-otlp-2026-12-11`.
 - Docs: `docs/readings.md` (Metrics and OTLP export), `docs/raspberry-pi.md` (Alloy), `OWNER-TODO.md` (Heating history in Grafana Cloud).
+
+### Container names in Grafana
+
+Done on rpi3h, 2026-12-11, 23:50. Checked in Grafana: both containers arrive with `name` and `image`.
+
+- Grafana's Docker overview dashboard showed nothing for the Pi: its queries select on the label `name`, and cAdvisor in Alloy sees Kiri's containers by cgroup id only.
+- Tried first, without result: Alloy in the group `kiri` (cAdvisor reaches the socket but does not recognise the cgroup layout; the access was taken back) and `--cgroup-parent` on a test container (Kiri 0.3.2 ignores it).
+- Now `deploy/pi/systa-container-names.sh` (installed as `/usr/local/bin/systa-container-names`, started by `systa-container-names.timer` every minute, root) writes the Alloy module `/etc/alloy/container-names.alloy`: per running container one rule for `name` and one for `image`, matched on the cgroup id.
+- `/etc/alloy/config.alloy` imports the module (`import.file "names"`) and sends the container metrics through it. Alloy needs no access to Kiri's socket.
+- The file is rewritten only when the containers change; Alloy reloads it by itself. A container whose name or image holds a character outside letters, digits and `_.:/@-` gets no rule.
+- The first version wrote a backslash in the rule's pattern, which `dash` on the Pi printed differently from `bash` on the laptop; Alloy refused the module for about a minute (host metrics and logs went on). The pattern now uses `[.]`.
+- Backup of the config before the change: `/etc/alloy/config.alloy.before-names-2026-12-11`. Install and revert: `deploy/pi/README-container.md`.

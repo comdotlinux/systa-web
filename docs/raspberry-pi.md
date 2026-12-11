@@ -73,8 +73,9 @@ The container path runs now. The systemd unit `systa-web` is disabled and stays 
 Grafana Alloy runs on the Pi (set up 2026-12-11; its config is `/etc/alloy/config.alloy`, outside the repo).
 
 - `otelcol.receiver.otlp` on `127.0.0.1:4318`: the app's `systa.*` metrics, through `otelcol.exporter.prometheus` to the existing `prometheus.remote_write` (see `docs/readings.md`, "Metrics and OTLP export"). The series have `job="systa-web"`.
-- `prometheus.exporter.cadvisor` (job `integrations/docker`, instance `rpi-3`): containers appear by cgroup id only (`id="/system.slice/kiri.service/kiri/<container id>"`), without names. Kiri 0.3.2 ignores `cgroup_parent`, and cAdvisor does not recognise Kiri's cgroup layout. Giving Alloy the socket (group `kiri`) was tried and taken back: it gave no names.
-- Backups of the config before the changes: `/etc/alloy/config.alloy.before-cadvisor-2026-12-11`, `/etc/alloy/config.alloy.before-otlp-2026-12-11`.
+- `prometheus.exporter.cadvisor` (job `integrations/docker`, instance `rpi-3`): cAdvisor itself sees the containers by cgroup id only (`id="/system.slice/kiri.service/kiri/<container id>"`). Kiri 0.3.2 ignores `cgroup_parent`, and cAdvisor does not recognise Kiri's cgroup layout. Giving Alloy the socket (group `kiri`) was tried and taken back: it gave no names.
+- Container names: `systa-container-names.timer` (root, every minute; `deploy/pi/systa-container-names.sh`) writes the Alloy module `/etc/alloy/container-names.alloy` with one rule per running container, and the config imports it (`import.file "names"`). So the series carry `name` and `image`, which Grafana's Docker dashboards select on. Alloy reloads the module when the file changes; a new container has its name after about two minutes.
+- Backups of the config before the changes: `/etc/alloy/config.alloy.before-cadvisor-2026-12-11`, `/etc/alloy/config.alloy.before-otlp-2026-12-11`, `/etc/alloy/config.alloy.before-names-2026-12-11`.
 
 ### Deploying
 
