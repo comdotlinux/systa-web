@@ -102,7 +102,17 @@ Dependabot opens weekly update pull requests.
 | `docs/` | Auth design (`auth-cloudflare.md`), Pi WiFi notes, SystaPi's javadoc |
 | `helpers/`, `resources/`, `SystaPi_files/` | SystaPi's material; `resources/protocols.md` has its protocol notes |
 
-`AGENTS.md` holds the design and the rules, and each directory has its own `AGENTS.md` guide. The details are in `docs/`: `readings.md` (the menu readings), `raspberry-pi.md` (the Pi), `ci.md` (CI and repo settings) and `status.md` (the dated log of what was built and verified). `OWNER-TODO.md` lists the owner's setup steps.
+`AGENTS.md` holds the design and the rules, and each directory has its own `AGENTS.md` guide. The details are in `docs/`: `readings.md` (the menu readings), `raspberry-pi.md` (the Pi), `ci.md` (CI and repo settings) and `status.md` (the dated log of what was built and verified).
+
+For Claude Code, `.claude/settings.json` turns on three plugins for this project: `caveman` (short answers), `ponytail` (the smallest complete change) and `i-have-adhd` (answers shaped for action: the next step first, numbered steps). Claude Code uses the file only after you trust the folder, and it does not download the plugins. Install each one once per clone:
+
+```
+claude plugin install caveman@caveman --scope project
+claude plugin install ponytail@ponytail --scope project
+claude plugin install i-have-adhd@i-have-adhd --scope project
+```
+
+A plugin runs code on your machine. Read its source first: `JuliusBrussee/caveman`, `DietrichGebert/ponytail` and `ayghri/i-have-adhd` on GitHub. `OWNER-TODO.md` lists the owner's setup steps.
 
 ## Safety rules
 
