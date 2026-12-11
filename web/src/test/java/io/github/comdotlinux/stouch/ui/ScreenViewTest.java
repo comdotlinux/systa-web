@@ -309,7 +309,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void shows_how_often_the_values_are_read_and_no_last_read_before_the_first_reading() {
         var alice = resident();
 
-        assertThat(alice.page.showsText("Menus are read every 2 hours.")).isTrue();
+        assertThat(alice.page.showsText("Fault pages are read every 2 hours, the other menus at least once a day.")).isTrue();
         assertThat(alice.page.showsText("Most values are live")).isFalse(); // only while they are
         // the details are in the hover text, not on the page: they are too long for a phone
         assertThat(alice.page.everyTooltip()).contains("after a countdown of 2 minutes.")
@@ -322,7 +322,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void says_how_often_the_values_are_read_in_german_one_hour_singular() {
         var alice = resident(Locale.GERMAN);
 
-        assertThat(alice.page.showsText("Die Menüs werden alle 2 Stunden gelesen.")).isTrue();
+        assertThat(alice.page.showsText("Die Störungsseiten werden alle 2 Stunden gelesen, die übrigen Menüs mindestens einmal am Tag.")).isTrue();
         assertThat(alice.page.everyTooltip()).contains("ist die Seite offen, erst nach 2 Minuten Countdown.");
     }
 
@@ -374,7 +374,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsLastRead()).isTrue();
         assertThat(alice.page.lastRead()).isEqualTo("21:09");
-        assertThat(alice.page.showsText("Menus are read every 2 hours.")).isTrue();
+        assertThat(alice.page.showsText("Fault pages are read every 2 hours, the other menus at least once a day.")).isTrue();
     }
 
     // read now

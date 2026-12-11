@@ -43,11 +43,11 @@ Moved here from the root `AGENTS.md` on 2026-12-11, restructured on 2026-12-11, 
 
 ## Short and whole runs
 
-Since 2026-12-11 most runs are short.
+Since 2026-12-11 most runs are short. Since the evening of 2026-12-11 a short run reads only Faults.
 
 | Run | Sections | Taps | When |
 |---|---|---|---|
-| Short | Tank and Faults | 16 | While the live values are fresh |
+| Short | Faults | 9 | While the live values are fresh |
 | Whole | All 8 | 40 | See the list below |
 
 | Section | Read by a short run? |
@@ -57,13 +57,14 @@ Since 2026-12-11 most runs are short.
 | Hot water times 2 | No |
 | Circulation | No |
 | Solar | No |
-| Tank | Yes |
+| Tank | No |
 | Boiler | No |
 | Faults | Yes |
 
-- Tank and Faults are the sections with a measurement the live values lack.
+- Faults is read every 2 h: its pages are the only section the live values lack entirely.
 - Four others hold only settings and values that also come live.
-- Boiler's pressure, which the live values lack too, is read only by a whole run. The owner's decision, 2026-12-11: once a day is enough for it.
+- Tank and Boiler have values the live stream lacks (heating water S1, the hot water outlet TWW, both flows; the boiler pressure), but only a whole run reads them. The owner's decisions, 2026-12-11: once a day is enough for them.
+- Their cards keep the time of the whole run that read them (the card's tooltip, "Menus read ..."), and their values keep the "*" while live values are fresh.
 
 A whole run of all 8 comes:
 
@@ -78,7 +79,7 @@ Not after a start: the start of the last complete whole run and the time someone
 What a short run leaves:
 
 - A short run's line in `readings.jsonl` holds only what it read.
-- The gauges also keep what only a whole run reads (the pressure), but no older copy of a value the live round has.
+- The gauges also keep what only a whole run reads (the pressure, the tank pages' values), but no older copy of a value the live round has.
 
 ## Failures, retries and skipped sections
 
@@ -154,12 +155,19 @@ What a short run leaves:
 - The reading's numbers (`stouch/HeatingValues`, the dashboard's label helpers) are also Micrometer gauges `systa.*`.
 - The fault pages are `systa.fault{area=sensor|boiler|solar|hot_water|hot_water_message}`: 1 fault, 0 none.
 - A fault gauge is not registered before the first complete reading with it.
-- The gauges are pushed over OTLP to Grafana Cloud every minute, only when these are set:
-  - `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true`
-  - `MANAGEMENT_OTLP_METRICS_EXPORT_URL`
-  - `MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION`
-- On the Pi they come from `/etc/systa-web/grafana.env` (see `OWNER-TODO.md`).
+- The gauges are pushed over OTLP every minute, only when `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true` and `MANAGEMENT_OTLP_METRICS_EXPORT_URL` are set.
 - Off by default. No actuator endpoints.
+- Both routes to Grafana Cloud work:
+
+| Route | `MANAGEMENT_OTLP_METRICS_EXPORT_URL` | Authorization header |
+|---|---|---|
+| Direct | The stack's OTLP endpoint plus `/v1/metrics` | `MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION=Basic <base64 of instanceID:token>` |
+| Through Alloy on the same host (the Pi, since 2026-12-11) | `http://127.0.0.1:4318/v1/metrics` | None: Alloy holds the credentials |
+
+- On the Pi the variables come from `/etc/systa-web/grafana.env` (see `OWNER-TODO.md`), which since 2026-12-11 holds only the first two lines, no secret.
+- Alloy receives them with `otelcol.receiver.otlp` on `127.0.0.1:4318` and passes the metrics through `otelcol.exporter.prometheus` to its existing `prometheus.remote_write`.
+- The series arrive with `job="systa-web"`.
+- Cost of that route: the metrics depend on Alloy running.
 
 ## The weather
 

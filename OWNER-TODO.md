@@ -43,7 +43,11 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
 
 ## Heating history in Grafana Cloud (optional)
 
-The app can push the heating values to your Grafana Cloud stack every minute. It is off until you do this; you enter the token yourself, Claude never handles it. Grafana's free tier keeps 14 days; the full history stays on the Pi in `/var/lib/systa-web/readings.jsonl` (one line per reading).
+The app can push the heating values to your Grafana Cloud stack every minute.
+
+**Done on `rpi3h` (2026-12-11), through Alloy, no token of the app's own:** Alloy on the Pi receives OTLP on `127.0.0.1:4318` (`otelcol.receiver.otlp`) and sends the metrics through `otelcol.exporter.prometheus` to its existing `prometheus.remote_write`. `/etc/systa-web/grafana.env` holds only `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true` and `MANAGEMENT_OTLP_METRICS_EXPORT_URL=http://127.0.0.1:4318/v1/metrics`; the container reads it (`deploy/pi/compose.yml`). The metrics stop when Alloy stops. A dashboard "WDS-Heating" (uid `wds-heating`) is in the stack. Step 4 below still applies.
+
+**The alternative, a token of the app's own** (steps 1 to 3; you enter the token yourself, Claude never handles it). Steps 2 and 3 were written for the old systemd path on `rpi0h`: on `rpi3h` use `ssh rpi3h`, and the container (not `systemctl edit`) reads `grafana.env`; the systemd unit is only the fallback. Grafana's free tier keeps 14 days; the full history stays on the Pi in `/var/lib/systa-web/readings.jsonl` (one line per reading).
 
 1. [ ] **Grafana Cloud:** grafana.com → your stack → **OpenTelemetry** → **Configure**. Note the **OTLP endpoint** (ends in `/otlp`) and the **Instance ID**, and create a token with the `metrics:write` scope. The page also shows `OTEL_EXPORTER_OTLP_HEADERS="Authorization=Basic%20…"`: the part after `Basic%20` is the base64 of `instanceID:token` you need below.
 2. [ ] **On the Pi** (`ssh rpi0h`), create the env file, readable by root only:
@@ -64,7 +68,7 @@ The app can push the heating values to your Grafana Cloud stack every minute. It
    EnvironmentFile=/etc/systa-web/grafana.env
    ```
    After a minute, `journalctl -u systa-web --since -5min` should show no "Failed to publish metrics to OTLP receiver".
-4. [ ] **Look at it:** Grafana → Explore → the stack's Prometheus data source → `systa_temperature_celsius{job="systa-web"}` (one series per `sensor`). Also `systa_flow_liters_per_minute`, `systa_energy_kilowatt_hours`, `systa_pressure_bar`, `systa_boiler_on`, `systa_boiler_operating_hours`, `systa_boiler_starts`, and `time() - systa_reading_last_seconds` for the age of the last reading. The names follow Grafana's OTLP conversion (dots become underscores, the unit is appended); if one doesn't show, search for `systa` in the metrics browser. Values change only with each reading (every 2 h, or sooner when someone opens the page).
+4. [ ] **Look at it:** Grafana → Explore → the stack's Prometheus data source → `systa_temperature_celsius{job="systa-web"}` (one series per `sensor`). Also `systa_flow_liters_per_minute`, `systa_energy_kilowatt_hours`, `systa_pressure_bar`, `systa_boiler_on`, `systa_boiler_operating_hours`, `systa_boiler_starts`, and `time() - systa_reading_last_seconds` for the age of the last reading. The names follow Grafana's OTLP conversion (dots become underscores, the unit is appended); if one doesn't show, search for `systa` in the metrics browser. Live values change every minute; the values from the menus change only with the reading that reads them (the fault pages every 2 h, the rest at least once a day).
 
 ## How to let people in
 

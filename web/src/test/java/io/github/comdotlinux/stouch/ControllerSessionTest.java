@@ -830,32 +830,28 @@ class ControllerSessionTest {
     }
 
     @Test
-    void a_short_run_that_skips_a_section_goes_on_with_the_next_one_it_reads() {
+    void a_short_run_reads_only_the_fault_pages_and_skipping_them_ends_it() {
         var s = readSession(Duration.ofHours(2));
         var now = Instant.now();
-        Instant before = now.minus(Duration.ofHours(3));
-        s.keepScreen(before, new Screen("Solar", "09:00", List.of(new Text(110, 87, "Collector"),
-                new Text(300, 86, "36,2 °C")), before));
         s.live(liveAt(now));
         s.addViewer();
 
         s.startTour(now);
+        assertThat(lastEvent(s)).endsWith(SHORT);
         for (int attempt = 0; attempt < ControllerSession.SECTION_ATTEMPTS; attempt++) {
-            s.endTour(now.plusSeconds(10), "the screen did not settle", 32); // step 32: reads "Tank"
-            assertThat(s.events().peek()).noneMatch(e -> e.contains("\"Heating\"") || e.contains("\"Solar\""));
+            s.endTour(now.plusSeconds(10), "the screen did not settle", FAULTS_READ);
             if (attempt < ControllerSession.SECTION_ATTEMPTS - 1) {
                 s.startTour(now.plusSeconds(70));
-                assertThat(lastEvent(s)).endsWith("from \"Tank\" on");
+                assertThat(lastEvent(s)).endsWith("from \"Faults\" on");
             }
         }
-        assertThat(s.events().peek()).anyMatch(e -> e.contains("Skipped \"Tank\" after 3 failed attempts"));
-        s.startTour(now.plusSeconds(200));
-        assertThat(lastEvent(s)).endsWith("from \"Faults\" on"); // not Boiler: a short run leaves it out
-        s.endTour(now.plusSeconds(230), null, null);
+        assertThat(s.events().peek()).anyMatch(e -> e.contains("Skipped \"Faults\" after 3 failed attempts"))
+                .noneMatch(e -> e.contains("\"Tank\"") || e.contains("\"Solar\"")); // no other section to go on with
+        assertThat(s.retryPending().peek()).isFalse();
     }
 
     @Test
-    void after_a_short_run_the_gauges_keep_the_pressure_of_the_whole_run_but_no_old_copy_of_a_live_value() {
+    void after_a_short_run_the_gauges_keep_the_pressure_and_tank_values_of_the_whole_run_but_no_old_live_value() {
         sharedLock = new EditLock();
         var s = new ControllerSession(sharedLock, "", Duration.ofHours(2), Duration.ofMinutes(2), "",
                 new SimpleMeterRegistry());
@@ -865,6 +861,8 @@ class ControllerSessionTest {
                 now.plusSeconds(5)));
         s.keepScreen(now.plusSeconds(6), new Screen("Solar", "12:00", List.of(new Text(110, 87, "Collector"),
                 new Text(300, 86, "36,2 °C")), now.plusSeconds(6)));
+        s.keepScreen(now.plusSeconds(7), new Screen("Tank measurement 4", "12:00", List.of(
+                new Text(20, 53, "Temperature hot water"), new Text(300, 76, "44,8 °C")), now.plusSeconds(7)));
         s.endTour(now.plusSeconds(80), null, null);
         assertThat(s.value("temperature.collector")).isEqualTo(36.2);
 
@@ -872,12 +870,13 @@ class ControllerSessionTest {
         s.live(new ControllerSession.Live(next, Map.of("temperature.collector", 12.0)));
         s.startTour(next);
         assertThat(lastEvent(s)).endsWith(SHORT);
-        s.keepScreen(next.plusSeconds(5), new Screen("Tank measurement 4", "14:00", List.of(
-                new Text(20, 53, "Temperature hot water"), new Text(300, 76, "44,8 °C")), next.plusSeconds(5)));
+        s.keepScreen(next.plusSeconds(5), new Screen("Sensor fault", "14:00", List.of(new Text(31, 28, "System"),
+                new Text(20, 53, "Sensor fault"), new Text(300, 134, "E12")), next.plusSeconds(5)));
         s.endTour(next.plusSeconds(40), null, null);
 
-        assertThat(s.value("temperature.hot_water_outlet")).isEqualTo(44.8); // read by the short run
+        assertThat(s.value("fault.sensor")).isEqualTo(1.0); // read by the short run
         assertThat(s.value("pressure.boiler")).isEqualTo(1.9); // only a whole run reads it: kept
+        assertThat(s.value("temperature.hot_water_outlet")).isEqualTo(44.8); // the tank pages too
         assertThat(s.value("temperature.collector")).isEqualTo(12.0); // live
         s.live(null); // the live values stop
         assertThat(s.value("temperature.collector")).isNaN(); // not the 2 h old 36.2
