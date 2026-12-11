@@ -79,8 +79,9 @@ if ((free_kb < 5 * 1024 * 1024)); then
 fi
 
 if [[ $mode == follow ]]; then
-    # Before the busy wait: Kiri unpacks the layers while the old container still serves.
-    if ! docker pull "$REPO:main"; then
+    # Before the busy wait: Kiri unpacks the layers while the old container still serves. Quiet: a pass with nothing
+    # new writes nothing to the journal (the digest comes from image inspect, not from this output).
+    if ! docker pull --quiet "$REPO:main" > /dev/null; then
         echo "Pulling $REPO:main failed (network, GHCR or the token); nothing changed." >&2
         exit 1
     fi
@@ -171,7 +172,8 @@ record "$ref" "$result"
 if [[ $mode == follow ]]; then
     # A good digest can fail once (compose, a slow first start): handled after the second failed attempt.
     failures=0
-    read -r last count < "$state/attempts" 2> /dev/null || true
+    # no such file on the first run: test first, a "2> /dev/null" after "<" comes too late for the open
+    if [[ -f $state/attempts ]]; then read -r last count < "$state/attempts" || true; fi
     [[ ${last:-} == "$ref" ]] && failures=${count:-0}
     if [[ $result == ok ]] || ((failures + 1 >= 2)); then
         echo "$ref" > "$state/main-seen"
