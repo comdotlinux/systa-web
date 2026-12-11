@@ -71,7 +71,8 @@ final class ServiceFrames {
      * The values in a reply, keyed like {@link HeatingValues}. Empty for an invalid frame, an echo, an answer, and the
      * blocks not decoded yet. Only the fields verified against the menu tour are read: on 2026-12-09, and on 2026-12-11
      * the drinking water S2 temperature and the tank target in block {@code 14 01}, matched offline against 12 complete
-     * menu readings. The offsets count from the data after {@code [dev] [blk]}.
+     * menu readings, then the hot water target, the boiler status and solar today against 15 readings and the Pi's
+     * capture of the stream (2026-12-09 to 2026-12-11). The offsets count from the data after {@code [dev] [blk]}.
      */
     static Map<String, Double> parse(byte[] reply, int length) {
         var values = new LinkedHashMap<String, Double>();
@@ -96,7 +97,15 @@ final class ServiceFrames {
             }
             case "0c02/29" -> {
                 tenths(values, data, 0, "temperature.room_target");
+                // the set point of the hot water program's current phase; the menus' "Hot water target" was 2.0 above
+                // it in 12 of 12 readings (55.0 and 52.0), and it switches at the program's times. 0 while the program
+                // locks hot water: the menus show no target then, so NaN (no value) instead of a number
+                short hotWater = data.getShort(8);
+                values.put("temperature.hot_water_target", hotWater == 0 ? Double.NaN : hotWater / 10.0 + 2.0);
                 tenths(values, data, 10, "temperature.buffer_target");
+                // bit 1: the boiler is on, as the menus' status in 15 of 15 readings; set at each of the 52 times the
+                // start counter went up, which follows the bit by 20 to 40 s
+                values.put("boiler.on", (data.get(12) & 0x02) != 0 ? 1.0 : 0.0);
                 values.put("boiler.operating.hours", (double) Integer.toUnsignedLong(data.getInt(14)));
                 values.put("boiler.starts", (double) Integer.toUnsignedLong(data.getInt(18)));
             }
@@ -110,8 +119,10 @@ final class ServiceFrames {
                 tenths(values, data, 22, "temperature.tank_target");
                 tenths(values, data, 44, "flow.drinking_water_max");
             }
+            // every ~80 s; whole kWh, back to 0 at the controller's midnight, up in step with the total
+            case "0b01/1f" -> values.put("energy.solar_today", (double) Short.toUnsignedInt(data.getShort(22)));
             default -> {
-                // not decoded (0b01, ...)
+                // not decoded
             }
         }
         return values;

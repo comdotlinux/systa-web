@@ -760,4 +760,107 @@ class ControllerSessionTest {
     void without_a_values_file_there_is_no_readings_file_and_appending_does_nothing() {
         assertThatCode(() -> session.append(READ, Map.of("temperature.room", 21.5))).doesNotThrowAnyException();
     }
+
+    static final String SHORT = "Reading the values from the menus, only the screens with values that do not come live";
+
+    @Test
+    void a_run_with_fresh_live_values_is_short_and_a_whole_one_follows_control_and_comes_once_a_day() {
+        var s = readSession(Duration.ofHours(2)); // its whole run was 3 h ago
+        var now = Instant.now();
+        s.live(liveAt(now));
+
+        s.startTour(now);
+        assertThat(lastEvent(s)).endsWith(SHORT);
+        s.endTour(now.plusSeconds(40), null, null);
+        assertThat(lastEvent(s)).endsWith("Read the values");
+
+        EditLockTest.callerHasRoles("ROLE_ADMIN");
+        assertThat(sharedLock.acquire("alice")).isTrue(); // her taps may change a setting
+        s.planCountdown(now.plusSeconds(60));
+        sharedLock.release("alice");
+        Instant afterControl = now.plus(Duration.ofHours(2));
+        s.startTour(afterControl);
+        assertThat(lastEvent(s)).endsWith("Reading the values from the menus");
+        s.endTour(afterControl.plusSeconds(80), null, null);
+
+        s.startTour(afterControl.plus(Duration.ofHours(2)));
+        assertThat(lastEvent(s)).endsWith(SHORT);
+        s.endTour(afterControl.plus(Duration.ofHours(2)).plusSeconds(40), null, null);
+
+        s.startTour(afterControl.plus(Duration.ofHours(25))); // a day after the whole run
+        assertThat(lastEvent(s)).endsWith("Reading the values from the menus");
+    }
+
+    @Test
+    void control_between_two_attempts_of_a_whole_run_makes_the_next_run_whole_again() {
+        sharedLock = new EditLock();
+        var s = new ControllerSession(sharedLock, "", Duration.ofHours(2), Duration.ofMinutes(2), "",
+                new SimpleMeterRegistry());
+        var now = Instant.now();
+        s.live(liveAt(now));
+        s.addViewer();
+        s.startTour(now); // whole: the first run after a start
+        s.endTour(now.plusSeconds(30), "the screen did not settle", 32); // stopped in "Tank", after the settings
+        EditLockTest.callerHasRoles("ROLE_ADMIN");
+        assertThat(sharedLock.acquire("alice")).isTrue();
+        s.planCountdown(now.plusSeconds(40));
+        sharedLock.release("alice");
+        s.startTour(now.plusSeconds(100));
+        assertThat(lastEvent(s)).endsWith("from \"Tank\" on");
+        s.endTour(now.plusSeconds(140), null, null);
+
+        s.startTour(now.plus(Duration.ofHours(2)));
+        assertThat(lastEvent(s)).endsWith("Reading the values from the menus"); // the settings were read before her
+    }
+
+    @Test
+    void a_run_without_live_values_or_after_a_start_reads_every_screen() {
+        sharedLock = new EditLock();
+        var started = new ControllerSession(sharedLock, "", Duration.ofHours(2), Duration.ofMinutes(2), "",
+                new SimpleMeterRegistry());
+        var now = Instant.now();
+        started.live(liveAt(now));
+        started.startTour(now); // live values, but no whole run since the start
+        assertThat(lastEvent(started)).endsWith("Reading the values from the menus");
+        started.endTour(now.plusSeconds(80), null, null);
+
+        started.live(null); // stale
+        started.startTour(now.plus(Duration.ofHours(2)));
+        assertThat(lastEvent(started)).endsWith("Reading the values from the menus");
+    }
+
+    @Test
+    void a_short_run_that_skips_a_section_goes_on_with_the_next_one_it_reads_and_its_reading_has_only_its_screens() {
+        var s = readSession(Duration.ofHours(2));
+        var now = Instant.now();
+        Instant before = now.minus(Duration.ofHours(3));
+        s.keepScreen(before, new Screen("Solar", "09:00", List.of(new Text(110, 87, "Collector"),
+                new Text(300, 86, "36,2 °C")), before));
+        s.live(liveAt(now));
+        s.addViewer();
+
+        s.startTour(now);
+        for (int attempt = 0; attempt < ControllerSession.SECTION_ATTEMPTS; attempt++) {
+            s.endTour(now.plusSeconds(10), "the screen did not settle", 32); // step 32: reads "Tank"
+            assertThat(s.events().peek()).noneMatch(e -> e.contains("\"Heating\"") || e.contains("\"Solar\""));
+            if (attempt < ControllerSession.SECTION_ATTEMPTS - 1) {
+                s.startTour(now.plusSeconds(70));
+                assertThat(lastEvent(s)).endsWith("from \"Tank\" on");
+            }
+        }
+        assertThat(s.events().peek()).anyMatch(e -> e.contains("Skipped \"Tank\" after 3 failed attempts"));
+        s.startTour(now.plusSeconds(200));
+        assertThat(lastEvent(s)).endsWith("from \"Boiler\" on");
+        s.endTour(now.plusSeconds(230), null, null);
+
+        // a complete short run: the pressure it read is there, the collector from the screen it left out is not
+        var next = now.plus(Duration.ofHours(2));
+        s.startTour(next);
+        assertThat(lastEvent(s)).endsWith(SHORT);
+        s.keepScreen(next.plusSeconds(5), new Screen("Boiler", "12:00", List.of(new Text(310, 163, "1,9 bar")),
+                next.plusSeconds(5)));
+        s.endTour(next.plusSeconds(40), null, null);
+        assertThat(s.value("pressure.boiler")).isEqualTo(1.9);
+        assertThat(s.value("temperature.collector")).isNaN();
+    }
 }

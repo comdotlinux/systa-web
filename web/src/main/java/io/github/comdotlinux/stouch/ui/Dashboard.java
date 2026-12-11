@@ -325,7 +325,12 @@ class Dashboard extends Div {
         }
         var card = card(getTranslation("card.hot-water"), drop(), "hot-water");
         var temperature = live("temperature.hot_water", water, "°C").or(() -> menu(beside(water, "Hot water temp.")));
-        var target = menu(beside(water, "Hot water target"));
+        // NaN: the program locks hot water, there is no target (and the menus' older number would be wrong); like
+        // live(), only while the round is newer than the screen
+        Double liveTarget = fresh && (water.readAt() == null || round.at().isAfter(water.readAt()))
+                ? round.values().get("temperature.hot_water_target") : null;
+        var target = liveTarget != null && liveTarget.isNaN() ? Optional.<String>empty()
+                : live("temperature.hot_water_target", water, "°C").or(() -> menu(beside(water, "Hot water target")));
         temperature.ifPresent(t -> card.add(gauge(t, number(t), 20, 80,
                 target(target), "#0d9488")));
         // the fresh water side of the tank: the flows are what runs at the moment of the reading, mostly 0
@@ -373,7 +378,7 @@ class Dashboard extends Div {
         }
         var card = card(getTranslation("card.solar"), sun(), "solar");
         live("temperature.collector", solar, "°C").or(() -> menu(beside(solar, "Collector"))).ifPresent(c -> card.add(gauge(c, number(c), -20, 120, getTranslation("gauge.collector"), "#eab308")));
-        menu(beside(solar, "Today")).ifPresent(v -> card.add(row(VaadinIcon.FLASH, getTranslation("row.today"), v)));
+        live("energy.solar_today", solar, "kWh").or(() -> menu(beside(solar, "Today"))).ifPresent(v -> card.add(row(VaadinIcon.FLASH, getTranslation("row.today"), v)));
         live("energy.solar_total", solar, "kWh").or(() -> menu(beside(solar, "Total"))).ifPresent(v -> card.add(row(VaadinIcon.BAR_CHART, getTranslation("row.total"), v)));
         faultBadge(card, screens, "Solar fault", "fault");
         // the weather has its own hourly fetch: only its rows follow it, so the gauges don't fill in again
@@ -482,8 +487,9 @@ class Dashboard extends Div {
             return Optional.empty();
         }
         var card = card(getTranslation("card.boiler"), boilerIcon(), "boiler");
-        below(boiler, "Status").ifPresent(s -> {
-            card.add(chip(VaadinIcon.POWER_OFF, menu(word(s))));
+        var liveStatus = live("boiler.on", boiler, "").map(v -> v.startsWith("1") ? "On" : "Off");
+        liveStatus.or(() -> below(boiler, "Status")).ifPresent(s -> {
+            card.add(chip(VaadinIcon.POWER_OFF, liveStatus.isPresent() ? word(s) + LIVE : menu(word(s))));
             card.setClassName("on", s.equals("On")); // the flame only flickers while the boiler burns
         });
         numbers(boiler, "bar").stream().findFirst()
