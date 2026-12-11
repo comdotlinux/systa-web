@@ -12,9 +12,23 @@ A shared web page for one house's Paradigma SystaComfort II heating controller. 
 
 ## How it works
 
-```
-browser --HTTPS--> Cloudflare Access --tunnel--> app on the Raspberry Pi --UDP--> controller
-                   (login, groups)               (checks the Access JWT)          (cable, eth0)
+```mermaid
+flowchart LR
+    B["Browser<br/>anywhere"]
+    L["Browser<br/>home LAN"]
+    CF["Cloudflare Access<br/>login, groups"]
+    subgraph PI["Raspberry Pi"]
+        T["cloudflared<br/>tunnel"]
+        A["systa-web app<br/>checks the Access token"]
+    end
+    C["SystaComfort II controller<br/>on the Pi's cable"]
+
+    B -- HTTPS --> CF
+    CF -- tunnel --> T
+    T -- "HTTP on loopback" --> A
+    L -- "HTTP, view only" --> A
+    A -- "UDP 3477: screen and taps" --> C
+    A -- "UDP 7260: live values" --> C
 ```
 
 | Part | What it does |
@@ -88,7 +102,7 @@ Dependabot opens weekly update pull requests.
 | `docs/` | Auth design (`auth-cloudflare.md`), Pi WiFi notes, SystaPi's javadoc |
 | `helpers/`, `resources/`, `SystaPi_files/` | SystaPi's material; `resources/protocols.md` has its protocol notes |
 
-`AGENTS.md` holds the full design notes and status, and each directory has its own `AGENTS.md` guide. `OWNER-TODO.md` lists the owner's setup steps.
+`AGENTS.md` holds the design and the rules, and each directory has its own `AGENTS.md` guide. The details are in `docs/`: `readings.md` (the menu readings), `raspberry-pi.md` (the Pi), `ci.md` (CI and repo settings) and `status.md` (the dated log of what was built and verified). `OWNER-TODO.md` lists the owner's setup steps.
 
 ## Safety rules
 
