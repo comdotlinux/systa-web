@@ -23,6 +23,9 @@ services:
       SERVER_ADDRESS: 0.0.0.0
       SERVER_PORT: "8095"
       STOUCH_VALUES_FILE: /var/lib/systa-web/values.json
+      # glibc asks A and AAAA at once and one answer gets lost: the first lookup of a name with IPv6 records waits 5 s,
+      # longer than the names lookup's 3 s limit. Kiri does not pass the host resolv.conf's options into the container.
+      RES_OPTIONS: single-request
     env_file:
       - path: /etc/systa-web/names.env
         required: true

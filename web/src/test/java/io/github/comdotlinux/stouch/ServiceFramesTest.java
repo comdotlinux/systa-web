@@ -79,8 +79,10 @@ class ServiceFramesTest {
     }
 
     @Test
-    void block_1401_gives_only_the_maximum_drinking_water_flow_and_echoes_and_block_0b01_give_nothing() {
-        assertThat(parse(BLOCK_1401)).containsOnly(entry("flow.drinking_water_max", 15.9));
+    void block_1401_gives_the_drinking_water_s2_the_tank_target_and_the_maximum_flow_and_echoes_and_block_0b01_give_nothing() {
+        // data offset 8 is 01 9b, 22 is 02 33, 44 is 00 9f
+        assertThat(parse(BLOCK_1401)).containsOnly(entry("temperature.drinking_water", 41.1),
+                entry("temperature.tank_target", 56.3), entry("flow.drinking_water_max", 15.9));
         assertThat(parse(ECHO_17)).isEmpty();
         assertThat(parse(BLOCK_0B01)).isEmpty();
         byte[] echo = bytes(ECHO_17);
