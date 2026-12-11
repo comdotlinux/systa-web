@@ -883,4 +883,101 @@ class ControllerSessionTest {
         assertThat(s.value("temperature.collector")).isNaN(); // not the 2 h old 36.2
         assertThat(s.value("pressure.boiler")).isEqualTo(1.9);
     }
+
+    // a restart alone causes no whole run: its start and the last control are kept in the values file
+
+    static final Screen BOILER = new Screen("Boiler", "09:00", List.of(new Text(310, 163, "1,9 bar")), READ);
+
+    /** A session on {@code values} whose whole run started at {@link #READ} and completed; nobody looks at it. */
+    ControllerSession wholeRunOn(String values, EditLock lock) {
+        var s = new ControllerSession(lock, "", Duration.ofHours(2), Duration.ZERO, values, new SimpleMeterRegistry());
+        s.load();
+        s.live(liveAt(READ));
+        s.startTour(READ);
+        assertThat(lastEvent(s)).endsWith("Reading the values from the menus");
+        s.keepScreen(READ, BOILER);
+        s.endTour(READ.plusSeconds(80), null, null);
+        return s;
+    }
+
+    ControllerSession restarted(String values, Instant liveAt) {
+        var s = new ControllerSession(new EditLock(), "", Duration.ofHours(2), Duration.ZERO, values,
+                new SimpleMeterRegistry());
+        s.load(); // no worker: it would connect to the real controller
+        s.live(liveAt(liveAt));
+        return s;
+    }
+
+    @Test
+    void after_a_restart_the_run_is_short_while_the_whole_run_is_under_a_day_old_and_whole_after(@TempDir Path dir) {
+        String values = dir.resolve("values.json").toString();
+        wholeRunOn(values, new EditLock());
+
+        var soon = READ.plus(Duration.ofHours(2));
+        var s = restarted(values, soon);
+        s.startTour(soon);
+        assertThat(lastEvent(s)).endsWith(SHORT);
+
+        var aDayLater = READ.plus(ControllerSession.WHOLE_EVERY);
+        var late = restarted(values, aDayLater);
+        late.startTour(aDayLater);
+        assertThat(lastEvent(late)).endsWith("Reading the values from the menus");
+    }
+
+    @Test
+    void after_a_restart_the_run_is_whole_when_someone_had_control_since_the_whole_run(@TempDir Path dir) {
+        String values = dir.resolve("values.json").toString();
+        var lock = new EditLock();
+        var s = wholeRunOn(values, lock);
+        EditLockTest.callerHasRoles("ROLE_ADMIN");
+        assertThat(lock.acquire("alice")).isTrue();
+        s.planCountdown(READ.plus(Duration.ofMinutes(30))); // control starts: saved
+        lock.release("alice");
+        s.planCountdown(READ.plus(Duration.ofMinutes(31))); // and ends: saved again
+
+        var next = READ.plus(Duration.ofHours(2));
+        var after = restarted(values, next);
+        after.startTour(next);
+        assertThat(lastEvent(after)).endsWith("Reading the values from the menus");
+    }
+
+    @Test
+    void a_values_file_from_before_the_kept_times_gives_the_whole_run_as_its_oldest_route_screen(@TempDir Path dir)
+            throws Exception {
+        Path values = dir.resolve("values.json");
+        var screens = MenuTour.screens().stream().map(n -> n.equals("Boiler") ? BOILER
+                : screen(n, "09:00", n.equals("Solar") ? READ.minusSeconds(60) : READ)).toList();
+        Files.writeString(values, new tools.jackson.databind.json.JsonMapper().writeValueAsString(
+                Map.of("read", READ, "screens", screens))); // the old format: no "whole", no "control"
+
+        assertThat(ControllerSession.wholeStart(screens)).isEqualTo(READ.minusSeconds(60));
+        var soon = READ.plus(Duration.ofHours(2));
+        var s = restarted(values.toString(), soon);
+        s.startTour(soon);
+        assertThat(lastEvent(s)).endsWith(SHORT);
+        // one screen of the route missing: no whole run known, the first run is whole
+        assertThat(ControllerSession.wholeStart(screens.subList(1, screens.size()))).isNull();
+    }
+
+    @Test
+    void without_a_values_file_the_first_run_is_whole(@TempDir Path dir) {
+        var now = READ.plus(Duration.ofHours(2));
+        var s = restarted(dir.resolve("values.json").toString(), now);
+        s.startTour(now);
+        assertThat(lastEvent(s)).endsWith("Reading the values from the menus");
+    }
+
+    @Test
+    void after_a_restart_and_a_short_run_the_gauges_keep_the_saved_pressure(@TempDir Path dir) {
+        String values = dir.resolve("values.json").toString();
+        wholeRunOn(values, new EditLock());
+
+        var next = READ.plus(Duration.ofHours(2));
+        var s = restarted(values, next);
+        s.startTour(next);
+        assertThat(lastEvent(s)).endsWith(SHORT);
+        s.endTour(next.plusSeconds(40), null, null);
+
+        assertThat(s.value("pressure.boiler")).isEqualTo(1.9);
+    }
 }

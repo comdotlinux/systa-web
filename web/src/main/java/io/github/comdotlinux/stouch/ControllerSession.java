@@ -72,9 +72,14 @@ public class ControllerSession {
 
     /**
      * The dashboard's screens as saved to {@code stouch.values-file}; {@code read} is the last COMPLETE reading, null
-     * when only a stopped one has read screens so far.
+     * when only a stopped one has read screens so far. {@code whole} (the start of the last complete whole run) and
+     * {@code control} (when someone last had control) keep the choice of the next run across a restart; null in values
+     * files saved before them.
      */
-    record Saved(Instant read, List<Screen> screens) {
+    record Saved(Instant read, List<Screen> screens, Instant whole, Instant control) {
+        Saved(Instant read, List<Screen> screens) {
+            this(read, screens, null, null);
+        }
     }
 
     /** One line of {@code readings.jsonl}: a complete reading's values, see {@link HeatingValues}. */
@@ -232,14 +237,16 @@ public class ControllerSession {
     // the last run ended with skipped sections or without reaching the main menu: it does not count as complete
     private boolean runSkippedSome;
     // A short run reads only the sections with a measurement the live values lack (MenuTour.reads): 16 taps, not 40.
-    // A whole run is due after a start, after someone had control (settings change only there: no wall panel, and
-    // the official app cannot reach the controller), once a day, on Read now, and without fresh live values.
+    // A whole run is due when none ever completed, after someone had control (settings change only there: no wall
+    // panel, and the official app cannot reach the controller), once a day, on Read now, and without fresh live
+    // values. wholeAt and controlAt are kept in the values file, so a restart alone causes none.
     // shortcut: when the live values stop between two runs, the screens a short run left out show values up to a
     // day old until the next run, which is whole; shorten WHOLE_EVERY if that ever matters.
     static final Duration WHOLE_EVERY = Duration.ofHours(24);
     private boolean runWhole = true; // the open run reads every section
-    private Instant wholeAt; // when the last complete whole run started; null after a start: one is due
+    private Instant wholeAt; // when the last complete whole run started; null before the first: one is due
     private Instant controlAt; // when someone last had control: a whole run that started before it does not count
+    private boolean controlled; // someone had control at the last look: controlAt is saved when this changes
     private int uploadLogged;
 
     /** Optional: every new screen (PNG + texts + touch areas) and every tap is saved here, to map the menus. */
@@ -323,6 +330,8 @@ public class ControllerSession {
                     readAt = saved.read();
                     tourEnded = saved.read();
                 }
+                wholeAt = saved.whole() != null ? saved.whole() : wholeStart(saved.screens());
+                controlAt = saved.control();
                 log.info("Loaded the values, last complete reading {}", saved.read());
                 gauges(HeatingValues.from(saved.screens()));
                 event("Loaded the values read at " + lastTour.peek());
@@ -331,6 +340,19 @@ public class ControllerSession {
             }
         }
         loadMeters(Instant.now());
+    }
+
+    /**
+     * For a values file saved before {@link Saved#whole()}: the oldest read time of the route's screens, null when one
+     * of them is missing (then the first run is whole).
+     */
+    static Instant wholeStart(List<Screen> screens) {
+        var read = new java.util.HashMap<String, Instant>();
+        screens.stream().filter(s -> s.readAt() != null).forEach(s -> read.put(s.name(), s.readAt()));
+        if (!read.keySet().containsAll(MenuTour.screens())) {
+            return null;
+        }
+        return MenuTour.screens().stream().map(read::get).min(Instant::compareTo).orElse(null);
     }
 
     /** Counts an open page until the returned registration is removed. */
@@ -635,8 +657,13 @@ public class ControllerSession {
      */
     void planCountdown(Instant now, boolean connected) {
         String holder = lock.holder().peek();
-        if (holder != null && !TOUR.equals(holder)) {
+        boolean control = holder != null && !TOUR.equals(holder);
+        if (control) {
             controlAt = now; // their taps may have changed a setting: the next run reads every screen
+        }
+        if (control != controlled) {
+            controlled = control;
+            save(); // when control starts and ends, so a restart still knows
         }
         // while someone has control the mark waits: the page may still be open when they let go
         boolean opened = (tour != null || plannedStart != null || lock.holder().peek() == null)
@@ -851,10 +878,10 @@ public class ControllerSession {
             readAt = now;
             log.info("Read the values");
             event("Read the values");
-            save();
             if (runWhole) {
                 wholeAt = since; // its start: control between two attempts of it makes the next run whole again
             }
+            save();
             // a short run's reading has only what it read: the screens it left out are older, and the live values
             // have their numbers
             var reading = HeatingValues.from(runWhole ? screens() : screens().stream()
@@ -916,7 +943,7 @@ public class ControllerSession {
             return;
         }
         try {
-            json.writeValue(valuesFile.toFile(), new Saved(readAt, screens()));
+            json.writeValue(valuesFile.toFile(), new Saved(readAt, screens(), wholeAt, controlAt));
         } catch (RuntimeException e) {
             log.warn("Could not save the values to {}", valuesFile, e);
         }
@@ -1104,5 +1131,8 @@ public class ControllerSession {
         worker.shutdownNow();
         worker.awaitTermination(15, TimeUnit.SECONDS); // a running connect() finishes its retries first
         disconnect(Status.DISCONNECTED); // free the controller for the official app
+        if (controlled) {
+            save(); // the control time of the last ticks
+        }
     }
 }
