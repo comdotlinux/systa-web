@@ -29,8 +29,8 @@ tour-record*/
 CLAUDE.local.md
 
 # Gortex (`gortex init`): agent instructions and MCP configs for this machine's code graph, regenerated on every
-# index; useless without a local Gortex daemon. CLAUDE.local.md imports AGENTS.md instead of CLAUDE.md.
-AGENTS.md
+# index; useless without a local Gortex daemon. AGENTS.md is not among them: it is the project's checked-in agent
+# documentation (the root one holds the project's instructions, CLAUDE.local.md imports it).
 GEMINI.md
 opencode.json
 .agents/

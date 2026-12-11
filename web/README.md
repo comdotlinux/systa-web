@@ -6,4 +6,4 @@ Vaadin 25.3 + Spring Boot 4.1 + Java 25, built with Gradle.
 - Test: `./gradlew test`
 - Native image: `./gradlew -Pnative bootBuildImage`
 
-Design, rules and status: `../CLAUDE.md`.
+Design, rules and status: `../AGENTS.md`.

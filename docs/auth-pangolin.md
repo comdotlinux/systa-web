@@ -268,7 +268,7 @@ Why not have `ScreenView` pass an `isAdmin` flag: the flag would only be as good
 | `web/src/main/resources/application.properties` | `systa.admin-roles=Heating Admin`, `systa.lan-roles=USER`, `systa.lan-cidr=192.168.0.0/24`; update the `server.address` comment: headers are trusted from 127.0.0.1 only, so `0.0.0.0` is safe; never set `server.forward-headers-strategy` |
 | `web/src/main/java/io/github/comdotlinux/DevIdentity.java` | new, `@Profile("dev")`, see below |
 | Pi: `systa-web.service` | `SERVER_ADDRESS=0.0.0.0` (was `192.168.0.108`; loopback is needed for Newt); add `newt.service` |
-| `web/Dockerfile` notes / `CLAUDE.md` | Docker: `--network host -e SERVER_ADDRESS=0.0.0.0` is fine now (bridge networking would hide the client address, so not that); update "Auth" in the design section, the bootRun line (`--spring.profiles.active=dev`) and the status list |
+| `web/Dockerfile` notes / `AGENTS.md` | Docker: `--network host -e SERVER_ADDRESS=0.0.0.0` is fine now (bridge networking would hide the client address, so not that); update "Auth" in the design section, the bootRun line (`--spring.profiles.active=dev`) and the status list |
 
 Upstream SystaPi files: untouched.
 

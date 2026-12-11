@@ -1,3 +1,6 @@
+<!-- Hand-written project instructions (formerly CLAUDE.md). The directory guides below this level are generated. -->
+<!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->
+
 # systa: shared web UI for the house's Paradigma heating
 
 Standalone repo (fresh history since 2026-12-05, not a GitHub fork) built on [beep-projects/SystaPi](https://github.com/beep-projects/SystaPi), GPL-3.0. SystaPi's S-Touch core sits in `web/src/main/java/de/freaklamarsch/systarest/` (its tests in `web/src/test/java/de/freaklamarsch/systarest/tests/`) with small changes; SystaPi's REST server was left out (2026-12-06). Its README is `SYSTAPI.md`. Changes are not sent upstream.
@@ -33,6 +36,23 @@ Home Assistant integration is deferred.
 
 - `web/`: the new **Vaadin 25.3 + Spring Boot 4.2 + Java 25** app, scaffolded from start.vaadin.com, built with **Gradle 9.9.3** (Kotlin DSL, version catalog `gradle/libs.versions.toml`). Package `io.github.comdotlinux`. The starter samples (`examplefeature`, `base/ui`, JPA/H2) and Maven files were left out of this repo.
 - `helpers/`, `resources/`, `docs/`: upstream material. `resources/protocols.md` covers the reverse-engineering notes.
+
+## Directory guides
+
+Each directory's `AGENTS.md` describes its files and the rules for working there; they were generated on 2026-12-11, and this root file stays the source of truth.
+
+| Directory | Purpose |
+|-----------|---------|
+| `web/` | The Vaadin + Spring Boot app, Gradle build, SystaPi core in `de/freaklamarsch/systarest/` (see `web/AGENTS.md`) |
+| `cloudflare/` | Cloudflare Workers (Apple sign-in bridge, names Worker), login page, `manage-access.sh`, owner setup notes (see `cloudflare/AGENTS.md`) |
+| `deploy/` | Raspberry Pi deploy files (see `deploy/AGENTS.md`) |
+| `.github/` | CI workflow, Dependabot config, publish and test-summary scripts (see `.github/AGENTS.md`) |
+| `scripts/` | Laptop-side scripts: `pi-deploy-image.sh` (see `scripts/AGENTS.md`) |
+| `loadtest/` | k6 viewer load test and its recorded results (see `loadtest/AGENTS.md`) |
+| `docs/` | This project's design notes (Markdown) beside upstream's generated javadoc (see `docs/AGENTS.md`) |
+| `helpers/` | Upstream SystaPi helper material (Home Assistant, maintenance, dashboards, Lua dissector) (see `helpers/AGENTS.md`) |
+| `resources/` | Upstream SystaPi notes and images; `protocols.md` holds the reverse-engineering notes (see `resources/AGENTS.md`) |
+| `SystaPi_files/` | Upstream Raspberry Pi image setup files (`cmdline.txt`, `firstrun.sh`, `secondrun.sh`, `thirdrun.sh`) (see `SystaPi_files/AGENTS.md`) |
 
 ## Web app design (decided)
 
