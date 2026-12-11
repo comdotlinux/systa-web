@@ -1,43 +1,768 @@
 # Status log (since 2026-12-05)
 
-Moved here from the root `AGENTS.md` on 2026-12-11, text unchanged. Paths are from the repository root.
+Moved here from the root `AGENTS.md` on 2026-12-11, restructured on 2026-12-11, facts unchanged. Paths are from the repository root.
 
 A new entry goes at the end, with its date and what was and was not verified.
 
-- [x] Read-only spike: connect, load, object tree with live room/outside temperature, disconnect, all via SystaPi from the laptop.
-- [x] Vaadin starter scaffolded in `web/`.
-- [x] Embed SystaPi core in `web/` (build-helper extra source root, compiler `<includes>` keep REST classes out, jakarta.json-api only).
-- [x] Session service, lock service, screen view (shared signals + `@Push`), `@PWA`, mobile layout. Verified read-only against the controller.
-- [x] Style→alignment: bits `0x30` of the style (upstream `FakeSTouchDisplay`).
-- [x] Pixel-true 320x240 screen, verified live 2026-12-05 (PNG data URL + text list beside it). Decided 2026-12-05: make FakeSTouch report an outdated resource checksum (`SYSTEM_GETRESOURCEINFO`) so the controller uploads its fonts and symbols (`SYSTEM_ERASERESOURCE` / `FLASHRESOURCE` / `ACTIVATERESOURCE`), capture them, then render `DRAWSYMBOL` / `SETFONTTYPE` with the real bitmaps. Unknown whether V2.16.1 uploads; read-only, no taps.
-- [x] Dashboard of all measurements, verified live 2026-12-05. The portal redirect (UDP 22460) was dropped: the wavlink has no DNS override, and its static WAN form rejects any IP ending in `.1`. Instead `stouch/MenuTour` walks the value screens with navigation taps only (since 2026-12-06, now every 2 h, see `docs/readings.md`; only while connected and nobody holds the edit lock; the tour holds the lock as `ControllerSession.TOUR`). It starts only once the font upload is done, taps only recorded button ids, only once the screen has settled and shows that button, and stops on anything unexpected. A lost tap is repeated once when the screen has not changed at all 3 s after it, whether or not packets keep arriving (a tap normally answers in 270-800 ms; any change counts as the answer, so a repeat never lands on the next screen, also not on a paging screen with the same title and buttons). A failed tour goes on after 1 min in the section that failed (see `docs/readings.md`). Each read checks the screen's first text exactly ("Heating circuit", not the main menu's "Heating"; titles seen 2026-12-07) and stops on another; an empty screen (no buttons, a new session before the controller draws) never counts as settled ("nothing drawn at step N"). Layout: Hot water full height on the left, the other four cards 2x2 on the right; icon animations off under `prefers-reduced-motion`. `ui/Dashboard` turns the texts into cards with gauges. The live controller screen is shown only to the lock holder. The tour ends on the main menu.
-- [x] Docker: `./gradlew -Pnative bootBuildImage` (Paketo, GraalVM) builds (2026-12-05; the Maven equivalent was verified live, the Gradle image not started yet); `-H:+AddAllCharsets` sits in `META-INF/native-image/io.github.comdotlinux/systa-web-charsets/` because Spring AOT overwrites `.../systa-web/native-image.properties`. JVM fallback: `docker build -f web/Dockerfile .` from the repo root. Run with `--network host -e STOUCH_TARGET_IP=192.168.10.100` (+ `-e SERVER_ADDRESS=0.0.0.0` only behind the auth proxy).
-- [x] German (default) and English UI, verified live 2026-12-05: `vaadin-i18n/translations*.properties` (`translations.properties` = German), `ScreenView` rebuilds on `localeChange`; controller words (Comfort, On, Heating program N, ...) are mapped in `Dashboard.word`, day names are not yet. DE/EN and light/dark switches top right, kept in localStorage (`systa.lang`, `systa.theme`). A banner asks for English controller labels when expected labels are missing (`Dashboard.labelsMissing`). Gauges fill in with an overshoot on load (CSS `@property --k`).
-- [x] Gradle 9.9.3 with version catalog replaces Maven; 29 tests passed under both before the switch.
-- [x] Values file for development (`stouch.values-file`), idle status footnote (official app needs its own access and the controller's WiFi).
-- [x] Day names in timelines translated (`controller.day.*`, Mo Di Mi Do Fr Sa So), verified live 2026-12-05. Light and dark mode seen in the browser; the gauge fill-in animation not checked.
-- [x] While the tour reads, Take control is disabled (the tour holds the lock), a small arrow circles each card icon (since 2026-12-06, replacing a dimming overlay and a card shimmer; static under `prefers-reduced-motion`), and screen readers hear "Werte werden aktualisiert…"; verified live 2026-12-05. Upstream `FakeSTouch` no longer prints the UDP password in its debug line.
-- [x] 2026-12-07 (not yet verified on the Pi): a tap is held like a finger, for 3 replies (`FakeSTouch.PRESS_REPLIES`; the S-Touch app in the recorded `s-touch-test-communication.h` holds a tap for 2-6 replies, mostly 3, the controller polling every ~50 ms meanwhile), then released (-1, -1, -1) inside the reply that carries the last press, under the display's lock. Upstream sent the press in one reply and reset the state after sending any reply, which could also erase a tap set between building and sending a reply before any reply carried it. `connect()` starts with no finger down. Pi link that night: wlan1 at -84 dBm, beacon loss counter 10630 in 34 h, power save was on (now off, `docs/pi-wifi-tuning.md`).
-- [x] Running on the Pi (`rpi0h`) as an extracted jar with systemd; full reading verified there 2026-12-05 (79 s).
-- [ ] First real tap through the web UI (ask first).
-- [x] 2026-12-09 (not yet on the Pi, not deployed): live values from the controller's service interface, UDP 7260 (`LiveValues`, `ServiceFrames`; protocol from github.com/mpetereit/Paradigma_SystaComfort_II). The app sends only the start frames `17`, `1c0c18`, `14` (each `<UDP password>\n` + length, command, checksum) every 50 s; never `16`, the bus monitor, which makes the S-Touch screen redraw so the tour never settles. The controller then streams a round of blocks every ~10 s. Read from them (offsets checked against the tour on 2026-12-09): outside, room, room target, hot water (also the dashboard's "buffer top"), buffer middle and bottom, buffer target, boiler flow and return, operating hours, starts, collector, solar total, maximum drinking water flow. Everything else (hot water target, programs, faults, pressure, flows, solar today) still comes from the tour. The values go out at most once a minute (`ControllerSession.live()`); the dashboard uses a live value where it is newer than its screen, the heating card (all live) shows the live time, the top card "Live-Werte HH:mm:ss". After 3 min without data they are stale and the dashboard shows the tour's values again; discovery runs again after 2 min without data. The gauges read live values first and register once. The boiler meter history gets the live counters once an hour. While a tour runs, every monitoring frame goes to `live-frames.jsonl` next to the values file (kept 7 days), to decode more blocks later. Off with `stouch.live=false`; tests mock `LiveValues` or use a fake controller on localhost. The tour schedule is unchanged. The password is never logged.
-- [x] 2026-12-06: the tour also reads Tank pages 2-4 (next page = button 5, recorded with `STOUCH_RECORD_DIR` on the Pi): heating water S1 and drinking water S2 (temperature and flow), hot water outlet TWW, maximum drinking water flow, on the Tank and Hot water cards. Two-line labels are paired with `Dashboard.under`.
-- [x] 2026-12-09 (on rpi3h since 01:26; the first reading with it completed at 06:24 with one tap on the Faults row, all 5 pages dashes): the tour also reads the fault pages, as the last section "Faults" (8 taps, 13 steps; the route is 61 steps): main menu System (button 35), the Faults row of the System list, OK (22), then 5 pages with next (5), back with 8; recorded with `STOUCH_RECORD_DIR` on the Pi. The list is one button 21 whose middle is the Monitoring row, so that step taps the owner's recorded point (74, 146) inside it (`MenuTour.Press` with x/y; the tour stops instead when the point lies outside the button). All 5 pages have the title "System": a read also checks the second text, the label ("Sensor fault", "Boiler fault", "Solar fault", "Fault hot water", "Message hot water"), and stops on another (`expected "Boiler fault" under "System", ...`). Each card shows its fault pages as badges in its title row (`Dashboard.faultBadge`; first a line at the card's end, moved the same day): "Keine Störung" / "No fault" while the value is only dashes ("--", "----"), else "Störung" / "Fault" and the value as sent (not localized), red as a warning (`fault-badge warning`); Sensor fault on Heating and Tank, Boiler fault on Boiler, Solar fault on Solar, Fault hot water and, only when it shows a message, Message hot water ("Meldung" / "Message" and the text; no badge for dashes, a second badge wraps under the title on a 3-column card) on Hot water. Only empty pages were seen, a real fault's format is unknown: every text after the label counts (`HeatingValues.fault`). The fault pages count for the card's read time and arrow, so every card's arrow stops only after the last section. A Faults section skipped after 3 failed attempts leaves the run incomplete like any other section.
-- [x] Auth proxy in front of the Pi: Cloudflare Access + tunnel at `https://wds3331.munich-tech.de` (2026-12-06). HA later.
-- [x] A tap hidden by a clock redraw is repeated (at most 2x) when the screen still has exactly the buttons it had at the tap; the steps after it run again. Since 2026-12-07 each screen replaces its dashboard values as soon as it is read (a stopped reading keeps what it read; `ControllerSession.keepScreen`, boiler meter history when that screen is read); only complete readings set the last read time and `readings.jsonl`.
-- [x] Take control hides the cards and shows the native screen under a moving hazard-stripe banner ("Here be dragons" / "Betreten auf eigene Gefahr!"); tooltips on the header switches; full width.
-- [x] 2026-12-06: one top card (status with dot, last read with "(x minutes ago)" from `ControllerSession.minutesSinceRead`, Read now button via `ControllerSession.readNow()`, control text only when someone else holds the lock, Take control pill, log/language/theme switches); log dialog of the last 100 session events (`ControllerSession.events()`); stored dark scheme applied by an inline head script in `Application.configurePage` (no light flash); a page reload keeps the session for 10 s (`VIEWER_GRACE`) instead of disconnecting mid font upload. Verified on the Pi in desktop and phone layout, light and dark.
-- [x] Browserless UI tests (Vaadin 25.3 contexts API) in `web/src/test/java/.../stouch/ui/`: `ScreenViewTest`, `DashboardCardsTest`, page object `HeatingPage`, `FakeController` (signals behind a `@MockitoBean ControllerSession`, so no test ever reaches the controller). 75 tests.
-- [x] Auth, live on the Pi 2026-12-06: Cloudflare Access with Google, Apple (through the OIDC bridge Worker in `cloudflare/apple-bridge/`, host `wds3331-login.munich-tech.de`) and email PIN; unknown emails get the deny page. `CloudflareAccessFilter` (before Spring Security) accepts the `Cf-Access-Jwt-Assertion` only from the Pi's own address or loopback (cloudflared), checks iss/aud/exp against the team JWKS; viewers get ROLE_USER, `/elevate` with the admin AUD stores an admin elevation in the HTTP session for 15 min; home LAN (`systa.lan-cidr`) without a token is view only; anything else 403. `EditLock.acquire/renew` and `readNow()` require ROLE_ADMIN (TOUR exempt). Open: LAN operate, PWA behind Access. Verified live: Google and Apple login, unknown email blocked, LAN view only.
-- [x] 2026-12-07: own sign-in page instead of Cloudflare's Access login: `SignInPage` serves `anmelden.html` (static, outside Vaadin) at `/anmelden` and `/login` without a token. A Cloudflare redirect rule (runs before Access) sends everyone without a `CF_Authorization` cookie there; its buttons go to `/signin/{apple,google,email}`, three Access apps with one login method each and instant auth (same viewer policy). A new public path needs an Access bypass destination AND the tunnel's public ingress path regex (the tunnel checks Access itself). "Log in as admin" opens the same page at `/admin` (admin mode, served by `SignInPage`; since 2026-12-09 it says "Admin-Anmeldung" under an "Nur für Admins" badge, has a warm frame, the same button labels as the normal login, and shows two cards, Take control and Read now, instead of the five value cards; `viewer-only` / `admin-only` classes switch the texts; the script keeps the method last clicked on either page in localStorage `systa.login` and on `/admin` only shows that button (marked "Zuletzt benutzt") with the other two folded into a "Andere Anmeldeart" `<details>`; the normal login always shows all three; a hint per browser that decides nothing; Take control and Read now send a viewer straight here, no dialog first, so the page also says "Not an admin yet? Ask the admin to promote you."); its buttons go to `/elevate/{apple,google,email}`, three admin Access apps with one login method each, instant auth and deny URL `/?admin=denied`; their AUDs elevate only on those paths (`systa.access.admin-aud` is a list, with the old `/elevate` AUD). Every id, rule and the revert: `cloudflare/login-page/redirect-rule.md`. The app's look follows the page (warm colour field, serif headings, glass cards, line icons).
-- [x] 2026-12-08 (not yet on the Pi, not deployed): "Hallo Anna" / "Hello Anna" at the start of the top card's status line, only on that person's page. Name order: `Names` (Workers KV namespace `wds3331-heating-system-names`, key = lower-case email, read and written only through the names Worker `cloudflare/names-worker/` (`GET`/`PUT /names/<email>`, behind an Access app with Service Auth, checks the Access JWT itself) with the service token headers `CF-Access-Client-Id`/`-Secret`; 3 s timeout, cached 10 min; off unless `SYSTA_NAMES_URL`, `SYSTA_NAMES_CLIENT_ID` and `SYSTA_NAMES_CLIENT_SECRET` are set; a failure only logs a warning), else the provider name `CloudflareAccessFilter.Login.providerName` (the JWT's `custom.name`; the Apple bridge now passes Apple's first-sign-in `user` name as `name`), else the email before @. Without a KV or provider name a logged-in person gets a dialog once ("Wie dürfen wir dich nennen?"): Save writes KV for their own email, "Später" sets localStorage `systa.name-asked`. `manage-access.sh view|admin <email> [name]`, `name <email> <name>`, `unname <email>`, `list` with names, also of people in no group (direct on KV with the owner's `cf` login). Owner steps (namespace, Access app + service token, Worker deploy, `/etc/systa-web/names.env`, Google/Apple claim, reverts): `cloudflare/names.md`.
-- [ ] Since 2026-12-05 23:10 readings stop in the hot water program screens (steps 8-18, "the screen did not change after the tap") on both bands, with and without the repeat, no beacon loss. Complete readings again at 23:50, 00:08 and later (5G moved off DFS channel 116 to 36); keep watching. Next: log every tour tap and look at what the program screen does.
-- [x] 2026-12-06 (not yet verified on the Pi): every viewer sees a wanted reading from Read now (or a due reading) to its end: `ControllerSession.phase()` (`IDLE / CONNECTING / LOADING / READING`, set by the worker each tick) drives the card arrows, the status line ("Verbinde mit der Steuerung…", "Steuerung lädt Schriften … 45 %", "Werte werden gelesen…") and a disabled ⟳ ("Wird gerade gelesen"); a stopped reading (`ControllerSession.stopped()`) shows a warning notification once on every open page ("Lesen abgebrochen (Schritt 15). Die Werte von 16:26 bleiben stehen."). Tap log: logger `io.github.comdotlinux.stouch.MenuTour.taps` writes one INFO line per tour tap (step, button, the button the display found at the tap's x/y as `(display: N)`, screen before, ms since the last packet, whether and when the screen changed, the screen after) and one WARN line with all screen texts and buttons on a stop; silence it with `logging.level.io.github.comdotlinux.stouch.MenuTour.taps=error`. The log dialog shows the progress: one line per screen read (`Read "Heating circuit" (step 5 of 48)`), font upload at 25/50/75 %, and on a stop its step, screen title and last tapped button; a "did not settle" stop lists the texts that changed between the last two screens.
-- [x] 2026-12-09 (not yet on the Pi, not deployed): the fault status moved from a row in each card's body to small badges in its title row (`Dashboard.faultBadge`, `.card-head`; they wrap under the title on a narrow card, the read time keeps its place). Readings every 2 h instead of 6 h (`stouch.tour-every`; the sign-in page says the same). Later that day: opening the page no longer starts a reading (`stouch.fresh-for` and the page visibility tracking are gone); the 2 min countdown now comes before the scheduled reading while a page is open. Then: opening a page reads the menus again, but only when the live values have stopped for 5 min and the menus were not read in that time (`stouch.live-stale-for`).
-- [x] 2026-12-09 (not yet on the Pi, not deployed): while live values are fresh, every dashboard value that still comes only from the menus carries a small "*" (`Dashboard.menu` / `shown`, class `menu-mark`, title and aria-label "read from the menus, not live"; gauges, rows, targets, chips, timeline labels, tank layers, the controller facts; per start when hours or starts are from the menus; not the fault badges or the starts per day/week). No asterisks while live is stale or off. A card with any live value shows the live time, the menus' time in its tooltip ("Menus read 09:26"). The top card says "* read from the controller's menus every 2 hours" (`menu.note`) and starts with "Temperatures and counters come live from the controller every minute." (`live.every`) only while live values are fresh (`LiveValues.fresh`, the same test as the asterisks). The markers (`MENU`, `LIVE`) are UI-only suffixes inside `Dashboard`; `shown` strips them and sets the card's live time only for a live value it actually shows. The cross-window UI test failures came from the test order, not timing: every Spring test context created a browserless application context, each registers a JVM-wide signal environment and the newest gets every effect, so SecurityHttpTest's or ContainerAccessTest's context took the story windows' effects; the bean is `@Lazy` since 2026-12-09 (`BrowserlessContextConfiguration`), reproduced and fixed with JUnit's random class order. `looksAgainUntil(condition)` (up to 2 s) stays at a few steps.
-- [x] 2026-12-09 (not yet on the Pi, not deployed): the "*" moved from the value to its key (row label, gauge caption, chip, timeline label, beside a fact's icon; a tank layer has no key and keeps it), as large as the label in the muted colour (`Dashboard.withMark`, `.menu-mark`); the same items are marked. The note "* not live, from the menus; so are fault badges and starts per day and week." (`menu.note`) is a line of its own. Wording (shortened later on 2026-12-09 for the phone): "Most values are live, updated every minute." (`live.every`, only while live values are fresh) and "Menus are read every 2 hours." (`tour.every`, always); the countdown, the 5-minute rule and the retry only in the hover text of that line (`tour.details`, class `every`). A failed reading is retried after a minute only while a page is open.
-- [x] 2026-12-11 (installed on rpi3h 2026-12-11, timer enabled): the Pi follows `ghcr.io/comdotlinux/systa-web:main`. `systa-deploy follow` (unit `systa-deploy.service`, `systa-deploy.timer` every 5 min) pulls `:main` with a read-only token in `/etc/systa-web/ghcr` (`DOCKER_CONFIG`; the owner places it, agents never read it) and deploys `ghcr.io/...@sha256:<digest>` when the digest differs from `/var/lib/systa-deploy/main-seen`. The health check needs the container on the new image and `/internal/busy` answering exactly `busy` or `idle` (`curl -f`). A failed deploy is rolled back to the container's previous image, or, when that already is the new one (power lost mid-check), to the last other `ok` image in `deploys.log`; a digest counts as seen after its second failed attempt (`attempts`), so a broken image is not retried every 5 min; still busy after 15 min leaves it unmarked. While the unit `systa-web` is active, `follow` does nothing (exit 0; the owner disables the timer before the systemd fallback); it never starts a missing container (logs, exit 1). `systa-deploy <image-ref>` deploys any ref that has the form of an image reference (only the characters are checked, there is no list of allowed images; the laptop, a manual rollback; refuses while the unit is active) and never touches `main-seen`; it uses `/etc/systa-web/ghcr` when `DOCKER_CONFIG` is unset (sudo drops it). Known limit: a laptop tag pushed again rolls back to the last other good image. `flock /run/systa-deploy.lock` keeps the timer and the laptop apart. `deploys.log` there lists every attempt (rollback targets). It warns below 5 GB free and never removes images; pruning is the owner's (`deploy/pi/README-container.md`). Tests: `bats deploy/pi/test/` (fake docker, curl, systemctl, sleep, df), in the bats CI job. The `web` job tars the jar's layers deterministically (`--sort=name`, fixed `--mtime` 2026-01-01, owner 0), so the four COPY layers keep their diff IDs between builds (measured on the laptop 2026-12-11; the `RUN useradd` and `WORKDIR` layers still differ) and no build cache is used. Whether GHCR then reports "Layer already exists" for them, so later pulls are small, is not yet seen: the image installed on 2026-12-11 was built before this change, so the next publish sends the layers once more. On the Pi: the token (classic, `read:packages`, placed by the owner) expires about 2027-12-11, then the timer fails to pull and the Pi keeps its image. First switch 2026-12-11 01:09-01:16: pull of about 100 MB 2 min, Kiri created the container in about 4.5 min (`compose up -d` blocks meanwhile, the 120 s health wait starts after it), app start 37.6 s, about 5.5 min down; runs `ghcr.io/comdotlinux/systa-web@sha256:0476337120e5...` (`tree-adf738a2f9ba`). Verified there: `DOCKER_CONFIG` works in the unit, the digest is there after a pull, a pass with nothing new takes under 2 s and leaves the container alone, `compose up -d` with an unchanged image reference does not restart it. A pass with nothing new writes nothing to the journal (`docker pull --quiet`).
-- [x] 2026-12-09 (deployed the same day): the top card's status word is Busy (anybody has control, this tab too, or a reading runs), Idle, or Error (controller busy or unreachable); "Live" is not a status word any more, it only means the live values. The bar's colour (dot and corner glow) says whose control it is: blue idle, green this tab (`bar.mine`), red someone else (`bar.other`; a reading by the app itself is not a person), amber trouble (`bar.warn`). The idle note beside the status says "Admins can open the official app's screen with Take control." (the official app cannot reach the controller while the Pi is on its cable). No tooltip on Take control and Read now while someone else has control (the button is off, the status text says why); the admin tooltip only on an active button.
-- [x] 2026-12-11 (on rpi3h since 17:14 that day; `RES_OPTIONS` seen in the container; the S2 row not yet compared with a menu reading there): two more values come live from UDP 7260: drinking water S2 (`14 01` @8) and the tank target (`14 01` @22), both big-endian tenths of °C, matched offline against 12 complete readings (2026-12-09 to 2026-12-11) from `live-frames.jsonl` and `readings.jsonl` (S2 within 0.1 in all 12, the target exact in all 12). The Hot water card's S2 row takes the live value while it is newer than the screen; the tank target has no row on the dashboard, so it is live only on its gauge `systa.temperature{sensor=tank_target}`. Still only from the menus: hot water target, heating water S1, hot water outlet TWW, pressure, both flows, solar today, boiler status, operating mode, programs, faults. `deploy/pi/compose.yml` sets `RES_OPTIONS=single-request` for the app: on the Pi the first lookup of a name with IPv6 records waited 5 s (glibc asks A and AAAA at once and one answer gets lost), longer than the names lookup's 3 s limit, and Kiri does not pass `options` from the host's resolv.conf into the container, so glibc gets it from the environment. The Pi's own resolver got the same option on 2026-12-11 (NetworkManager, `ipv4.dns-options` on the WiFi profile).
-- [x] 2026-12-11 (on rpi3h since 18:53 that day; the first short reading there not yet seen): three more values come live, and the 2-hourly reading got short. Compared offline against 15 complete readings and the Pi's passive capture of the stream (`portal-capture`, 78,429 frames, 2026-12-09 to 2026-12-11; nothing was sent to the controller): solar today = `0b 01` @22 BE16, whole kWh (15 of 15, values 0, 1, 12, 13; back to 0 at the controller's midnight, up in step with the total; the block comes every ~80 s); hot water target = `0c 02` @8 + 2.0 (the stream has the set point of the program's phase, 55.0 or 52.0, the menus showed 57.0 or 54.0 in 12 of 12; it switches at the program's times; 0 while the program locks hot water, then the app has no target: NaN in the live values, no target on the gauge); boiler status = `0c 02` @12 bit 1 (15 of 15 against the menus; set at each of the 52 times the start counter went up, 20 to 40 s before it). In no block: heating water S1, hot water outlet TWW (15 distinct values each, no match in any encoding), the boiler pressure; both flows were 0 in 14 of 15 readings, so they cannot be told. With that, Heating, Hot water, both times sections, Circulation and Solar hold nothing a short run needs (see `docs/readings.md`); later that day the owner moved the boiler pressure to the daily whole run as well: 16 taps every 2 h (to the menu 1, Tank 7, Faults 8) and 40 once a day instead of 40 every 2 h. Known limit: when the live values stop between two runs, the screens a short run left out show values up to a day old until the next run, which is whole. Scripts and logs: `.omc/research/live-probe-20261211/` (local).
-- [x] 2026-12-11 (on rpi3h since 21:01 that day; a restart with the new values file not yet seen there): a restart alone no longer makes the next run whole. The values file also keeps the start of the last complete whole run and when someone last had control (`Saved.whole`, `Saved.control`); the control time is saved when control starts, when it ends and on shutdown, not on every tick. A values file from an older version has neither time (it kept the control time only in memory), so the first start of this version reads once whole, as without a values file. The gauges are loaded from the saved screens, so the boiler pressure stays after a restart and a short run.
+## Index
+
+Dates in parentheses: the entry has no date in its text; it is filed under the log's start date.
+
+| Date | Entry | State |
+|---|---|---|
+| (2026-12-05) | [Read-only spike](#read-only-spike) | done |
+| (2026-12-05) | [Vaadin starter](#vaadin-starter) | done |
+| (2026-12-05) | [SystaPi core embedded](#systapi-core-embedded) | done |
+| (2026-12-05) | [Session, lock and screen view](#session-lock-and-screen-view) | done, verified read-only against the controller |
+| (2026-12-05) | [Style to alignment](#style-to-alignment) | done |
+| 2026-12-05 | [Pixel-true screen](#pixel-true-screen) | done, verified live 2026-12-05 |
+| 2026-12-05 | [Dashboard and menu tour](#dashboard-and-menu-tour) | done, verified live 2026-12-05 |
+| 2026-12-05 | [Docker images](#docker-images) | done, the Gradle image not started yet |
+| 2026-12-05 | [German and English UI](#german-and-english-ui) | done, verified live 2026-12-05 |
+| (2026-12-05) | [Gradle replaces Maven](#gradle-replaces-maven) | done |
+| (2026-12-05) | [Values file and idle footnote](#values-file-and-idle-footnote) | done |
+| 2026-12-05 | [Day names translated](#day-names-translated) | done, verified live 2026-12-05 |
+| 2026-12-05 | [Reading indicators](#reading-indicators) | done, verified live 2026-12-05 |
+| 2026-12-05 | [Running on rpi0h](#running-on-rpi0h) | done, verified there 2026-12-05 |
+| (2026-12-05) | [First real tap through the web UI](#first-real-tap-through-the-web-ui) | open |
+| (2026-12-05) | [Take control banner](#take-control-banner) | done |
+| (2026-12-05) | [Browserless UI tests](#browserless-ui-tests) | done |
+| 2026-12-05 | [Readings stop in the hot water program screens](#readings-stop-in-the-hot-water-program-screens) | open, keep watching |
+| 2026-12-06 | [Tank pages 2 to 4](#tank-pages-2-to-4) | done |
+| 2026-12-06 | [Auth proxy in front of the Pi](#auth-proxy-in-front-of-the-pi) | done |
+| 2026-12-06 | [One top card and log dialog](#one-top-card-and-log-dialog) | done, verified on the Pi |
+| 2026-12-06 | [Auth live on the Pi](#auth-live-on-the-pi) | done, live on the Pi 2026-12-06 |
+| 2026-12-06 | [Reading progress for every viewer](#reading-progress-for-every-viewer) | done, not yet verified on the Pi |
+| 2026-12-07 | [Tap held like a finger](#tap-held-like-a-finger) | done, not yet verified on the Pi |
+| 2026-12-07 | [Repeat a tap hidden by a clock redraw](#repeat-a-tap-hidden-by-a-clock-redraw) | done |
+| 2026-12-07 | [Own sign-in page](#own-sign-in-page) | done |
+| 2026-12-08 | [Greeting by name](#greeting-by-name) | done, not yet on the Pi, not deployed |
+| 2026-12-09 | [Live values from UDP 7260](#live-values-from-udp-7260) | done, not yet on the Pi, not deployed |
+| 2026-12-09 | [Fault pages in the tour](#fault-pages-in-the-tour) | done, on rpi3h since 01:26 |
+| 2026-12-09 | [Fault badges and reading schedule](#fault-badges-and-reading-schedule) | done, not yet on the Pi, not deployed |
+| 2026-12-09 | [Asterisk on menu values](#asterisk-on-menu-values) | done, not yet on the Pi, not deployed |
+| 2026-12-09 | [Asterisk moves to the key](#asterisk-moves-to-the-key) | done, not yet on the Pi, not deployed |
+| 2026-12-09 | [Status word and bar colour](#status-word-and-bar-colour) | done, deployed the same day |
+| 2026-12-11 | [Pi follows the main image](#pi-follows-the-main-image) | done, installed on rpi3h 2026-12-11, timer enabled |
+| 2026-12-11 | [S2 and tank target live](#s2-and-tank-target-live) | done, on rpi3h since 17:14 |
+| 2026-12-11 | [Solar today, hot water target and boiler status live](#solar-today-hot-water-target-and-boiler-status-live) | done, on rpi3h since 18:53 |
+| 2026-12-11 | [Restart keeps the whole-run times](#restart-keeps-the-whole-run-times) | done, on rpi3h since 21:01 |
+
+## Open
+
+- [ ] [First real tap through the web UI](#first-real-tap-through-the-web-ui): ask first.
+- [ ] [Readings stop in the hot water program screens](#readings-stop-in-the-hot-water-program-screens): keep watching.
+
+## 2026-12-05
+
+Entries with no date in their text are filed here, under the log's start date.
+
+### Read-only spike
+
+Done. Run from the laptop.
+
+- Connect, load, object tree with live room/outside temperature, disconnect.
+- All via SystaPi from the laptop.
+
+### Vaadin starter
+
+Done.
+
+- Vaadin starter scaffolded in `web/`.
+
+### SystaPi core embedded
+
+Done.
+
+- Embed SystaPi core in `web/`.
+- build-helper extra source root.
+- Compiler `<includes>` keep REST classes out.
+- jakarta.json-api only.
+
+### Session, lock and screen view
+
+Done. Verified read-only against the controller.
+
+- Session service.
+- Lock service.
+- Screen view (shared signals + `@Push`).
+- `@PWA`, mobile layout.
+
+### Style to alignment
+
+Done.
+
+- Style→alignment: bits `0x30` of the style (upstream `FakeSTouchDisplay`).
+
+### Pixel-true screen
+
+Done. Verified live 2026-12-05.
+
+- Pixel-true 320x240 screen (PNG data URL + text list beside it).
+- Decided 2026-12-05: make FakeSTouch report an outdated resource checksum (`SYSTEM_GETRESOURCEINFO`), so the controller uploads its fonts and symbols (`SYSTEM_ERASERESOURCE` / `FLASHRESOURCE` / `ACTIVATERESOURCE`), capture them, then render `DRAWSYMBOL` / `SETFONTTYPE` with the real bitmaps.
+- Unknown whether V2.16.1 uploads.
+- Read-only, no taps.
+
+### Dashboard and menu tour
+
+Done. Dashboard of all measurements, verified live 2026-12-05.
+
+**Dropped**
+
+- The portal redirect (UDP 22460) was dropped.
+- The wavlink has no DNS override.
+- Its static WAN form rejects any IP ending in `.1`.
+
+**How the tour works**
+
+- Instead `stouch/MenuTour` walks the value screens with navigation taps only.
+- Since 2026-12-06, now every 2 h, see `docs/readings.md`.
+- Only while connected and nobody holds the edit lock.
+- The tour holds the lock as `ControllerSession.TOUR`.
+- It starts only once the font upload is done.
+- It taps only recorded button ids, only once the screen has settled and shows that button.
+- It stops on anything unexpected.
+- A lost tap is repeated once when the screen has not changed at all 3 s after it, whether or not packets keep arriving.
+- A tap normally answers in 270-800 ms.
+- Any change counts as the answer, so a repeat never lands on the next screen, also not on a paging screen with the same title and buttons.
+- A failed tour goes on after 1 min in the section that failed (see `docs/readings.md`).
+- Each read checks the screen's first text exactly ("Heating circuit", not the main menu's "Heating"; titles seen 2026-12-07) and stops on another.
+- An empty screen (no buttons, a new session before the controller draws) never counts as settled ("nothing drawn at step N").
+- The tour ends on the main menu.
+
+**Dashboard**
+
+- Layout: Hot water full height on the left, the other four cards 2x2 on the right.
+- Icon animations off under `prefers-reduced-motion`.
+- `ui/Dashboard` turns the texts into cards with gauges.
+- The live controller screen is shown only to the lock holder.
+
+### Docker images
+
+Done. Builds (2026-12-05). The Maven equivalent was verified live; the Gradle image not started yet.
+
+- `./gradlew -Pnative bootBuildImage` (Paketo, GraalVM) builds.
+- `-H:+AddAllCharsets` sits in `META-INF/native-image/io.github.comdotlinux/systa-web-charsets/`, because Spring AOT overwrites `.../systa-web/native-image.properties`.
+- JVM fallback: `docker build -f web/Dockerfile .` from the repo root.
+- Run with `--network host -e STOUCH_TARGET_IP=192.168.10.100`.
+- Add `-e SERVER_ADDRESS=0.0.0.0` only behind the auth proxy.
+
+### German and English UI
+
+Done. Verified live 2026-12-05.
+
+- German (default) and English UI.
+- `vaadin-i18n/translations*.properties` (`translations.properties` = German).
+- `ScreenView` rebuilds on `localeChange`.
+- Controller words (Comfort, On, Heating program N, ...) are mapped in `Dashboard.word`.
+- Day names are not yet.
+- DE/EN and light/dark switches top right, kept in localStorage (`systa.lang`, `systa.theme`).
+- A banner asks for English controller labels when expected labels are missing (`Dashboard.labelsMissing`).
+- Gauges fill in with an overshoot on load (CSS `@property --k`).
+
+### Gradle replaces Maven
+
+Done.
+
+- Gradle 9.9.3 with version catalog replaces Maven.
+- 29 tests passed under both before the switch.
+
+### Values file and idle footnote
+
+Done.
+
+- Values file for development (`stouch.values-file`).
+- Idle status footnote: the official app needs its own access and the controller's WiFi.
+
+### Day names translated
+
+Done. Verified live 2026-12-05.
+
+- Day names in timelines translated (`controller.day.*`, Mo Di Mi Do Fr Sa So).
+- Light and dark mode seen in the browser.
+- The gauge fill-in animation not checked.
+
+### Reading indicators
+
+Done. Verified live 2026-12-05.
+
+- While the tour reads, Take control is disabled (the tour holds the lock).
+- A small arrow circles each card icon (since 2026-12-06, replacing a dimming overlay and a card shimmer; static under `prefers-reduced-motion`).
+- Screen readers hear "Werte werden aktualisiert…".
+- Upstream `FakeSTouch` no longer prints the UDP password in its debug line.
+
+### Running on rpi0h
+
+Done. Full reading verified there 2026-12-05 (79 s).
+
+- Running on the Pi (`rpi0h`) as an extracted jar with systemd.
+
+### First real tap through the web UI
+
+Open.
+
+- First real tap through the web UI.
+- Ask first.
+
+### Take control banner
+
+Done.
+
+- Take control hides the cards and shows the native screen under a moving hazard-stripe banner ("Here be dragons" / "Betreten auf eigene Gefahr!").
+- Tooltips on the header switches.
+- Full width.
+
+### Browserless UI tests
+
+Done.
+
+- Browserless UI tests (Vaadin 25.3 contexts API) in `web/src/test/java/.../stouch/ui/`.
+- `ScreenViewTest`, `DashboardCardsTest`, page object `HeatingPage`.
+- `FakeController`: signals behind a `@MockitoBean ControllerSession`, so no test ever reaches the controller.
+- 75 tests.
+
+### Readings stop in the hot water program screens
+
+Open. Keep watching.
+
+- Since 2026-12-05 23:10 readings stop in the hot water program screens (steps 8-18, "the screen did not change after the tap").
+- On both bands, with and without the repeat, no beacon loss.
+- Complete readings again at 23:50, 00:08 and later (5G moved off DFS channel 116 to 36).
+- Keep watching.
+- Next: log every tour tap and look at what the program screen does.
+
+## 2026-12-06
+
+### Tank pages 2 to 4
+
+Done. Recorded with `STOUCH_RECORD_DIR` on the Pi.
+
+- The tour also reads Tank pages 2-4 (next page = button 5).
+- Values: heating water S1 and drinking water S2 (temperature and flow), hot water outlet TWW, maximum drinking water flow.
+- They show on the Tank and Hot water cards.
+- Two-line labels are paired with `Dashboard.under`.
+
+### Auth proxy in front of the Pi
+
+Done (2026-12-06).
+
+- Cloudflare Access + tunnel at `https://wds3331.munich-tech.de`.
+- HA later.
+
+### One top card and log dialog
+
+Done. Verified on the Pi in desktop and phone layout, light and dark.
+
+**Top card**
+
+- Status with dot.
+- Last read with "(x minutes ago)" from `ControllerSession.minutesSinceRead`.
+- Read now button via `ControllerSession.readNow()`.
+- Control text only when someone else holds the lock.
+- Take control pill.
+- Log/language/theme switches.
+
+**Other**
+
+- Log dialog of the last 100 session events (`ControllerSession.events()`).
+- Stored dark scheme applied by an inline head script in `Application.configurePage` (no light flash).
+- A page reload keeps the session for 10 s (`VIEWER_GRACE`) instead of disconnecting mid font upload.
+
+### Auth live on the Pi
+
+Done. Live on the Pi 2026-12-06.
+
+**Login**
+
+- Cloudflare Access with Google, Apple and email PIN.
+- Apple goes through the OIDC bridge Worker in `cloudflare/apple-bridge/`, host `wds3331-login.munich-tech.de`.
+- Unknown emails get the deny page.
+
+**In the app**
+
+- `CloudflareAccessFilter` runs before Spring Security.
+- It accepts the `Cf-Access-Jwt-Assertion` only from the Pi's own address or loopback (cloudflared).
+- It checks iss/aud/exp against the team JWKS.
+- `EditLock.acquire/renew` and `readNow()` require ROLE_ADMIN (TOUR exempt).
+
+| Who | Gets |
+|---|---|
+| Viewers | ROLE_USER |
+| `/elevate` with the admin AUD | an admin elevation stored in the HTTP session for 15 min |
+| Home LAN (`systa.lan-cidr`) without a token | view only |
+| Anything else | 403 |
+
+**Open**: LAN operate, PWA behind Access.
+
+**Verified live**: Google and Apple login, unknown email blocked, LAN view only.
+
+### Reading progress for every viewer
+
+Done. Not yet verified on the Pi.
+
+**What viewers see**
+
+- Every viewer sees a wanted reading from Read now (or a due reading) to its end.
+- `ControllerSession.phase()` (`IDLE / CONNECTING / LOADING / READING`, set by the worker each tick) drives:
+  - the card arrows;
+  - the status line ("Verbinde mit der Steuerung…", "Steuerung lädt Schriften … 45 %", "Werte werden gelesen…");
+  - a disabled ⟳ ("Wird gerade gelesen").
+- A stopped reading (`ControllerSession.stopped()`) shows a warning notification once on every open page ("Lesen abgebrochen (Schritt 15). Die Werte von 16:26 bleiben stehen.").
+
+**Tap log**
+
+- Logger `io.github.comdotlinux.stouch.MenuTour.taps` writes one INFO line per tour tap.
+- The INFO line holds: step, button, the button the display found at the tap's x/y as `(display: N)`, screen before, ms since the last packet, whether and when the screen changed, the screen after.
+- On a stop it writes one WARN line with all screen texts and buttons.
+- Silence it with `logging.level.io.github.comdotlinux.stouch.MenuTour.taps=error`.
+
+**Log dialog**
+
+- It shows the progress: one line per screen read (`Read "Heating circuit" (step 5 of 48)`).
+- Font upload at 25/50/75 %.
+- On a stop: its step, screen title and last tapped button.
+- A "did not settle" stop lists the texts that changed between the last two screens.
+
+## 2026-12-07
+
+### Tap held like a finger
+
+Done. Not yet verified on the Pi.
+
+**What changed**
+
+- A tap is held like a finger, for 3 replies (`FakeSTouch.PRESS_REPLIES`).
+- Then it is released (-1, -1, -1) inside the reply that carries the last press, under the display's lock.
+- `connect()` starts with no finger down.
+
+**Why**
+
+- The S-Touch app in the recorded `s-touch-test-communication.h` holds a tap for 2-6 replies, mostly 3.
+- The controller polls every ~50 ms meanwhile.
+- Upstream sent the press in one reply and reset the state after sending any reply.
+- That could also erase a tap set between building and sending a reply, before any reply carried it.
+
+**Pi link that night**
+
+- wlan1 at -84 dBm.
+- Beacon loss counter 10630 in 34 h.
+- Power save was on (now off, `docs/pi-wifi-tuning.md`).
+
+### Repeat a tap hidden by a clock redraw
+
+Done. (Filed under 2026-12-07, the only date in its text.)
+
+- A tap hidden by a clock redraw is repeated (at most 2x) when the screen still has exactly the buttons it had at the tap.
+- The steps after it run again.
+- Since 2026-12-07 each screen replaces its dashboard values as soon as it is read (`ControllerSession.keepScreen`; the boiler meter history when that screen is read).
+- A stopped reading keeps what it read.
+- Only complete readings set the last read time and `readings.jsonl`.
+
+### Own sign-in page
+
+Done.
+
+**Sign-in page**
+
+- Own sign-in page instead of Cloudflare's Access login.
+- `SignInPage` serves `anmelden.html` (static, outside Vaadin) at `/anmelden` and `/login` without a token.
+- A Cloudflare redirect rule (runs before Access) sends everyone without a `CF_Authorization` cookie there.
+- Its buttons go to `/signin/{apple,google,email}`: three Access apps with one login method each and instant auth (same viewer policy).
+- A new public path needs an Access bypass destination AND the tunnel's public ingress path regex (the tunnel checks Access itself).
+
+**Admin mode**
+
+- "Log in as admin" opens the same page at `/admin` (admin mode, served by `SignInPage`).
+- Since 2026-12-09 it says "Admin-Anmeldung" under an "Nur für Admins" badge and has a warm frame.
+- It has the same button labels as the normal login.
+- It shows two cards, Take control and Read now, instead of the five value cards.
+- `viewer-only` / `admin-only` classes switch the texts.
+- The script keeps the method last clicked on either page in localStorage `systa.login`.
+- On `/admin` it only shows that button (marked "Zuletzt benutzt"), with the other two folded into a "Andere Anmeldeart" `<details>`.
+- The remembered method is a hint per browser that decides nothing.
+- The normal login always shows all three.
+- Take control and Read now send a viewer straight here, no dialog first, so the page also says "Not an admin yet? Ask the admin to promote you."
+- Its buttons go to `/elevate/{apple,google,email}`: three admin Access apps with one login method each, instant auth and deny URL `/?admin=denied`.
+- Their AUDs elevate only on those paths (`systa.access.admin-aud` is a list, with the old `/elevate` AUD).
+
+**Details and look**
+
+- Every id, rule and the revert: `cloudflare/login-page/redirect-rule.md`.
+- The app's look follows the page (warm colour field, serif headings, glass cards, line icons).
+
+## 2026-12-08
+
+### Greeting by name
+
+Done. Not yet on the Pi, not deployed.
+
+**Greeting**
+
+- "Hallo Anna" / "Hello Anna" at the start of the top card's status line, only on that person's page.
+
+**Name order**
+
+1. `Names`: Workers KV namespace `wds3331-heating-system-names`, key = lower-case email.
+2. Else the provider name `CloudflareAccessFilter.Login.providerName` (the JWT's `custom.name`; the Apple bridge now passes Apple's first-sign-in `user` name as `name`).
+3. Else the email before @.
+
+**How `Names` reaches KV**
+
+- Read and written only through the names Worker `cloudflare/names-worker/` (`GET`/`PUT /names/<email>`).
+- The Worker sits behind an Access app with Service Auth and checks the Access JWT itself.
+- The app sends the service token headers `CF-Access-Client-Id`/`-Secret`.
+- 3 s timeout, cached 10 min.
+- Off unless `SYSTA_NAMES_URL`, `SYSTA_NAMES_CLIENT_ID` and `SYSTA_NAMES_CLIENT_SECRET` are set.
+- A failure only logs a warning.
+
+**Name dialog**
+
+- Without a KV or provider name a logged-in person gets a dialog once ("Wie dürfen wir dich nennen?").
+- Save writes KV for their own email.
+- "Später" sets localStorage `systa.name-asked`.
+
+**Owner tools**
+
+- `manage-access.sh view|admin <email> [name]`, `name <email> <name>`, `unname <email>`, `list` with names, also of people in no group (direct on KV with the owner's `cf` login).
+- Owner steps (namespace, Access app + service token, Worker deploy, `/etc/systa-web/names.env`, Google/Apple claim, reverts): `cloudflare/names.md`.
+
+## 2026-12-09
+
+### Live values from UDP 7260
+
+Done. Not yet on the Pi, not deployed.
+
+**Source**
+
+- Live values from the controller's service interface, UDP 7260 (`LiveValues`, `ServiceFrames`).
+- Protocol from github.com/mpetereit/Paradigma_SystaComfort_II.
+
+**What the app sends**
+
+- Only the start frames `17`, `1c0c18`, `14`, every 50 s.
+- Each is `<UDP password>\n` + length, command, checksum.
+- Never `16`, the bus monitor: it makes the S-Touch screen redraw, so the tour never settles.
+- The controller then streams a round of blocks every ~10 s.
+
+**Read from the blocks** (offsets checked against the tour on 2026-12-09)
+
+- Outside, room, room target.
+- Hot water (also the dashboard's "buffer top").
+- Buffer middle and bottom, buffer target.
+- Boiler flow and return.
+- Operating hours, starts.
+- Collector, solar total.
+- Maximum drinking water flow.
+
+**Still from the tour**: everything else (hot water target, programs, faults, pressure, flows, solar today).
+
+**How the app uses them**
+
+- The values go out at most once a minute (`ControllerSession.live()`).
+- The dashboard uses a live value where it is newer than its screen.
+- The heating card (all live) shows the live time, the top card "Live-Werte HH:mm:ss".
+- After 3 min without data they are stale, and the dashboard shows the tour's values again.
+- Discovery runs again after 2 min without data.
+- The gauges read live values first and register once.
+- The boiler meter history gets the live counters once an hour.
+- While a tour runs, every monitoring frame goes to `live-frames.jsonl` next to the values file (kept 7 days), to decode more blocks later.
+
+**Other**
+
+- Off with `stouch.live=false`.
+- Tests mock `LiveValues` or use a fake controller on localhost.
+- The tour schedule is unchanged.
+- The password is never logged.
+
+### Fault pages in the tour
+
+Done. On rpi3h since 01:26. The first reading with it completed at 06:24 with one tap on the Faults row, all 5 pages dashes.
+
+**Route**
+
+- The tour also reads the fault pages, as the last section "Faults" (8 taps, 13 steps; the route is 61 steps).
+- Steps: main menu System (button 35), the Faults row of the System list, OK (22), then 5 pages with next (5), back with 8.
+- Recorded with `STOUCH_RECORD_DIR` on the Pi.
+- The list is one button 21 whose middle is the Monitoring row.
+- So that step taps the owner's recorded point (74, 146) inside it (`MenuTour.Press` with x/y).
+- The tour stops instead when the point lies outside the button.
+
+**Checks**
+
+- All 5 pages have the title "System".
+- A read also checks the second text, the label ("Sensor fault", "Boiler fault", "Solar fault", "Fault hot water", "Message hot water").
+- It stops on another (`expected "Boiler fault" under "System", ...`).
+
+**Badges**
+
+- Each card shows its fault pages as badges in its title row (`Dashboard.faultBadge`; first a line at the card's end, moved the same day).
+- "Keine Störung" / "No fault" while the value is only dashes ("--", "----").
+- Else "Störung" / "Fault" and the value as sent (not localized), red as a warning (`fault-badge warning`).
+- Message hot water shows "Meldung" / "Message" and the text; no badge for dashes.
+- On Hot water, a second badge (Message hot water) wraps under the title on a 3-column card.
+
+| Fault page | Card |
+|---|---|
+| Sensor fault | Heating and Tank |
+| Boiler fault | Boiler |
+| Solar fault | Solar |
+| Fault hot water | Hot water |
+| Message hot water | Hot water, only when it shows a message |
+
+**Notes**
+
+- Only empty pages were seen, a real fault's format is unknown: every text after the label counts (`HeatingValues.fault`).
+- The fault pages count for the card's read time and arrow, so every card's arrow stops only after the last section.
+- A Faults section skipped after 3 failed attempts leaves the run incomplete like any other section.
+
+### Fault badges and reading schedule
+
+Done. Not yet on the Pi, not deployed.
+
+- The fault status moved from a row in each card's body to small badges in its title row (`Dashboard.faultBadge`, `.card-head`).
+- They wrap under the title on a narrow card; the read time keeps its place.
+- Readings every 2 h instead of 6 h (`stouch.tour-every`); the sign-in page says the same.
+- Later that day: opening the page no longer starts a reading (`stouch.fresh-for` and the page visibility tracking are gone).
+- The 2 min countdown now comes before the scheduled reading while a page is open.
+- Then: opening a page reads the menus again, but only when the live values have stopped for 5 min and the menus were not read in that time (`stouch.live-stale-for`).
+
+### Asterisk on menu values
+
+Done. Not yet on the Pi, not deployed.
+
+**The mark**
+
+- While live values are fresh, every dashboard value that still comes only from the menus carries a small "*" (`Dashboard.menu` / `shown`, class `menu-mark`, title and aria-label "read from the menus, not live").
+- Marked: gauges, rows, targets, chips, timeline labels, tank layers, the controller facts; per start when hours or starts are from the menus.
+- Not marked: the fault badges or the starts per day/week.
+- No asterisks while live is stale or off.
+
+**Card times**
+
+- A card with any live value shows the live time, the menus' time in its tooltip ("Menus read 09:26").
+
+**Top card**
+
+- It says "* read from the controller's menus every 2 hours" (`menu.note`) and starts with "Temperatures and counters come live from the controller every minute." (`live.every`) only while live values are fresh (`LiveValues.fresh`, the same test as the asterisks).
+
+**Code**
+
+- The markers (`MENU`, `LIVE`) are UI-only suffixes inside `Dashboard`.
+- `shown` strips them and sets the card's live time only for a live value it actually shows.
+
+**Test order fix**
+
+- The cross-window UI test failures came from the test order, not timing.
+- Every Spring test context created a browserless application context.
+- Each registers a JVM-wide signal environment, and the newest gets every effect.
+- So SecurityHttpTest's or ContainerAccessTest's context took the story windows' effects.
+- The bean is `@Lazy` since 2026-12-09 (`BrowserlessContextConfiguration`).
+- Reproduced and fixed with JUnit's random class order.
+- `looksAgainUntil(condition)` (up to 2 s) stays at a few steps.
+
+### Asterisk moves to the key
+
+Done. Not yet on the Pi, not deployed.
+
+**The mark**
+
+- The "*" moved from the value to its key: row label, gauge caption, chip, timeline label, beside a fact's icon.
+- A tank layer has no key and keeps it.
+- As large as the label in the muted colour (`Dashboard.withMark`, `.menu-mark`).
+- The same items are marked.
+- The note "* not live, from the menus; so are fault badges and starts per day and week." (`menu.note`) is a line of its own.
+
+**Wording** (shortened later on 2026-12-09 for the phone)
+
+| Text | Key | Shown |
+|---|---|---|
+| "Most values are live, updated every minute." | `live.every` | only while live values are fresh |
+| "Menus are read every 2 hours." | `tour.every` | always |
+
+- The countdown, the 5-minute rule and the retry are only in the hover text of that line (`tour.details`, class `every`).
+- A failed reading is retried after a minute only while a page is open.
+
+### Status word and bar colour
+
+Done. Deployed the same day.
+
+**Status word**
+
+- The top card's status word is Busy (anybody has control, this tab too, or a reading runs), Idle, or Error (controller busy or unreachable).
+- "Live" is not a status word any more; it only means the live values.
+
+**Bar colour**: the bar's colour (dot and corner glow) says whose control it is.
+
+| Colour | Whose control | Class |
+|---|---|---|
+| blue | idle | |
+| green | this tab | `bar.mine` |
+| red | someone else (a reading by the app itself is not a person) | `bar.other` |
+| amber | trouble | `bar.warn` |
+
+**Notes and tooltips**
+
+- The idle note beside the status says "Admins can open the official app's screen with Take control."
+- The reason: the official app cannot reach the controller while the Pi is on its cable.
+- No tooltip on Take control and Read now while someone else has control: the button is off, the status text says why.
+- The admin tooltip only on an active button.
+
+## 2026-12-11
+
+### Pi follows the main image
+
+Done. Installed on rpi3h 2026-12-11, timer enabled.
+
+**What**
+
+- The Pi follows `ghcr.io/comdotlinux/systa-web:main`.
+- `systa-deploy follow` runs as unit `systa-deploy.service`, from `systa-deploy.timer` every 5 min.
+- It pulls `:main` with a read-only token in `/etc/systa-web/ghcr` (`DOCKER_CONFIG`; the owner places it, agents never read it).
+- It deploys `ghcr.io/...@sha256:<digest>` when the digest differs from `/var/lib/systa-deploy/main-seen`.
+
+**Health check and rollback**
+
+- The health check needs the container on the new image and `/internal/busy` answering exactly `busy` or `idle` (`curl -f`).
+- A failed deploy is rolled back to the container's previous image.
+- When that already is the new one (power lost mid-check), it is rolled back to the last other `ok` image in `deploys.log`.
+- A digest counts as seen after its second failed attempt (`attempts`), so a broken image is not retried every 5 min.
+- Still busy after 15 min leaves it unmarked.
+
+**Guards**
+
+- While the unit `systa-web` is active, `follow` does nothing (exit 0; the owner disables the timer before the systemd fallback).
+- It never starts a missing container (logs, exit 1).
+- `systa-deploy <image-ref>` deploys any ref that has the form of an image reference: only the characters are checked, there is no list of allowed images.
+- `systa-deploy <image-ref>` is for the laptop and a manual rollback; it refuses while the unit is active and never touches `main-seen`.
+- It uses `/etc/systa-web/ghcr` when `DOCKER_CONFIG` is unset (sudo drops it).
+- `flock /run/systa-deploy.lock` keeps the timer and the laptop apart.
+- `deploys.log` there lists every attempt (rollback targets).
+- It warns below 5 GB free and never removes images; pruning is the owner's (`deploy/pi/README-container.md`).
+
+**Tests**
+
+- `bats deploy/pi/test/` (fake docker, curl, systemctl, sleep, df), in the bats CI job.
+
+**Deterministic layers**
+
+- The `web` job tars the jar's layers deterministically (`--sort=name`, fixed `--mtime` 2026-01-01, owner 0).
+- So the four COPY layers keep their diff IDs between builds (measured on the laptop 2026-12-11).
+- The `RUN useradd` and `WORKDIR` layers still differ.
+- No build cache is used.
+
+**Not yet seen**
+
+- Whether GHCR then reports "Layer already exists" for them, so later pulls are small.
+- The image installed on 2026-12-11 was built before this change, so the next publish sends the layers once more.
+
+**Known limit**
+
+- A laptop tag pushed again rolls back to the last other good image.
+
+**Token**
+
+- On the Pi the token (classic, `read:packages`, placed by the owner) expires about 2027-12-11.
+- Then the timer fails to pull and the Pi keeps its image.
+
+**First switch, 2026-12-11 01:09-01:16**
+
+| Step | Time |
+|---|---|
+| Pull of about 100 MB | 2 min |
+| Kiri created the container | about 4.5 min |
+| App start | 37.6 s |
+| Down | about 5.5 min |
+
+- `compose up -d` blocks while Kiri creates the container; the 120 s health wait starts after it.
+- It runs `ghcr.io/comdotlinux/systa-web@sha256:0476337120e5...` (`tree-adf738a2f9ba`).
+
+**Verified there**
+
+- `DOCKER_CONFIG` works in the unit.
+- The digest is there after a pull.
+- A pass with nothing new takes under 2 s and leaves the container alone.
+- `compose up -d` with an unchanged image reference does not restart it.
+
+**Journal**
+
+- A pass with nothing new writes nothing to the journal (`docker pull --quiet`).
+
+### S2 and tank target live
+
+Done. On rpi3h since 17:14 that day. `RES_OPTIONS` seen in the container. The S2 row not yet compared with a menu reading there.
+
+**New live values** from UDP 7260, both big-endian tenths of °C:
+
+| Value | Block and offset | Match |
+|---|---|---|
+| drinking water S2 | `14 01` @8 | within 0.1 in all 12 |
+| tank target | `14 01` @22 | exact in all 12 |
+
+- Matched offline against 12 complete readings (2026-12-09 to 2026-12-11) from `live-frames.jsonl` and `readings.jsonl`.
+- The Hot water card's S2 row takes the live value while it is newer than the screen.
+- The tank target has no row on the dashboard, so it is live only on its gauge `systa.temperature{sensor=tank_target}`.
+
+**Still only from the menus**: hot water target, heating water S1, hot water outlet TWW, pressure, both flows, solar today, boiler status, operating mode, programs, faults.
+
+**DNS fix**
+
+- `deploy/pi/compose.yml` sets `RES_OPTIONS=single-request` for the app.
+- On the Pi the first lookup of a name with IPv6 records waited 5 s: glibc asks A and AAAA at once, and one answer gets lost.
+- That is longer than the names lookup's 3 s limit.
+- Kiri does not pass `options` from the host's resolv.conf into the container, so glibc gets it from the environment.
+- The Pi's own resolver got the same option on 2026-12-11 (NetworkManager, `ipv4.dns-options` on the WiFi profile).
+
+### Solar today, hot water target and boiler status live
+
+Done. On rpi3h since 18:53 that day. The first short reading there not yet seen.
+
+- Three more values come live, and the 2-hourly reading got short.
+
+**How they were found**
+
+- Compared offline against 15 complete readings and the Pi's passive capture of the stream (`portal-capture`, 78,429 frames, 2026-12-09 to 2026-12-11).
+- Nothing was sent to the controller.
+
+| Value | Block and offset | Match with the menus |
+|---|---|---|
+| solar today | `0b 01` @22 BE16, whole kWh | 15 of 15 |
+| hot water target | `0c 02` @8 + 2.0 | 12 of 12 |
+| boiler status | `0c 02` @12 bit 1 | 15 of 15 |
+
+- Solar today: values 0, 1, 12, 13; back to 0 at the controller's midnight, up in step with the total; the block comes every ~80 s.
+- Hot water target: the stream has the set point of the program's phase, 55.0 or 52.0; the menus showed 57.0 or 54.0 in 12 of 12.
+- Hot water target: it switches at the program's times.
+- Hot water target: 0 while the program locks hot water; then the app has no target: NaN in the live values, no target on the gauge.
+- Boiler status: set at each of the 52 times the start counter went up, 20 to 40 s before it.
+
+**In no block**
+
+- Heating water S1 and hot water outlet TWW: 15 distinct values each, no match in any encoding.
+- The boiler pressure.
+
+Both flows were 0 in 14 of 15 readings, so they cannot be told.
+
+**Short reading**
+
+- With that, Heating, Hot water, both times sections, Circulation and Solar hold nothing a short run needs (see `docs/readings.md`).
+- Later that day the owner moved the boiler pressure to the daily whole run as well.
+- Result: 16 taps every 2 h (to the menu 1, Tank 7, Faults 8) and 40 once a day, instead of 40 every 2 h.
+
+**Known limit**
+
+- When the live values stop between two runs, the screens a short run left out show values up to a day old until the next run, which is whole.
+
+**Files**
+
+- Scripts and logs: `.omc/research/live-probe-20261211/` (local).
+
+### Restart keeps the whole-run times
+
+Done. On rpi3h since 21:01 that day. A restart with the new values file not yet seen there.
+
+- A restart alone no longer makes the next run whole.
+- The values file also keeps the start of the last complete whole run and when someone last had control (`Saved.whole`, `Saved.control`).
+- The control time is saved when control starts, when it ends and on shutdown, not on every tick.
+- A values file from an older version has neither time (it kept the control time only in memory).
+- So the first start of this version reads once whole, as without a values file.
+- The gauges are loaded from the saved screens, so the boiler pressure stays after a restart and a short run.
