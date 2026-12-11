@@ -1,0 +1,30 @@
+{
+  "extraKnownMarketplaces": {
+    "caveman": {
+      "source": {
+        "source": "github",
+        "repo": "JuliusBrussee/caveman",
+        "ref": "35c0b3066f039a5e49f07faec2585270da15e37f"
+      }
+    },
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail",
+        "ref": "7801d061243d7b753bad0e0b3c057cd250b11755"
+      }
+    },
+    "i-have-adhd": {
+      "source": {
+        "source": "github",
+        "repo": "ayghri/i-have-adhd",
+        "ref": "8347fdd7968f65f25748708f3baa59626b42dce5"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "caveman@caveman": true,
+    "ponytail@ponytail": true,
+    "i-have-adhd@i-have-adhd": true
+  }
+}

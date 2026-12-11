@@ -1,5 +1,169 @@
 # Menu readings: when they run and what they give
 
-Moved here from the root `AGENTS.md` on 2026-12-11, text unchanged. Paths are from the repository root.
+Moved here from the root `AGENTS.md` on 2026-12-11, restructured on 2026-12-11, facts unchanged. Paths are from the repository root.
 
-A reading (menu tour, about 40 navigation taps, about 1 min) runs every 2 h (`stouch.tour-every`, 12 a day since 2026-12-09, before that 4 a day), also with nobody watching. With a page open it starts after a countdown of 2 min (`stouch.read-delay`: "Reading the values in 1m 59s" in the status line from `ControllerSession.readsIn`, hidden while someone has control, so an admin can Take control first); with no page open it starts at once. A started countdown always ends in a reading, also when every page closed. Read now has no delay. Opening a page reads the menus too, after the same countdown, when the newest values are older than 5 min (`stouch.live-stale-for`): the later of the last live round (kept after the live values turned stale) and the last complete reading. So while live values arrive, opening a page reads nothing; with `stouch.live=false` only the reading's time counts. After a start (a deploy) the live values get 5 min to arrive before an opened page reads the menus. The last attempt, complete or not, must also be 5 min old, so a failing reading is not repeated on every page open. Not while a reading runs, a retry is planned, or after a run that skipped sections. A page opened while someone has control waits: when they let go and the page is still open, it plans the reading. (Between the two changes on 2026-12-09, opening the page started no reading; before, values older than `stouch.fresh-for` did.) A reading is a run of 8 sections (`MenuTour.SECTIONS`: Heating, Hot water, Hot water times 2, Circulation, Solar, Tank, Boiler, Faults), each from the main menu back to it, in one attempt or more. Since 2026-12-11 most runs are short: while the live values are fresh a run reads only Tank and Faults (16 taps instead of 40), the sections with a measurement the live values lack; four others hold only settings and values that also come live, and Boiler's pressure, which the live values lack too, is read only by a whole run (the owner's decision, 2026-12-11: once a day is enough for it). A whole run of all 8 comes after someone had control (settings change only there), once a day (`ControllerSession.WHOLE_EVERY`), on Read now, whenever the live values are missing, and when the app has never read everything. Not after a start: the start of the last complete whole run and the time someone last had control are kept in the values file. A short run's line in `readings.jsonl` holds only what it read; the gauges also keep what only a whole run reads (the pressure), but no older copy of a value the live round has. A failed attempt stops and disconnects; it is repeated after 1 min (`retryAt`) only when a page was open when it failed and nobody had control. The repeat reaches the main menu and goes straight to the section that failed, never reading the earlier ones again; it is dropped when the last page closes. A section that failed 3 times (`ControllerSession.SECTION_ATTEMPTS`) is skipped, and the next attempt starts with the one after it. A failure before the main menu (the prelude, or the first tap still on the home screen; `MenuTour.beforeMenu`) counts against no section; 3 of them in a row (`ControllerSession.MENU_ATTEMPTS`) end the run like a skipped section, with the log line "Did not reach the main menu in 3 attempts; read again at the next scheduled reading or Read now". Only a run that read every section is complete (last read time, gauges, `readings.jsonl`); a run that ended with a skipped section saves its screens but sets none of these, so the values stay stale, and only the schedule or Read now read again (`runSkippedSome`), with a new run of every section and fresh counts. The log line "Reading again in 1 minute from "Solar"" (or "Skipped "Tank" after 3 failed attempts; ...") shows in the status line until it starts), then disconnects (decided 2026-12-06: fewer connects and lockouts of the official app); Take control connects for the lock holder. It also disconnects on shutdown. `--stouch.values-file` (dev only, `web/dev-values.json` is gitignored): the dashboard's screens are saved there when a reading ends (complete or stopped) and loaded on start, so a restart within `stouch.tour-every` of a complete reading shows the values without reading the menus again. Each screen goes on the dashboard as soon as the tour has read it (the cards update one by one, each with its read time at the top right, the oldest of its screens, and its fault pages as small badges in the title row between the title and the read time: "No fault" muted, a fault red with the value as sent; a card's icon arrow stops once all its screens are newer than the reading's start, `ControllerSession.readingSince`, class `read`); a stopped reading keeps the screens it read and the others keep their older values; the top card's last read, the due logic and `readings.jsonl` count only complete readings. The boiler meter history (8 days, for the starts in the last 24 h / 7 days) is kept in `boiler-meter.json` next to the values file, and every complete reading is appended there to `readings.jsonl` (one JSON line, never pruned). The reading's numbers (`stouch/HeatingValues`, the dashboard's label helpers) are also Micrometer gauges `systa.*` (the fault pages as `systa.fault{area=sensor|boiler|solar|hot_water|hot_water_message}`, 1 fault, 0 none, not registered before the first complete reading with them), pushed over OTLP to Grafana Cloud every minute only when `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true`, `MANAGEMENT_OTLP_METRICS_EXPORT_URL` and `MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION` are set (on the Pi from `/etc/systa-web/grafana.env`, see `OWNER-TODO.md`); off by default, no actuator endpoints. The Solar card also shows the weather and sun times for Munich city centre from Open-Meteo (`stouch/Weather`, fetched every hour on its own, independent of the readings; hidden once the last good fetch is older than 3 h), with the attribution link CC BY 4.0 asks for.
+## What a reading is
+
+- A reading is a menu tour: about 40 navigation taps, about 1 min.
+- A reading is a run of 8 sections (`MenuTour.SECTIONS`: Heating, Hot water, Hot water times 2, Circulation, Solar, Tank, Boiler, Faults).
+- Each section goes from the main menu back to it.
+- A run reads its sections in one attempt or more.
+
+## When a reading starts
+
+| Trigger | Delay | Condition |
+|---|---|---|
+| Schedule, every 2 h (`stouch.tour-every`) | 2 min countdown with a page open; at once with no page open | Runs also with nobody watching |
+| Read now | No delay | |
+| Opening a page | The same 2 min countdown | The newest values are older than 5 min (`stouch.live-stale-for`), and the rules below |
+
+### The schedule
+
+- `stouch.tour-every`: 12 readings a day since 2026-12-09, before that 4 a day.
+- The countdown is `stouch.read-delay`.
+- During the countdown the status line shows "Reading the values in 1m 59s", from `ControllerSession.readsIn`.
+- The countdown is hidden while someone has control, so an admin can Take control first.
+- A started countdown always ends in a reading, also when every page closed.
+
+### Opening a page and the 5-minute rule
+
+- The newest values are the later of:
+  - the last live round (kept after the live values turned stale);
+  - the last complete reading.
+- So while live values arrive, opening a page reads nothing.
+- With `stouch.live=false` only the reading's time counts.
+- After a start (a deploy) the live values get 5 min to arrive before an opened page reads the menus.
+- The last attempt, complete or not, must also be 5 min old, so a failing reading is not repeated on every page open.
+- Opening a page reads nothing:
+  - while a reading runs;
+  - while a retry is planned;
+  - after a run that skipped sections.
+- A page opened while someone has control waits. When they let go and the page is still open, it plans the reading.
+- History: between the two changes on 2026-12-09, opening the page started no reading. Before, values older than `stouch.fresh-for` did.
+
+## Short and whole runs
+
+Since 2026-12-11 most runs are short.
+
+| Run | Sections | Taps | When |
+|---|---|---|---|
+| Short | Tank and Faults | 16 | While the live values are fresh |
+| Whole | All 8 | 40 | See the list below |
+
+| Section | Read by a short run? |
+|---|---|
+| Heating | No |
+| Hot water | No |
+| Hot water times 2 | No |
+| Circulation | No |
+| Solar | No |
+| Tank | Yes |
+| Boiler | No |
+| Faults | Yes |
+
+- Tank and Faults are the sections with a measurement the live values lack.
+- Four others hold only settings and values that also come live.
+- Boiler's pressure, which the live values lack too, is read only by a whole run. The owner's decision, 2026-12-11: once a day is enough for it.
+
+A whole run of all 8 comes:
+
+- after someone had control (settings change only there);
+- once a day (`ControllerSession.WHOLE_EVERY`);
+- on Read now;
+- whenever the live values are missing;
+- when the app has never read everything.
+
+Not after a start: the start of the last complete whole run and the time someone last had control are kept in the values file.
+
+What a short run leaves:
+
+- A short run's line in `readings.jsonl` holds only what it read.
+- The gauges also keep what only a whole run reads (the pressure), but no older copy of a value the live round has.
+
+## Failures, retries and skipped sections
+
+| Name | Value | Meaning |
+|---|---|---|
+| `retryAt` | 1 min | When a failed attempt is repeated |
+| `ControllerSession.SECTION_ATTEMPTS` | 3 | Failed attempts before a section is skipped |
+| `ControllerSession.MENU_ATTEMPTS` | 3 | Failures before the main menu, in a row, that end the run |
+
+### A failed attempt
+
+- A failed attempt stops and disconnects.
+- It is repeated after 1 min (`retryAt`) only when a page was open when it failed and nobody had control.
+- The repeat reaches the main menu and goes straight to the section that failed, never reading the earlier ones again.
+- The repeat is dropped when the last page closes.
+
+### Skipped sections
+
+- A section that failed 3 times (`ControllerSession.SECTION_ATTEMPTS`) is skipped.
+- The next attempt starts with the section after it.
+
+### Failures before the main menu
+
+- A failure before the main menu counts against no section. That is the prelude, or the first tap still on the home screen (`MenuTour.beforeMenu`).
+- 3 of them in a row (`ControllerSession.MENU_ATTEMPTS`) end the run like a skipped section.
+- The log line is then "Did not reach the main menu in 3 attempts; read again at the next scheduled reading or Read now".
+
+### After a run that skipped a section
+
+- A run that ended with a skipped section saves its screens but sets none of the things a complete run sets (below), so the values stay stale.
+- Only the schedule or Read now read again (`runSkippedSome`), with a new run of every section and fresh counts.
+
+### Status line
+
+- The log line "Reading again in 1 minute from "Solar"" (or "Skipped "Tank" after 3 failed attempts; ...") shows in the status line until it starts.
+
+### Connection
+
+- After a reading the session disconnects (decided 2026-12-06: fewer connects and lockouts of the official app).
+- Take control connects for the lock holder.
+- It also disconnects on shutdown.
+
+## What a complete run sets and a stopped run keeps
+
+- Only a run that read every section is complete.
+- A complete run sets the last read time, the gauges and `readings.jsonl`.
+- Each screen goes on the dashboard as soon as the tour has read it.
+- A stopped reading keeps the screens it read. The other screens keep their older values.
+- The top card's last read, the due logic and `readings.jsonl` count only complete readings.
+
+## Files next to the values file
+
+| File | Content | Kept |
+|---|---|---|
+| Values file (`--stouch.values-file`) | The dashboard's screens; the start of the last complete whole run; the time someone last had control | The screens: saved when a reading ends (complete or stopped); loaded on start |
+| `boiler-meter.json` | The boiler meter history, for the starts in the last 24 h / 7 days | 8 days |
+| `readings.jsonl` | One JSON line per complete reading, appended | Never pruned |
+
+- `--stouch.values-file` is dev only. `web/dev-values.json` is gitignored.
+- A restart within `stouch.tour-every` of a complete reading shows the values without reading the menus again.
+
+## What the dashboard shows
+
+- The cards update one by one.
+- Each card has its read time at the top right: the oldest of its screens.
+- Each card has its fault pages as small badges in the title row, between the title and the read time:
+  - "No fault" muted;
+  - a fault red, with the value as sent.
+- A card's icon arrow stops once all its screens are newer than the reading's start (`ControllerSession.readingSince`, class `read`).
+
+## Metrics and OTLP export
+
+- The reading's numbers (`stouch/HeatingValues`, the dashboard's label helpers) are also Micrometer gauges `systa.*`.
+- The fault pages are `systa.fault{area=sensor|boiler|solar|hot_water|hot_water_message}`: 1 fault, 0 none.
+- A fault gauge is not registered before the first complete reading with it.
+- The gauges are pushed over OTLP to Grafana Cloud every minute, only when these are set:
+  - `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true`
+  - `MANAGEMENT_OTLP_METRICS_EXPORT_URL`
+  - `MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION`
+- On the Pi they come from `/etc/systa-web/grafana.env` (see `OWNER-TODO.md`).
+- Off by default. No actuator endpoints.
+
+## The weather
+
+- The Solar card also shows the weather and sun times for Munich city centre from Open-Meteo (`stouch/Weather`).
+- It is fetched every hour on its own, independent of the readings.
+- It is hidden once the last good fetch is older than 3 h.
+- The card has the attribution link CC BY 4.0 asks for.

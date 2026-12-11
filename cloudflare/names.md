@@ -24,8 +24,16 @@ People on the home LAN without login see no greeting. Nobody ever sees another p
 
 ## How the app reaches the names
 
-```
-Pi (app) --HTTPS, Access service token--> Cloudflare Access app --> names Worker (KV binding NAMES) --> KV wds3331-heating-system-names
+```mermaid
+flowchart LR
+    A["Pi (app)"]
+    X["Cloudflare<br/>Access app"]
+    W["names Worker<br/>KV binding NAMES"]
+    K[("KV<br/>wds3331-heating-system-names")]
+
+    A -- "HTTPS,<br/>Access service token" --> X
+    X --> W
+    W --> K
 ```
 
 - **Why a Worker:** a Cloudflare API token with KV permission is account-wide; it can't be limited to one

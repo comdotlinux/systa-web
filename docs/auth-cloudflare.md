@@ -4,12 +4,20 @@ Status: implemented 2026-12-06 (`web/`), tests pass, not deployed. Supersedes `d
 
 ## Topology
 
-```
-browser --HTTPS--> Cloudflare Access (login; adds Cf-Access-Jwt-Assertion)
-                       | tunnel
-                       v
-        Pi: cloudflared --HTTP--> 192.168.0.108:8095  systa-web (CloudflareAccessFilter)
-home LAN 192.168.0.0/24 ----------^  (no Cloudflare, no header)
+```mermaid
+flowchart TB
+    B["Browser"]
+    L["Home LAN 192.168.0.0/24<br/>no Cloudflare, no header"]
+    CF["Cloudflare Access<br/>login; adds Cf-Access-Jwt-Assertion"]
+    subgraph PI["Pi"]
+        T["cloudflared"]
+        A["systa-web, 192.168.0.108:8095<br/>CloudflareAccessFilter"]
+    end
+
+    B -- HTTPS --> CF
+    CF -- tunnel --> T
+    T -- HTTP --> A
+    L -- HTTP --> A
 ```
 
 - Two Access apps on the same host:

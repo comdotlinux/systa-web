@@ -10,9 +10,21 @@ which Apple requires when the email is requested. So the Worker sits in between:
   `/.well-known/openid-configuration`);
 - towards Apple it is an OIDC client (`/apple/callback` receives Apple's form_post).
 
-```
-browser -> Access -> bridge /authorize -> Apple (form_post) -> bridge /apple/callback -> Access callback
-Access -> bridge /token (server to server) -> id_token signed by the bridge, verified via /keys
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as Cloudflare Access
+    participant W as Bridge (this Worker)
+    participant P as Apple
+
+    B->>A: sign in
+    A->>W: /authorize
+    W->>P: Apple login (form_post)
+    P->>W: /apple/callback
+    W->>A: Access callback
+    A->>W: /token (server to server)
+    W-->>A: id_token signed by the bridge
+    A->>W: /keys (verifies the id_token)
 ```
 
 It keeps no storage. The Apple `state`, the authorization code (60 s) and the access token (5 min)
