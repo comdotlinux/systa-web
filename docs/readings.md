@@ -155,12 +155,19 @@ What a short run leaves:
 - The reading's numbers (`stouch/HeatingValues`, the dashboard's label helpers) are also Micrometer gauges `systa.*`.
 - The fault pages are `systa.fault{area=sensor|boiler|solar|hot_water|hot_water_message}`: 1 fault, 0 none.
 - A fault gauge is not registered before the first complete reading with it.
-- The gauges are pushed over OTLP to Grafana Cloud every minute, only when these are set:
-  - `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true`
-  - `MANAGEMENT_OTLP_METRICS_EXPORT_URL`
-  - `MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION`
-- On the Pi they come from `/etc/systa-web/grafana.env` (see `OWNER-TODO.md`).
+- The gauges are pushed over OTLP every minute, only when `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true` and `MANAGEMENT_OTLP_METRICS_EXPORT_URL` are set.
 - Off by default. No actuator endpoints.
+- Both routes to Grafana Cloud work:
+
+| Route | `MANAGEMENT_OTLP_METRICS_EXPORT_URL` | Authorization header |
+|---|---|---|
+| Direct | The stack's OTLP endpoint plus `/v1/metrics` | `MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION=Basic <base64 of instanceID:token>` |
+| Through Alloy on the same host (the Pi, since 2026-12-11) | `http://127.0.0.1:4318/v1/metrics` | None: Alloy holds the credentials |
+
+- On the Pi the variables come from `/etc/systa-web/grafana.env` (see `OWNER-TODO.md`), which since 2026-12-11 holds only the first two lines, no secret.
+- Alloy receives them with `otelcol.receiver.otlp` on `127.0.0.1:4318` and passes the metrics through `otelcol.exporter.prometheus` to its existing `prometheus.remote_write`.
+- The series arrive with `job="systa-web"`.
+- Cost of that route: the metrics depend on Alloy running.
 
 ## The weather
 

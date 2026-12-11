@@ -48,6 +48,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-11 | [Solar today, hot water target and boiler status live](#solar-today-hot-water-target-and-boiler-status-live) | done, on rpi3h since 18:53 |
 | 2026-12-11 | [Restart keeps the whole-run times](#restart-keeps-the-whole-run-times) | done, on rpi3h since 21:01 |
 | 2026-12-11 | [Short reading reads only Faults](#short-reading-reads-only-faults) | done, not yet on the Pi |
+| 2026-12-11 | [Metrics through Alloy on the Pi](#metrics-through-alloy-on-the-pi) | done on rpi3h 2026-12-11 |
 
 ## Open
 
@@ -783,3 +784,17 @@ Done. Not yet on the Pi. 2026-12-11, late evening, the owner's decision.
 - The note "* not live, from the menus; so are fault badges and starts per day and week." (`menu.note`) stays: it names no interval.
 - The line "Menus are read every 2 hours." (`tour.every`) was no longer true and now says "Fault pages are read every 2 hours, the other menus at least once a day." (German: "Die Störungsseiten werden alle 2 Stunden gelesen, die übrigen Menüs mindestens einmal am Tag."). Its tooltip `tour.details` is unchanged.
 - Tests: `MenuTourTest` asserts the short walk's 9 taps and that it reads Faults and no Tank page; `ControllerSessionTest` covers a short run that skips Faults and the gauges keeping the tank values; `DashboardCardsTest` covers the "*" and the Tank card's time after a short run.
+
+### Metrics through Alloy on the Pi
+
+Done on rpi3h, 2026-12-11, late evening (set up on the Pi by hand; this entry records it, not verified again from the repo).
+
+- The app's `systa.*` metrics reach Grafana Cloud without a token of their own.
+- Alloy on the Pi has an `otelcol.receiver.otlp` on `127.0.0.1:4318`; its metrics go through `otelcol.exporter.prometheus` to the existing `prometheus.remote_write`.
+- `/etc/systa-web/grafana.env` holds `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true` and `MANAGEMENT_OTLP_METRICS_EXPORT_URL=http://127.0.0.1:4318/v1/metrics`: no secret, no `MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION`.
+- The series arrive with `job="systa-web"`.
+- Cost: the metrics depend on Alloy running. The direct route with the Authorization header still works (`docs/readings.md`, `OWNER-TODO.md`).
+- Alloy also has `prometheus.exporter.cadvisor` (job `integrations/docker`, instance `rpi-3`). Containers appear by cgroup id only (`id="/system.slice/kiri.service/kiri/<container id>"`), no names: Kiri 0.3.2 ignores `cgroup_parent`, and cAdvisor does not recognise Kiri's cgroup layout. Socket access for Alloy (group `kiri`) was tried and taken back: it gave no names.
+- A Grafana dashboard "WDS-Heating" (uid `wds-heating`) exists in the owner's stack.
+- Backups on the Pi: `/etc/alloy/config.alloy.before-cadvisor-2026-12-11`, `/etc/alloy/config.alloy.before-otlp-2026-12-11`.
+- Docs: `docs/readings.md` (Metrics and OTLP export), `docs/raspberry-pi.md` (Alloy), `OWNER-TODO.md` (Heating history in Grafana Cloud).
