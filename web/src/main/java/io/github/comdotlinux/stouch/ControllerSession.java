@@ -231,6 +231,15 @@ public class ControllerSession {
     private final List<String> runSkipped = new ArrayList<>();
     // the last run ended with skipped sections or without reaching the main menu: it does not count as complete
     private boolean runSkippedSome;
+    // A short run reads only the sections with a measurement the live values lack (MenuTour.reads): 20 taps, not 40.
+    // A whole run is due after a start, after someone had control (settings change only there: no wall panel, and
+    // the official app cannot reach the controller), once a day, on Read now, and without fresh live values.
+    // shortcut: when the live values stop between two runs, the screens a short run left out show values up to a
+    // day old until the next run, which is whole; shorten WHOLE_EVERY if that ever matters.
+    static final Duration WHOLE_EVERY = Duration.ofHours(24);
+    private boolean runWhole = true; // the open run reads every section
+    private Instant wholeAt; // when the last complete whole run started; null after a start: one is due
+    private Instant controlAt; // when someone last had control: a whole run that started before it does not count
     private int uploadLogged;
 
     /** Optional: every new screen (PNG + texts + touch areas) and every tap is saved here, to map the menus. */
@@ -625,6 +634,10 @@ public class ControllerSession {
      * again then. While someone has control an opened page's mark waits for them to let go.
      */
     void planCountdown(Instant now, boolean connected) {
+        String holder = lock.holder().peek();
+        if (holder != null && !TOUR.equals(holder)) {
+            controlAt = now; // their taps may have changed a setting: the next run reads every screen
+        }
         // while someone has control the mark waits: the page may still be open when they let go
         boolean opened = (tour != null || plannedStart != null || lock.holder().peek() == null)
                 && pageOpened.getAndSet(false);
@@ -688,7 +701,7 @@ public class ControllerSession {
         // upload and walk from the start
         if (canvas.uploaded() >= 0) {
             if (tour != null) {
-                tour = new MenuTour(now, runSection); // the screens it read stay on the dashboard
+                tour = new MenuTour(now, runSection, runWhole); // the screens it read stay on the dashboard
             }
             return;
         }
@@ -746,16 +759,19 @@ public class ControllerSession {
             boolean fresh = runSince == null || readNowAsked || !now.isBefore(tourEnded.plus(tourEvery));
             if (fresh) {
                 runSince = now;
-                runSection = 0;
+                runWhole = readNowAsked || live.peek() == null || wholeAt == null
+                        || !now.isBefore(wholeAt.plus(WHOLE_EVERY)) || controlAt != null && !controlAt.isBefore(wholeAt);
+                runSection = MenuTour.reads(0, runWhole);
                 runFailures = 0;
                 menuFailures = 0;
                 runSkipped.clear();
                 runSkippedSome = false;
             }
-            String from = fresh ? "" : ", from \"" + MenuTour.sectionName(runSection) + "\" on";
+            String from = !fresh ? ", from \"" + MenuTour.sectionName(runSection) + "\" on"
+                    : runWhole ? "" : ", only the screens with values that do not come live";
             log.info("Reading the values from the menus{}", from);
             event("Reading the values from the menus" + from);
-            tour = new MenuTour(now, runSection);
+            tour = new MenuTour(now, runSection, runWhole);
             readingSince.set(runSince); // a run's cards count as read from its first attempt on
             screensRead = 0;
             lastButton = -1;
@@ -801,6 +817,7 @@ public class ControllerSession {
             return;
         }
         int failed = tour.section(step == null ? tour.step() : step);
+        Instant since = runSince;
         boolean beforeMenu = failure != null && tour.beforeMenu(step == null ? tour.step() : step);
         tour = null;
         readingSince.set(null);
@@ -820,7 +837,7 @@ public class ControllerSession {
         boolean skip = runFailures >= SECTION_ATTEMPTS;
         if (skip) {
             runSkipped.add(MenuTour.sectionName(failed));
-            runSection++;
+            runSection = MenuTour.reads(runSection + 1, runWhole);
             runFailures = 0;
         }
         boolean runOver = runSection == MenuTour.sections() || noMenu;
@@ -835,7 +852,13 @@ public class ControllerSession {
             log.info("Read the values");
             event("Read the values");
             save();
-            var reading = HeatingValues.from(screens());
+            if (runWhole) {
+                wholeAt = since; // its start: control between two attempts of it makes the next run whole again
+            }
+            // a short run's reading has only what it read: the screens it left out are older, and the live values
+            // have their numbers
+            var reading = HeatingValues.from(runWhole ? screens() : screens().stream()
+                    .filter(s -> s.readAt() != null && !s.readAt().isBefore(since)).toList());
             gauges(reading);
             append(now, reading);
         } else if (failure == null) {

@@ -69,7 +69,35 @@ class ServiceFramesTest {
     void block_0c02_holds_the_targets_and_the_boiler_counters() {
         assertThat(parse(BLOCK_0C02)).containsOnly(entry("temperature.room_target", 15.0),
                 entry("temperature.buffer_target", 50.5), entry("boiler.operating.hours", 15987.0),
-                entry("boiler.starts", 21480.0));
+                entry("boiler.starts", 21480.0), entry("temperature.hot_water_target", 54.0), entry("boiler.on", 0.0));
+    }
+
+    /** {@code reply} with the data bytes from {@code at} on replaced and the checksum corrected. */
+    static byte[] patched(byte[] reply, int at, int... data) {
+        for (int i = 0; i < data.length; i++) {
+            reply[reply.length - 1] += (byte) (reply[8 + at + i] - data[i]);
+            reply[8 + at + i] = (byte) data[i];
+        }
+        return reply;
+    }
+
+    @Test
+    void the_hot_water_target_is_2_degrees_above_the_set_point_and_missing_while_locked_and_bit_1_is_the_boiler() {
+        // the set point at 8 (02 08 = 52.0 in the recorded block), the status byte at 12 (10 = off)
+        byte[] on = patched(patched(bytes(BLOCK_0C02), 8, 0x02, 0x26), 12, 0x12);
+        assertThat(ServiceFrames.valid(on, on.length)).isTrue();
+        assertThat(ServiceFrames.parse(on, on.length)).contains(entry("temperature.hot_water_target", 57.0),
+                entry("boiler.on", 1.0), entry("temperature.buffer_target", 50.5));
+
+        byte[] locked = patched(bytes(BLOCK_0C02), 8, 0, 0);
+        assertThat(ServiceFrames.parse(locked, locked.length).get("temperature.hot_water_target")).isNaN();
+    }
+
+    @Test
+    void block_0b01_gives_solar_today_in_whole_kwh() {
+        assertThat(parse(BLOCK_0B01)).containsOnly(entry("energy.solar_today", 0.0));
+        byte[] sunny = patched(bytes(BLOCK_0B01), 22, 0x00, 0x0d);
+        assertThat(ServiceFrames.parse(sunny, sunny.length)).containsOnly(entry("energy.solar_today", 13.0));
     }
 
     @Test
@@ -79,12 +107,11 @@ class ServiceFramesTest {
     }
 
     @Test
-    void block_1401_gives_the_drinking_water_s2_the_tank_target_and_the_maximum_flow_and_echoes_and_block_0b01_give_nothing() {
+    void block_1401_gives_the_drinking_water_s2_the_tank_target_and_the_maximum_flow_and_echoes_give_nothing() {
         // data offset 8 is 01 9b, 22 is 02 33, 44 is 00 9f
         assertThat(parse(BLOCK_1401)).containsOnly(entry("temperature.drinking_water", 41.1),
                 entry("temperature.tank_target", 56.3), entry("flow.drinking_water_max", 15.9));
         assertThat(parse(ECHO_17)).isEmpty();
-        assertThat(parse(BLOCK_0B01)).isEmpty();
         byte[] echo = bytes(ECHO_17);
         assertThat(ServiceFrames.monitoring(echo, echo.length)).isFalse();
     }

@@ -574,4 +574,36 @@ class DashboardCardsTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsEnglishLabelsNotice()).isFalse();
     }
+
+    @Test
+    void the_hot_water_target_solar_today_and_the_boiler_status_come_live_and_a_locked_program_has_no_target() {
+        Instant read = Instant.now().minus(Duration.ofMinutes(30));
+        controller.values.insertLast(at(HOT_WATER, read)); // the menus: target 50,0
+        controller.values.insertLast(at(new Screen("Solar", "21:10", List.of(new Text(110, 155, "Today"),
+                new Text(300, 154, "4 kWh"))), read));
+        controller.values.insertLast(at(new Screen("Boiler", "14:30", List.of(new Text(235, 77, "Status"),
+                new Text(240, 101, "Off"))), read));
+        controller.live.set(new Live(Instant.now(), Map.of("temperature.hot_water_target", 57.0,
+                "energy.solar_today", 13.0, "boiler.on", 1.0)));
+        var alice = resident();
+
+        assertThat(alice.page.showsText("13 kWh")).isTrue();
+        assertThat(alice.page.showsText("4 kWh")).isFalse();
+        assertThat(alice.page.showsText("On")).isTrue();
+        assertThat(alice.page.showsText("Off")).isFalse();
+        assertThat(alice.page.showsText("57.0 °C")).isTrue();
+        assertThat(alice.page.showsText("50.0 °C")).isFalse();
+        assertThat(alice.page.menuLabels()).doesNotContain("Today", "On");
+
+        controller.live.set(new Live(Instant.now(), Map.of("temperature.hot_water_target", Double.NaN)));
+        alice.looksAgain();
+        assertThat(alice.page.showsText("57.0 °C")).isFalse();
+        assertThat(alice.page.showsText("50.0 °C")).isFalse();
+
+        controller.live.set(null); // stale: the menus' values again
+        alice.looksAgain();
+        assertThat(alice.page.showsText("4 kWh")).isTrue();
+        assertThat(alice.page.showsText("Off")).isTrue();
+        assertThat(alice.page.showsText("50.0 °C")).isTrue();
+    }
 }

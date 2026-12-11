@@ -87,8 +87,13 @@ final class MenuTour {
     private static final Press SELECT_FAULTS = new Press(21, 74, 146);
     // never tapped: 23 (edit times on the switching-time screen), 3/4/43/44 (room target and mode)
 
-    /** A part of the walk: from the main menu through some value screens back to it. */
-    private record Section(String name, List<Step> steps) {
+    /**
+     * A part of the walk: from the main menu through some value screens back to it. {@code always}: it shows a
+     * measurement the live values lack (heating water S1, both flows, the hot water outlet, the pressure, the fault
+     * pages), so a short walk reads it too. The others hold only settings and values that also come live (compared
+     * offline, last on 2026-12-11), and only a whole walk reads them.
+     */
+    private record Section(String name, boolean always, List<Step> steps) {
     }
 
     /** Reaches the main menu; every walk starts with it. */
@@ -97,26 +102,26 @@ final class MenuTour {
     // titles: the first text of each screen, seen on the controller (values file and tap log, 2026-12-07); the fault
     // pages all start with "System", their label below it tells them apart (recorded 2026-12-09)
     private static final List<Section> SECTIONS = List.of(
-            new Section("Heating", List.of(new Press(MENU_HEATING), new Read("Heating circuit", "Heating circuit"),
+            new Section("Heating", false, List.of(new Press(MENU_HEATING), new Read("Heating circuit", "Heating circuit"),
                     new Press(TO_MENU))),
-            new Section("Hot water", List.of(new Press(MENU_HOT_WATER), new Read("Hot water", "Hot water"),
+            new Section("Hot water", false, List.of(new Press(MENU_HOT_WATER), new Read("Hot water", "Hot water"),
                     new Press(HOT_WATER_PROGRAM), new Read("Hot water program", "Hot water prog."), new Press(NEXT),
                     new Press(NEXT), new Read("Hot water times 1", "Hot water prog."), new Press(TO_MENU))),
-            new Section("Hot water times 2", List.of(new Press(MENU_HOT_WATER), new Press(HOT_WATER_PROGRAM),
+            new Section("Hot water times 2", false, List.of(new Press(MENU_HOT_WATER), new Press(HOT_WATER_PROGRAM),
                     new Press(DOWN), new Press(NEXT), new Press(NEXT), new Read("Hot water times 2", "Hot water prog."),
                     new Press(TO_MENU))),
-            new Section("Circulation", List.of(new Press(MENU_HOT_WATER), new Press(CIRCULATION_PROGRAM),
+            new Section("Circulation", false, List.of(new Press(MENU_HOT_WATER), new Press(CIRCULATION_PROGRAM),
                     new Read("Circulation program", "Circulation prog"), new Press(NEXT), new Press(NEXT),
                     new Read("Circulation times", "Circulation prog"), new Press(TO_MENU))),
-            new Section("Solar", List.of(new Press(MENU_SOLAR), new Read("Solar", "Solar"), new Press(TO_MENU))),
-            new Section("Tank", List.of(new Press(MENU_TANK), new Read("Tank", "Tank"), new Press(MORE),
+            new Section("Solar", false, List.of(new Press(MENU_SOLAR), new Read("Solar", "Solar"), new Press(TO_MENU))),
+            new Section("Tank", true, List.of(new Press(MENU_TANK), new Read("Tank", "Tank"), new Press(MORE),
                     new Press(OPEN), new Read("Tank measurement", "Tank"), new Press(NEXT_PAGE),
                     new Read("Tank measurement 2", "Tank"), new Press(NEXT_PAGE), new Read("Tank measurement 3", "Tank"),
                     new Press(NEXT_PAGE), new Read("Tank measurement 4", "Tank"), new Press(TO_MENU))),
-            new Section("Boiler", List.of(new Press(MENU_BOILER), new Read("Boiler", "Boiler"), new Press(MORE),
+            new Section("Boiler", true, List.of(new Press(MENU_BOILER), new Read("Boiler", "Boiler"), new Press(MORE),
                     new Press(OPEN), new Read("Boiler meter", "Boiler"), new Press(TO_MENU))),
             // last: a fault page that fails never keeps the value sections from being read
-            new Section("Faults", List.of(new Press(MENU_SYSTEM), SELECT_FAULTS, new Press(OPEN),
+            new Section("Faults", true, List.of(new Press(MENU_SYSTEM), SELECT_FAULTS, new Press(OPEN),
                     new Read("Sensor fault", "System", "Sensor fault"), new Press(NEXT_PAGE),
                     new Read("Boiler fault", "System", "Boiler fault"), new Press(NEXT_PAGE),
                     new Read("Solar fault", "System", "Solar fault"), new Press(NEXT_PAGE),
@@ -146,6 +151,7 @@ final class MenuTour {
     static final int LOST_TAP_REPEATS = 2;
 
     private final int first; // the section this walk starts with after the prelude
+    private final boolean whole; // reads every section from first on; a short walk only those marked always
     private int next;
     private String lastScreen = "";
     private String previousScreen = ""; // the screen before lastScreen, to tell what keeps changing
@@ -167,7 +173,13 @@ final class MenuTour {
 
     /** A walk that reads the sections from {@code first} on: those before it were read (or given up) already. */
     MenuTour(Instant now, int first) {
+        this(now, first, true);
+    }
+
+    /** A short walk ({@code whole} false) leaves out the sections whose values the session has without the menus. */
+    MenuTour(Instant now, int first, boolean whole) {
         this.first = first;
+        this.whole = whole;
         changedAt = now;
         stepStarted = now;
     }
@@ -206,6 +218,14 @@ final class MenuTour {
     /** How many sections a whole walk reads. */
     static int sections() {
         return SECTIONS.size();
+    }
+
+    /** The first section from {@code section} on that a walk reads, {@link #sections()} when it reads no more. */
+    static int reads(int section, boolean whole) {
+        while (!whole && section < SECTIONS.size() && !SECTIONS.get(section).always()) {
+            section++;
+        }
+        return section;
     }
 
     /** The name of section {@code section} for the log, such as "Solar". */
@@ -279,11 +299,17 @@ final class MenuTour {
         if (buttons.containsKey(MENU_HEATING)) {
             menuReached = true;
         }
-        if (next == ROUTE.size()) {
-            return new Done();
-        }
         if (next == PRELUDE.size()) {
             next = start(first); // on the main menu: straight to the first section to read
+        }
+        // every section starts and ends on the main menu: a short walk goes on with the next one it reads
+        for (int section = first; !whole && section < SECTIONS.size(); section++) {
+            if (next == start(section)) {
+                next = start(reads(section, false));
+            }
+        }
+        if (next == ROUTE.size()) {
+            return new Done();
         }
         Step step = ROUTE.get(next++);
         stepStarted = now;
