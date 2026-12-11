@@ -4,7 +4,7 @@
 # resources
 
 ## Purpose
-Upstream (beep-projects/SystaPi, GPL-3.0) documentation material: contributor docs, the protocol notes, class diagrams and pictures for upstream's README (`../SYSTAPI.md` here). Nothing in this project's build, tests or app reads these files. The root `AGENTS.md` points to `protocols.md` for upstream's reverse-engineering notes; this project's own findings are in the root `AGENTS.md`.
+Upstream (beep-projects/SystaPi, GPL-3.0) documentation material: contributor docs, the protocol notes, class diagrams and pictures for upstream's README (`../SYSTAPI.md` here). Nothing in this project's build, tests or app reads these files. The root `AGENTS.md` points to `protocols.md` for upstream's reverse-engineering notes; this project's own findings are in the root `AGENTS.md` and in `../docs/status.md`.
 
 ## Key Files
 | File | Description |
