@@ -53,6 +53,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-12 | [Redrawn texts no longer stop a reading](#redrawn-texts-no-longer-stop-a-reading) | done, not yet on the Pi, not seen on the controller |
 | 2026-12-12 | [Out of memory ends the process](#out-of-memory-ends-the-process) | done, not yet on the Pi |
 | 2026-12-12 | [Pages without a browser no longer fill the heap](#pages-without-a-browser-no-longer-fill-the-heap) | done, not yet on the Pi |
+| 2026-12-12 | [Log lines for the stored wish and the cause of control](#log-lines-for-the-stored-wish-and-the-cause-of-control) | done, not yet on the Pi |
 
 ## Open
 
@@ -856,3 +857,12 @@ Done, not yet on the Pi. Verified with browserless tests only.
 - `ScreenView` checks its page every minute (Spring's task scheduler) and closes it when Vaadin's own rule (`VaadinService.isUIActive`, three heartbeat intervals of 30 s) says it is inactive. Closing detaches the page, so its effects stop, its viewer count goes and its edit lock is released as for a closed tab. Tests: `a_page_without_heartbeats_for_over_three_intervals_is_closed_and_frees_the_lock`, `a_page_whose_heartbeats_arrive_stays_open_and_keeps_the_lock`.
 - An orphaned page also counted as a viewer, so readings ran for nobody; closing it ends that too.
 - Open: confirm on the Pi with a histogram after a closed tab. A phone or a background tab that stops its heartbeats for about 1.5 minutes loses its page and reloads on return (Vaadin's session expired notice).
+
+### Log lines for the stored wish and the cause of control
+
+Done, not yet on the Pi. Logging only, no behaviour changed.
+
+- Two bugs need evidence. (a) An admin signs in twice before Take control works. (b) About 2 s after Release control, control is taken again without a click (release 14:25:57, take 14:25:59 on 2026-12-12). Suspected for both: the stored wish `AFTER_LOGIN` (kept in the Vaadin session for 5 min) is acted on by a second page or a second navigation.
+- `ScreenView.beforeEnter` logs one INFO line each time it runs: `beforeEnter: wish=<none|READ|CONTROL> age=<s>s admin=<bool> adminNow=<bool> decided=<what it did>, session=<hash> ui=<id>`.
+- Taking and releasing control now log their cause beside `EditLock`'s own lines: `Control take by the button: ...`, `Control release by the button`, `Control release by the page closing`, `Closing an inactive page`, `Sent to the admin sign-in for <wish>`, and `decided=` above for a wish. `EditLock` already names its expiry cases.
+- `session=` is the hex of `String.hashCode()` of the HTTP session id, never the id. The line "Admin elevation for ..." now ends with `new session <hash>` of the session after `changeSessionId()`, so it can be matched with the page's lines. No email or name was added to any line.

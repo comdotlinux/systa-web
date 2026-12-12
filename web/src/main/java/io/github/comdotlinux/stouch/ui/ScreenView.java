@@ -41,6 +41,8 @@ import io.github.comdotlinux.stouch.ControllerSession.Stop;
 import io.github.comdotlinux.stouch.EditLock;
 import io.github.comdotlinux.stouch.Weather;
 import jakarta.annotation.security.PermitAll;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.io.Serializable;
 import java.time.Duration;
 import java.time.Instant;
@@ -89,6 +91,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     static final String ADMIN_REFUSED = ScreenView.class.getName() + ".adminRefused";
     /** Longer than any admin login takes; an older wish is dropped rather than acting by surprise. */
     private static final Duration LOGIN_WAIT = Duration.ofMinutes(5);
+
+    // not "log": build() has a button of that name. Evidence for who took or released control and why (2026-12-12)
+    private static final Logger LOG = LoggerFactory.getLogger(ScreenView.class);
 
     /** This tab's edit-lock token. Stays on the server. */
     private final String me = UUID.randomUUID().toString();
@@ -143,6 +148,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         whenAttached(ui -> {
             var viewer = session.addViewer();
+            var origin = origin(ui); // kept: the session is gone from the UI when the cleanup runs
             // Vaadin closes a page without heartbeats only while a request of its session runs; a closed tab sends
             // none, so its page stayed and grew with every push until the heap was full (docs/status.md, 2026-12-12)
             var check = scheduler.scheduleAtFixedRate(() -> ui.access(this::closeIfGone), Duration.ofMinutes(1));
@@ -162,6 +168,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
             return () -> {
                 check.cancel(false);
                 viewer.remove();
+                if (me.equals(lock.holder().peek())) {
+                    LOG.info("Control release by the page closing, {}", origin);
+                }
                 lock.release(me); // a closed tab must not keep the lock until it expires
             };
         });
@@ -174,6 +183,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     void closeIfGone() {
         UI ui = getUI().orElse(null);
         if (ui != null && !ui.getSession().getService().isUIActive(ui)) {
+            LOG.info("Closing an inactive page, {}", origin(ui));
             ui.close();
             ui.getSession().removeUI(ui);
         }
@@ -184,16 +194,29 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     public void beforeEnter(BeforeEnterEvent event) {
         // back from the admin login that Read now or Take control started: do it without a second click
         VaadinSession browser = event.getUI().getSession();
+        String wishSeen = "none";
+        String age = "-";
+        String decided = "nothing";
         if (browser.getAttribute(AFTER_LOGIN) instanceof AfterLogin(Wish wish, Instant asked)) {
+            wishSeen = wish.name();
+            age = String.valueOf(Duration.between(asked, Instant.now()).toSeconds());
             browser.setAttribute(AFTER_LOGIN, null); // only once, also when the login was refused
             if (admin && asked.isAfter(Instant.now().minus(LOGIN_WAIT))) {
                 if (wish == Wish.READ) {
+                    decided = "started a reading from the wish";
                     startReading();
                 } else if (!lock.acquire(me)) {
+                    decided = "wish to take control: someone else holds it";
                     Notification.show(getTranslation("notify.taken"));
+                } else {
+                    decided = "took control from the wish";
                 }
+            } else {
+                decided = "dropped the wish: " + (admin ? "older than " + LOGIN_WAIT.toMinutes() + " min" : "not admin");
             }
         }
+        LOG.info("beforeEnter: wish={} age={}s admin={} adminNow={} decided={}, {}", wishSeen, age, admin,
+                EditLock.callerIsAdmin(), decided, origin(event.getUI()));
         if (event.getLocation().getQueryParameters().getSingleParameter("admin").filter("denied"::equals).isPresent()) {
             adminDenied = true;
             browser.setAttribute(ADMIN_REFUSED, true); // see build
@@ -427,11 +450,17 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         var toggle = new Button(editing.map(e -> getTranslation(e ? "lock.release" : "lock.take")));
         toggle.addClickListener(event -> {
             if (me.equals(holder.peek())) {
+                LOG.info("Control release by the button, {}", origin(event.getSource().getUI().orElse(null)));
                 lock.release(me);
             } else if (!EditLock.callerIsAdmin()) {
                 goToAdminLogin(Wish.CONTROL);
-            } else if (!lock.acquire(me)) {
-                Notification.show(getTranslation("notify.taken"));
+            } else {
+                boolean taken = lock.acquire(me);
+                LOG.info("Control take by the button: {}, {}", taken ? "taken" : "someone else holds it",
+                        origin(event.getSource().getUI().orElse(null)));
+                if (!taken) {
+                    Notification.show(getTranslation("notify.taken"));
+                }
             }
         });
         toggle.addClassName("toggle");
@@ -645,6 +674,15 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         dialog.open();
     }
 
+    /** Short session hash and UI id for the log, never the session id itself; "none" where there is none. */
+    private static String origin(UI ui) {
+        if (ui == null || ui.getSession() == null) {
+            return "session=none ui=none";
+        }
+        var http = ui.getSession().getSession();
+        return "session=" + CloudflareAccessFilter.shortId(http == null ? null : http.getId()) + " ui=" + ui.getUIId();
+    }
+
     /** Starts a reading now; says so when one is running or someone has control. */
     private void startReading() {
         if (!session.readNow()) {
@@ -657,6 +695,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
      * /elevate/*, which sends the browser back elevated.
      */
     private void goToAdminLogin(Wish wish) {
+        LOG.info("Sent to the admin sign-in for {} (not admin), {}", wish, origin(UI.getCurrent()));
         VaadinSession.getCurrent().setAttribute(AFTER_LOGIN, new AfterLogin(wish, Instant.now())); // see beforeEnter
         UI.getCurrent().getPage().setLocation("/admin");
     }
