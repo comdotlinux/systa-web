@@ -883,10 +883,10 @@ Done, not yet on the Pi. Tested with bats against fakes only.
 
 ### Waiting page while the app restarts
 
-Done, not deployed. Tested with `node --test` against a stub origin only.
+Deployed 2026-12-12 (`cf deploy`, the owner's go): the public answers are as before (`/` redirects to `/anmelden`, `/anmelden` and `/login` answer 200). Not checked yet: signed-in use through the Worker and the waiting page itself. Tested with `node --test` against a stub origin only.
 
 - While the app restarts (a deploy, a restart by `systa-health`, the out of memory exit), a page load got Cloudflare's 502 page, or error 1033 when cloudflared was down.
-- Custom error pages (Custom Errors) are not on the Free plan (Pro and up; error pages for origin errors Enterprise only, Cloudflare's docs read 2026-12-12). A Worker on a route is on the Free plan.
+- Custom error pages (Custom Errors) are not on the Free plan (Pro and up; error pages for origin errors Enterprise only, Cloudflare's docs read 2026-12-12). A Worker on a route needs neither; the account is on Workers Paid, so no daily request limit applies.
 - New Worker `cloudflare/waiting-page/` (`systa-waiting-page`, route `wds3331.munich-tech.de/*`): it passes every request on unchanged. Only a page load answered with 502, 503, 504, 520-527 or 530, or one that cannot reach the origin, gets a 503 with `Retry-After: 10` and a small English page ("Back in a minute") that reloads itself every 10 s. Vaadin's UIDL, heartbeat, push and WebSocket upgrades are never changed.
 - Access runs before the Worker, so the page only reaches people who passed Access or asked for a public path. That the forwarded request keeps Access's JWT header follows Cloudflare's docs and is checked by the owner's deploy step 4.
 - CI job `waiting-page` runs its tests; Dependabot covers its npm packages with the other Workers.

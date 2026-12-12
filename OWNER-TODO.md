@@ -42,7 +42,7 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
       ("Pruning by hand" in the same file).
 
 6. [ ] **Restart a hung app by itself** (about 5 min on the Pi): install `systa-health` and turn on its timer. It restarts the container when the app has not answered for about 2 minutes. Steps and revert: `deploy/pi/README-container.md`, "Restart when the app hangs".
-7. [ ] **"Back in a minute" page instead of Cloudflare's error page** (about 10 min): deploy the Worker `cloudflare/waiting-page` on the heating page's route and set its failure mode to fail open. Works on the Free plan. Steps, checks and revert: `cloudflare/waiting-page/README.md`, "Deploy (the owner)".
+7. [ ] **"Back in a minute" page instead of Cloudflare's error page**: the Worker `cloudflare/waiting-page` is deployed on the heating page's route (2026-12-12; the account is on Workers Paid, so no failure mode to set). Left: the check in a browser (step 4). Steps, checks and revert: `cloudflare/waiting-page/README.md`, "Deploy (the owner)".
 
 ## Heating history in Grafana Cloud (optional)
 
