@@ -99,36 +99,51 @@ class Dashboard extends Div {
             since = readingSince.get();
             round = live.get();
             fresh = LiveValues.fresh(round);
-            removeAll();
+            var shown = new ArrayList<Component>();
             if (labelsMissing(screens)) {
-                var notice = new Div(VaadinIcon.WARNING.create(), new Span(getTranslation("dashboard.english-labels")));
-                notice.addClassName("notice");
-                add(notice);
+                if (notice == null) {
+                    notice = new Div(VaadinIcon.WARNING.create(), new Span(getTranslation("dashboard.english-labels")));
+                    notice.addClassName("notice");
+                }
+                shown.add(notice);
             }
-            facts.removeAll();
-            controllerFacts(screens).forEach(facts::add);
             Screen home = screens.get("Home");
+            // like the cards: a new live round with the same values must not add nodes to the page
+            var newFactsKey = Arrays.asList(home, liveKey(List.of("Home"), screens));
+            if (!newFactsKey.equals(factsKey)) {
+                factsKey = newFactsKey;
+                facts.removeAll();
+                controllerFacts(screens).forEach(facts::add);
+            }
             factsTip.setText(home == null ? null
                     : readAt(List.of(home)).map(t -> getTranslation("card.read-at", t)).orElse(null));
             // a card is rebuilt only when its own screens changed: the others keep their DOM (and their gauges)
             cached("heating", List.of("Heating circuit", "Home", "Sensor fault"), screens, null,
-                    () -> heating(screens)).ifPresent(this::add);
+                    () -> heating(screens)).ifPresent(shown::add);
             cached("hot-water", List.of("Hot water", "Tank measurement 3", "Tank measurement 4", "Hot water times 1",
                     "Hot water times 2", "Circulation times", "Fault hot water", "Message hot water"), screens, null,
-                    () -> hotWater(screens)).ifPresent(this::add);
-            cached("solar", List.of("Solar", "Solar fault"), screens, null, () -> solar(screens)).ifPresent(this::add);
+                    () -> hotWater(screens)).ifPresent(shown::add);
+            cached("solar", List.of("Solar", "Solar fault"), screens, null, () -> solar(screens)).ifPresent(shown::add);
             cached("tank", List.of("Tank", "Tank measurement", "Tank measurement 2", "Sensor fault"), screens, null,
-                    () -> tank(screens)).ifPresent(this::add);
+                    () -> tank(screens)).ifPresent(shown::add);
             cached("boiler", List.of("Boiler", "Boiler meter", "Boiler fault"), screens, history,
-                    () -> boiler(screens, history)).ifPresent(this::add);
+                    () -> boiler(screens, history)).ifPresent(shown::add);
+            if (!shown.equals(getChildren().toList())) {
+                removeAll();
+                shown.forEach(this::add);
+            }
         });
     }
 
-    /** What a card was built from, and the card. */
-    private record Built(List<Object> inputs, Optional<Component> card) {
+    /** What a card was built from, the card, and its read time, which moves on without a rebuild. */
+    private record Built(List<Object> inputs, Optional<Component> card, boolean shownLive, Span stamp, Tooltip tip) {
     }
 
     private final Map<String, Built> built = new HashMap<>();
+    /** The English labels banner, kept so a new round doesn't replace it. */
+    private Div notice;
+    /** What the controller facts were built from, see {@link #liveKey}. */
+    private List<Object> factsKey;
     /** When the running reading started; set by the effect before it places the cards. */
     private Instant since;
     /** The live values, null while there are none; set by the effect before it places the cards. */
@@ -153,7 +168,7 @@ class Dashboard extends Div {
         var inputs = new ArrayList<Object>();
         names.forEach(n -> inputs.add(screens.get(n)));
         inputs.add(extra);
-        inputs.add(round);
+        inputs.add(liveKey(names, screens));
         var read = names.stream().map(screens::get).filter(Objects::nonNull).toList();
         // read in the running reading: its icon's arrow stops (see styles.css)
         boolean done = since != null && !read.isEmpty()
@@ -161,6 +176,9 @@ class Dashboard extends Div {
         Built old = built.get(key);
         if (old != null && old.inputs().equals(inputs)) {
             old.card().ifPresent(c -> c.getElement().getClassList().set("read", done));
+            if (old.stamp() != null) {
+                stamp(old.stamp(), old.tip(), old.shownLive(), read);
+            }
             return old.card();
         }
         anyLive = false;
@@ -171,18 +189,45 @@ class Dashboard extends Div {
                 && old.inputs().subList(0, inputs.size() - 1).equals(inputs.subList(0, inputs.size() - 1));
         card.ifPresent(c -> c.getElement().getClassList().set("live-update", liveOnly));
         card.ifPresent(c -> c.getElement().getClassList().set("read", done));
-        Optional<String> menusRead = readAt(read);
-        card.ifPresent(c -> (shownLive ? Optional.of(time(round.at())) : menusRead).ifPresent(t -> {
-            var stamp = new Span(t);
+        Span stamp = null;
+        Tooltip tip = null;
+        if (card.isPresent() && (shownLive || readAt(read).isPresent())) {
+            stamp = new Span();
             stamp.addClassName("card-time");
-            String tip = getTranslation("card.read-at", t) + (shownLive && menusRead.isPresent()
-                    ? " · " + getTranslation("card.menus-read", menusRead.get()) : "");
-            Tooltip.forComponent(stamp).setText(tip);
-            stamp.getElement().setAttribute("aria-label", tip);
-            ((Div) c).add(stamp);
-        }));
-        built.put(key, new Built(inputs, card));
+            tip = Tooltip.forComponent(stamp);
+            stamp(stamp, tip, shownLive, read);
+            ((Div) card.get()).add(stamp);
+        }
+        built.put(key, new Built(inputs, card, shownLive, stamp, tip));
         return card;
+    }
+
+    /** A card's read time and its tooltip, set on every round: the live time moves on without rebuilding the card. */
+    private void stamp(Span stamp, Tooltip tip, boolean shownLive, List<Screen> read) {
+        Optional<String> menusRead = readAt(read);
+        String t = shownLive ? time(round.at()) : menusRead.orElseThrow();
+        String text = getTranslation("card.read-at", t) + (shownLive && menusRead.isPresent()
+                ? " · " + getTranslation("card.menus-read", menusRead.get()) : "");
+        stamp.setText(t);
+        tip.setText(text);
+        stamp.getElement().setAttribute("aria-label", text);
+    }
+
+    /**
+     * What the live round changes on a card of these screens: whether it is fresh, its values, and which of the
+     * screens it is newer than (see {@link #live}). Not its time, which is new every minute: that is only the stamp.
+     */
+    private List<Object> liveKey(List<String> names, Map<String, Screen> screens) {
+        if (!fresh) {
+            return List.of();
+        }
+        var key = new ArrayList<Object>();
+        key.add(round.values());
+        for (String name : names) {
+            Screen s = screens.get(name);
+            key.add(s == null || s.readAt() == null || round.at().isAfter(s.readAt()));
+        }
+        return key;
     }
 
     private static final String[] WEEKDAYS = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };

@@ -253,6 +253,37 @@ class DashboardCardsTest extends BrowserlessStoryTest {
     }
 
     @Test
+    void live_rounds_with_the_same_values_add_no_nodes_to_the_page_and_only_its_times_move_on() {
+        Instant read = Instant.now().minus(Duration.ofMinutes(30));
+        controller.values.insertLast(at(HEATING, read));
+        controller.values.insertLast(at(HOME, read));
+        controller.values.insertLast(at(HOT_WATER, read));
+        Map<String, Double> values = Map.of("temperature.room_circuit", 17.6, "temperature.room", 17.7,
+                "temperature.outside", 1.1, "temperature.hot_water", 58.1);
+        Instant first = Instant.now().minus(Duration.ofMinutes(2));
+        controller.live.set(new Live(first, values));
+        var alice = resident();
+        var before = alice.page.nodes();
+
+        // a page no browser shows any more piled up every round's rebuilt cards until the heap was full (2026-12-12)
+        Instant last = first;
+        for (int round = 1; round <= 20; round++) {
+            last = first.plusSeconds(6L * round);
+            controller.live.set(new Live(last, values));
+            alice.looksAgain();
+        }
+
+        assertThat(alice.page.newNodesSince(before)).isZero();
+        assertThat(alice.page.cardTime("heating")).isEqualTo(label(last, EN_DAYS)).isNotEqualTo(label(first, EN_DAYS));
+        assertThat(alice.page.cardTimeTip("hot-water")).isEqualTo("Last read at " + label(last, EN_DAYS)
+                + " · Menus read " + label(read, EN_DAYS));
+        // the asterisks stay on the values that still come from the menus
+        assertThat(alice.page.menuLabels()).containsExactly("target 20.0 °C", "Heating program 1", "target 50.0 °C");
+        assertThat(alice.page.liveTime()).endsWith(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+                .withZone(java.time.ZoneId.systemDefault()).format(last));
+    }
+
+    @Test
     void a_screen_read_after_the_live_values_wins_and_stale_live_values_fall_back_to_the_screens() {
         Instant liveAt = Instant.now().minus(Duration.ofMinutes(1));
         controller.values.insertLast(at(HEATING, Instant.now()));
