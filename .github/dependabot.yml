@@ -19,11 +19,12 @@ updates:
     schedule:
       interval: weekly
 
-  # The two Workers have the same devDependencies: one pull request for both.
+  # The three Workers have the same devDependencies: one pull request for all.
   - package-ecosystem: npm
     directories:
       - /cloudflare/apple-bridge
       - /cloudflare/names-worker
+      - /cloudflare/waiting-page
     schedule:
       interval: weekly
     groups:

@@ -9,7 +9,7 @@ Files that run on the Raspberry Pi (`rpi3h`) in production. Only `pi/` exists.
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
-| `pi/` | Compose file, `systa-deploy` script, its systemd service and timer, install notes and bats tests (see `pi/AGENTS.md`) |
+| `pi/` | Compose file, `systa-deploy` script, the `systa-health` restart check, their systemd services and timers, install notes and bats tests (see `pi/AGENTS.md`) |
 
 ## For AI Agents
 ### Working In This Directory

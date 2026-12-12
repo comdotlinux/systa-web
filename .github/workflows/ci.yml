@@ -154,7 +154,7 @@ jobs:
   # connects to the Pi.
   publish:
     name: publish (image to GHCR, after approval)
-    needs: [changed, web, image, apple-bridge, names-worker, manage-access]
+    needs: [changed, web, image, apple-bridge, names-worker, waiting-page, manage-access]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changed.outputs.new == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
@@ -229,6 +229,26 @@ jobs:
       - name: Test report
         if: ${{ !cancelled() }}
         run: python3 ../../.github/scripts/test-summary.py "names-worker tests" junit.xml >> "$GITHUB_STEP_SUMMARY"
+
+  waiting-page:
+    name: waiting-page (Worker tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cloudflare/waiting-page
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # the tests use only Node built-ins and run the TypeScript directly, so no npm install
+      - run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit.xml
+      - name: Test report
+        if: ${{ !cancelled() }}
+        run: python3 ../../.github/scripts/test-summary.py "waiting-page tests" junit.xml >> "$GITHUB_STEP_SUMMARY"
 
   manage-access:
     name: manage-access (bats tests)

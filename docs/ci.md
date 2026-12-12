@@ -27,7 +27,7 @@ Each rule is also in its section below.
 | Job | What it does | Token can write? |
 |---|---|---|
 | `web` | Gradle build with tests | No |
-| the two Worker test suites | Tests of the Workers | No |
+| the three Worker test suites | Tests of the Workers | No |
 | the bats tests | bats tests; also runs the publish script's tests | No |
 | `image` | Builds the Pi's arm64 image, then Trivy scans it | No |
 | `changed` | After a push to `main`: compares `:main` with this commit's image tag | No |

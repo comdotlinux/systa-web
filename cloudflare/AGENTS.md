@@ -4,7 +4,7 @@
 # cloudflare
 
 ## Purpose
-Everything on the Cloudflare side of the heating page's auth: two Workers (Apple sign-in bridge, names store), notes and saved JSON for the own sign-in page (redirect rules, Access apps, tunnel), the owner's `manage-access.sh` for Access groups and names, and its bats tests. The Java app (`CloudflareAccessFilter`, `Names`) is the other half; its design is in `docs/auth-cloudflare.md`. Cloudflare changes (deploys, Access apps, rules, tunnel config, KV) are made by the owner with the `cf` CLI; this directory only holds code, notes and reverts.
+Everything on the Cloudflare side of the heating page's auth: three Workers (Apple sign-in bridge, names store, waiting page), notes and saved JSON for the own sign-in page (redirect rules, Access apps, tunnel), the owner's `manage-access.sh` for Access groups and names, and its bats tests. The Java app (`CloudflareAccessFilter`, `Names`) is the other half; its design is in `docs/auth-cloudflare.md`. Cloudflare changes (deploys, Access apps, rules, tunnel config, KV) are made by the owner with the `cf` CLI; this directory only holds code, notes and reverts.
 
 ## Key Files
 | File | Description |
@@ -17,6 +17,7 @@ Everything on the Cloudflare side of the heating page's auth: two Workers (Apple
 |-----------|---------|
 | `apple-bridge/` | Worker that lets Access offer Sign in with Apple (see `apple-bridge/AGENTS.md`) |
 | `names-worker/` | Worker that reads and writes one KV namespace of names (see `names-worker/AGENTS.md`) |
+| `waiting-page/` | Worker on the heating page's route: a "back in a minute" page instead of Cloudflare's error page while the app restarts (see `waiting-page/AGENTS.md`) |
 | `login-page/` | Own sign-in page setup: redirect rules, tunnel config, revert steps (see `login-page/AGENTS.md`) |
 | `test/` | bats tests for `manage-access.sh` with a fake `cf` (see `test/AGENTS.md`) |
 
@@ -28,11 +29,11 @@ Everything on the Cloudflare side of the heating page's auth: two Workers (Apple
 - Keep WiFi names, people's names and emails out of these files; tests use `example.com` addresses.
 - A typed name is trimmed, 1-40 code points, and refused when it has control or format characters (`[\p{Cc}\p{Cf}]`). The app (`Names.valid`), the names Worker and `manage-access.sh` share that rule: change them together. The Apple bridge differs: it drops those characters from Apple's first and last name, keeps parts of at most 64 UTF-16 units, and the app cuts a provider name to 40 code points.
 - A new public path needs an Access bypass destination AND the tunnel's public path regex (see `login-page/AGENTS.md`).
-- Both Workers are TypeScript with erasable syntax only, no runtime dependencies, WebCrypto only. Node 26 type stripping runs the tests; do not use Bun.
+- The Workers are TypeScript with erasable syntax only, no runtime dependencies, WebCrypto only. Node 26 type stripping runs the tests; do not use Bun.
 
 ### Testing Requirements
-- Workers: `mise x node@26 -- node --test` in `apple-bridge/` or `names-worker/` (no network, Apple, KV and Access certs are mocked).
-- Script: `bats cloudflare/test/` from the repo root (fake `mise`, nothing reaches Cloudflare; needs `jq` and `column`). Both Worker suites and the bats suite run in CI.
+- Workers: `mise x node@26 -- node --test` in `apple-bridge/`, `names-worker/` or `waiting-page/` (no network, Apple, KV and Access certs are mocked).
+- Script: `bats cloudflare/test/` from the repo root (fake `mise`, nothing reaches Cloudflare; needs `jq` and `column`). The Worker suites and the bats suite run in CI.
 
 ### Common Patterns
 - Owner steps in notes give what was done (date), the check, and a **Revert** line where there is something to undo.

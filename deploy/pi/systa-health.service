@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Restarts the container systa-systa-web-1 when the app has not answered for about 2 minutes. Started by
+# systa-health.timer; install and revert: deploy/pi/README-container.md.
+[Unit]
+Description=systa-web: restart the container when the app does not answer
+After=kiri.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/systa-health
+# shared with systa-deploy: the restarts log and the failure count live beside deploys.log
+StateDirectory=systa-deploy
+# docker restart waits up to 30 s for the old process
+TimeoutStartSec=2min

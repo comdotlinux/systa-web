@@ -9,7 +9,7 @@ GitHub configuration: the CI workflow (build, test, scan, and publish of the Pi'
 ## Key Files
 | File | Description |
 |------|-------------|
-| `dependabot.yml` | Weekly update PRs: Actions (one grouped PR; SHA and `# vX.Y.Z` comment move together), the Gradle catalog and wrapper in `/web`, the two Workers' npm packages (one grouped PR), the base images of `web/Dockerfile.pi` and `web/Dockerfile` (major updates of `eclipse-temurin` ignored) |
+| `dependabot.yml` | Weekly update PRs: Actions (one grouped PR; SHA and `# vX.Y.Z` comment move together), the Gradle catalog and wrapper in `/web`, the three Workers' npm packages (one grouped PR), the base images of `web/Dockerfile.pi` and `web/Dockerfile` (major updates of `eclipse-temurin` ignored) |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -24,7 +24,7 @@ Jobs in `ci.yml`:
 - `image` (on `ubuntu-24.04-arm`): builds `systa-web:ci` from `web/Dockerfile.pi`, Trivy scans it; HIGH or CRITICAL with a fix fails.
 - `changed` (push to `main` only, `packages: read`): tag `tree-<git rev-parse --short=12 HEAD:web>`; `new=false` only when `:main` already has that digest.
 - `publish` (push to `main`, `new` true, needs every other job): environment `pi`, `packages: write`, checks the artifact's SHA-256, rebuilds, runs `publish-image.sh`.
-- `apple-bridge`, `names-worker`: `node --test` with Node 24, no npm install.
+- `apple-bridge`, `names-worker`, `waiting-page`: `node --test` with Node 24, no npm install.
 - `manage-access`: `bats cloudflare/test/ .github/scripts/test/ deploy/pi/test/`.
 
 Files in `scripts/`:
@@ -32,7 +32,7 @@ Files in `scripts/`:
 | File | Description |
 |------|-------------|
 | `scripts/publish-image.sh` | Pushes `systa-web:ci` as `$TAG`, then `:main` last. Stops before any push unless `main` is still `$GITHUB_SHA` (`git ls-remote`), the package is not public (an anonymous `manifest inspect` of `:main` or `:bootstrap` fails), and after the login the package shows `:main` or the owner's `:bootstrap` |
-| `scripts/test-summary.py` | Turns JUnit XML into a Markdown report for `$GITHUB_STEP_SUMMARY` (`test-summary.py "<title>" <xml>...`); used by `web`, both Worker jobs and the bats job |
+| `scripts/test-summary.py` | Turns JUnit XML into a Markdown report for `$GITHUB_STEP_SUMMARY` (`test-summary.py "<title>" <xml>...`); used by `web`, the Worker jobs and the bats job |
 
 ## For AI Agents
 ### Working In This Directory
@@ -56,7 +56,7 @@ Files in `scripts/`:
 
 ## Dependencies
 ### Internal
-- `web/Dockerfile.pi` and `web/` (build), `cloudflare/apple-bridge`, `cloudflare/names-worker`, `cloudflare/test/`, `deploy/pi/test/` (tested here), `/.trivyignore`.
+- `web/Dockerfile.pi` and `web/` (build), `cloudflare/apple-bridge`, `cloudflare/names-worker`, `cloudflare/waiting-page`, `cloudflare/test/`, `deploy/pi/test/` (tested here), `/.trivyignore`.
 
 ### External
 - GitHub Actions (`actions/checkout`, `setup-java`, `setup-node`, `upload-artifact`, `download-artifact`, `gradle/actions/setup-gradle`, `aquasecurity/trivy-action`), GHCR, Dependabot, `bats`, Docker buildx, Python 3.
