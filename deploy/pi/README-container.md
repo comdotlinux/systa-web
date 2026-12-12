@@ -273,10 +273,40 @@ and `image` per running container; Alloy imports it. Alloy itself gets no access
 Revert: put the config's backup back (`/etc/alloy/config.alloy.before-names-2026-12-11` holds the state before),
 `sudo systemctl restart alloy`, `sudo systemctl disable --now systa-container-names.timer`.
 
+## Restart when the app hangs (added 2026-12-12, not yet on rpi3h)
+
+Compose's restart policy acts only when the process ends. When the app hangs with the container still "Up" (out of
+memory on 2026-12-12, an hour offline), nothing restarted it, and Docker does not restart an "unhealthy" container.
+So a root timer on the host asks `http://127.0.0.1:8095/` every 30 seconds. Any HTTP answer counts as alive (403 is the
+normal answer without a Cloudflare identity). After 4 checks in a row without an answer within 10 s (about 2 minutes)
+it runs `docker restart -t 30 systa-systa-web-1` and adds a line to `/var/lib/systa-deploy/restarts.log`. It does
+nothing while a deploy runs (it takes the deploy's lock), in the first 90 s after the container started, while the
+container is stopped (it never starts one) and while the systemd unit `systa-web` is active. The failure count is in
+`/var/lib/systa-deploy/health-fails`. No tool in the image is needed: the host's `curl` reaches the app on the host
+network.
+
+1. `scp deploy/pi/systa-health.sh deploy/pi/systa-health.service deploy/pi/systa-health.timer rpi3h:`
+2. On the Pi:
+
+   ```sh
+   sudo install -m 755 ~/systa-health.sh /usr/local/bin/systa-health
+   sudo install -m 644 ~/systa-health.service ~/systa-health.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl start systa-health.service        # one check by hand: prints nothing while the app answers
+   sudo systemctl enable --now systa-health.timer
+   ```
+
+3. Check: `systemctl list-timers systa-health.timer` shows the next run within 30 s, and
+   `journalctl -u systa-health -n 20` shows no error. A restart prints "restarting systa-systa-web-1" in the journal;
+   `sudo cat /var/lib/systa-deploy/restarts.log` lists them all with their time.
+
+Revert: `sudo systemctl disable --now systa-health.timer`. The script and the unit files may stay.
+
 ## Revert to systemd
 
-First stop the pull deploy, so it never starts the container beside the unit: `sudo systemctl disable --now
-systa-deploy.timer` (if installed). Turn it on again only after the container runs again.
+First stop the pull deploy and the restart check, so neither touches the container beside the unit:
+`sudo systemctl disable --now systa-deploy.timer systa-health.timer` (if installed). Turn them on again only after
+the container runs again.
 
 ```sh
 sudo docker compose -f /opt/systa-web/compose.yml stop systa-web

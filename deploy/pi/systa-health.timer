@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs systa-health.service every 30 seconds; 4 failed checks in a row restart the container.
+[Unit]
+Description=systa-web: check every 30 seconds that the app answers
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=30s
+# the default accuracy is 1 minute, which would stretch the 4 checks to several minutes
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

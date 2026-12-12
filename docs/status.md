@@ -54,6 +54,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-12 | [Out of memory ends the process](#out-of-memory-ends-the-process) | done, not yet on the Pi |
 | 2026-12-12 | [Pages without a browser no longer fill the heap](#pages-without-a-browser-no-longer-fill-the-heap) | done, not yet on the Pi |
 | 2026-12-12 | [Log lines for the stored wish and the cause of control](#log-lines-for-the-stored-wish-and-the-cause-of-control) | done, not yet on the Pi |
+| 2026-12-12 | [Restart when the app hangs](#restart-when-the-app-hangs) | done, not yet on the Pi |
 
 ## Open
 
@@ -866,3 +867,15 @@ Done, not yet on the Pi. Logging only, no behaviour changed.
 - `ScreenView.beforeEnter` logs one INFO line each time it runs: `beforeEnter: wish=<none|READ|CONTROL> age=<s>s admin=<bool> adminNow=<bool> decided=<what it did>, session=<hash> ui=<id>`.
 - Taking and releasing control now log their cause beside `EditLock`'s own lines: `Control take by the button: ...`, `Control release by the button`, `Control release by the page closing`, `Closing an inactive page`, `Sent to the admin sign-in for <wish>`, and `decided=` above for a wish. `EditLock` already names its expiry cases.
 - `session=` is the hex of `String.hashCode()` of the HTTP session id, never the id. The line "Admin elevation for ..." now ends with `new session <hash>` of the session after `changeSessionId()`, so it can be matched with the page's lines. No email or name was added to any line.
+
+### Restart when the app hangs
+
+Done, not yet on the Pi. Tested with bats against fakes only.
+
+- The out of memory in the morning left the container "Up" without a listener for an hour. The JVM now exits on out of memory (entry above), but a hang for another reason would still go unnoticed: compose restarts only a process that ended, and Docker does not restart an "unhealthy" container.
+- `deploy/pi/systa-health.sh`, installed as `/usr/local/bin/systa-health` and started by `systa-health.timer` every 30 s as root, asks `http://127.0.0.1:8095/` from the host. Any HTTP answer is alive (403 is normal without a Cloudflare identity). After 4 checks in a row without an answer within 10 s, about 2 minutes, it runs `docker restart -t 30 systa-systa-web-1` and logs the time in `/var/lib/systa-deploy/restarts.log`.
+- No compose `healthcheck`: it would need a tool in the image and a second piece to act on it, and it changes nothing on its own.
+- It skips while a deploy runs (it takes the deploy's lock, so a deploy never meets a restart), in the first 90 s after the container started (the app needs about 30 s on the Pi), while the container is stopped (it never starts one) and while the systemd unit `systa-web` is active.
+- Read on the Pi (read-only): Kiri's `docker inspect` gives `.State.Running` and `.State.StartedAt`, `docker restart` takes `-t`, and the app answers 403 on `/`.
+- Test: `deploy/pi/test/systa-health.bats`. Install steps and revert: `deploy/pi/README-container.md`, "Restart when the app hangs".
+- A Grafana alert "Heating app is not reporting" is being set up outside this repo.

@@ -54,6 +54,7 @@ The container path runs now. The systemd unit `systa-web` is disabled and stays 
 - The container sets `TZ=Europe/Berlin`, because the dashboard formats times with the system zone.
 - Install and revert: `deploy/pi/README-container.md`.
 - Never run the container and the systemd unit together.
+- A hung app (container "Up", no answer): `systa-health.timer` (root, every 30 s; `deploy/pi/systa-health.sh`) restarts the container after 4 checks in a row without an answer and logs it in `/var/lib/systa-deploy/restarts.log`. Written 2026-12-12, not yet installed.
 
 **Systemd unit `systa-web`** (disabled, the fallback):
 

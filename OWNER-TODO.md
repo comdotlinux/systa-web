@@ -41,6 +41,8 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
    4. Old images are never removed automatically. When the deploy log warns (below 5 GB free), prune by hand
       ("Pruning by hand" in the same file).
 
+6. [ ] **Restart a hung app by itself** (about 5 min on the Pi): install `systa-health` and turn on its timer. It restarts the container when the app has not answered for about 2 minutes. Steps and revert: `deploy/pi/README-container.md`, "Restart when the app hangs".
+
 ## Heating history in Grafana Cloud (optional)
 
 The app can push the heating values to your Grafana Cloud stack every minute.

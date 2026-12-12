@@ -15,17 +15,20 @@ Runs systa-web as a container on `rpi3h` under Kiri's `docker compose`. `systa-d
 | `systa-deploy.timer` | Starts the service 5 min after boot and 5 min after each run ends (up to 30 s random delay) |
 | `systa-container-names.sh` | Installed as `/usr/local/bin/systa-container-names` (root): writes the Alloy module `/etc/alloy/container-names.alloy` with the labels `name` and `image` per running container, matched on the cgroup id, because cAdvisor does not recognise Kiri's cgroup layout. Rewrites the file only when it differs |
 | `systa-container-names.service`, `systa-container-names.timer` | Oneshot and its timer: 1 min after boot and 1 min after each run ends |
+| `systa-health.sh` | Installed as `/usr/local/bin/systa-health` (root). Asks `http://127.0.0.1:8095/` (any HTTP answer is alive, no answer in 10 s a failure); after 4 failures in a row `docker restart -t 30 systa-systa-web-1` and a line in `/var/lib/systa-deploy/restarts.log`. Skips while it cannot take the deploy lock, while unit `systa-web` is active, while the container is not running (never starts it) and in the 90 s after the container started. Count in `health-fails`, written only on a change |
+| `systa-health.service`, `systa-health.timer` | Oneshot (`StateDirectory=systa-deploy`) and its timer: 2 min after boot, then 30 s after each run ends, `AccuracySec=1s` |
 | `README-container.md` | Kiri caveats (group is root-equivalent, no memory limits), one-time install, each deploy, the GHCR pull setup in 4 steps each with its revert (token placed by the owner), manual rollback, pause, image pruning by hand (owner only, never `docker image prune -a`), revert to the systemd unit |
 
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
-| `test/` | `systa-deploy.bats`: tests of `systa-deploy.sh` against fakes; no test reaches a registry, the Pi or the app |
+| `test/` | `systa-deploy.bats`: tests of `systa-deploy.sh` against fakes; `systa-health.bats` and `systa-container-names.bats` make their fakes per test; no test reaches a registry, the Pi or the app |
 | `test/bin/` | Fake `curl`, `df`, `docker`, `sleep`, `systemctl`, put first on PATH (`flock` is the real one); steered by `FAKE_*` variables. An unmocked call exits 99, except `sleep`, which logs and returns at once |
 
 ## For AI Agents
 ### Working In This Directory
-- Never run the container and the systemd unit `systa-web` together. `systa-deploy` enforces this; keep that check.
+- Never run the container and the systemd unit `systa-web` together. `systa-deploy` and `systa-health` enforce this; keep those checks.
+- `systa-health` restarts only that one container and never starts a stopped one: the owner may have stopped it on purpose.
 - The deploy sequence exists once, in `systa-deploy.sh`. `scripts/pi-deploy-image.sh` calls it over ssh; do not copy the logic.
 - Never read, print or log the GHCR login in `/etc/systa-web/ghcr` or the env files under `/etc/systa-web/`; the owner places them. The script must never log in, never print the docker config, never start a missing container and never remove an image (pruning is the owner's, see `README-container.md`).
 - Do not ssh to the Pi or run `systa-deploy` to try a change. A deploy restarts the app and drops the controller connection for several minutes (first start of a new image takes about 4.5 min in Kiri).
