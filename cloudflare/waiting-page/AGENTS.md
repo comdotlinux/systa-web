@@ -34,6 +34,6 @@ Cloudflare Worker `systa-waiting-page` on the route `wds3331.munich-tech.de/*`, 
 - `../../deploy/pi/systa-health.sh` and `systa-deploy` restart the app; this page covers those minutes.
 
 ### External
-- Cloudflare Workers routes (Free plan: 100,000 requests a day per account), Access, Tunnel; dev only: `cf` CLI, Vite, Node 26.
+- Cloudflare Workers routes (this account: Workers Paid, no daily limit; Free would be 100,000 requests a day per account), Access, Tunnel; dev only: `cf` CLI, Vite, Node 26.
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

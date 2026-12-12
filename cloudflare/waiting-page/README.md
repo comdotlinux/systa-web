@@ -30,37 +30,24 @@ checks it.
 
 ## Plan
 
-Custom error pages (Custom Errors) are not on the Free plan; Cloudflare's docs (2026-12) list them for Pro and up, and
-error pages for origin errors for Enterprise only. Workers on a route are on the Free plan: 100,000 requests a day
-for the whole account, which every request to the heating page counts against (a page load, its scripts, the
-heartbeat every 30 s per open tab, each tap). Not measured: one tab open all day sends 2,880 heartbeats, so a
-household stays far below the limit. Set the route's failure mode to
-**fail open** (step 3), so the page keeps working without the Worker if the limit is ever reached.
+Custom error pages (Custom Errors) need a paid zone plan; Cloudflare's docs (2026-12) list them for Pro and up, and
+error pages for origin errors for Enterprise only. A Worker on a route needs neither.
 
-## Files
-
-| Path | What |
-|---|---|
-| `src/index.ts` | the Worker, TypeScript with erasable syntax only (no runtime dependencies) |
-| `cloudflare.config.ts` | `cf` config: Worker `systa-waiting-page`, the route `wds3331.munich-tech.de/*` in zone `munich-tech.de`, `workersDev` off, no bindings |
-| `tsconfig.json`, `vite.config.ts` | as in `../names-worker/` |
-| `test/` | `node --test` suite; the origin is a stub, no network |
-
-## Test
-
-```sh
-mise x node@26 -- node --test
-```
+This account is on the Workers Paid plan (the owner, 2026-12-12). Every request to the heating page counts as a
+Worker request (a page load, its scripts, the heartbeat every 30 s per open tab, each tap); not measured: one tab open
+all day sends 2,880 heartbeats. The paid plan has no daily limit that blocks requests, so the route's request limit
+failure mode has nothing to act on. On the Free plan (100,000 requests a day for the whole account) set it to
+**fail open**, so the page keeps working without the Worker when the limit is reached.
 
 ## Deploy (the owner)
 
-Written 2026-12-12, not deployed yet. From this directory:
+Deployed 2026-12-12 (steps 1 and 2; step 4 is the owner's check in a browser). From this directory:
 
 1. `mise x node@26 -- npm ci`
 2. `mise x node@26 -- npx cf deploy`. This uploads the Worker and adds the route `wds3331.munich-tech.de/*`. No DNS
    record, Access app or tunnel change is needed: the hostname keeps the tunnel as its origin.
-3. Dashboard: Workers & Pages → `systa-waiting-page` → Settings → Domains & Routes → the route → set the request limit
-   failure mode to fail open (proceed to the origin).
+3. Only on the Workers Free plan: Dashboard: Workers & Pages → `systa-waiting-page` → Settings → Domains & Routes →
+   the route → set the request limit failure mode to fail open (proceed to the origin). Not needed on Workers Paid.
 4. Check, phone included: the page loads and shows values, Take control works (it uses the WebSocket), the admin
    login on `/admin` works, and a fresh private window still lands on `/anmelden`. During the next deploy (the app is
    down for about a minute) the page shows "Back in a minute" and comes back by itself.
