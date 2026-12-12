@@ -159,12 +159,16 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
+        // tells why a login had to be repeated (2026-12-12): the browser came back without its session, or with one
+        // that had expired, so the page it returns to knows nothing of the wish to take control
+        String came = request.getRequestedSessionId() == null ? "no session"
+                : request.isRequestedSessionIdValid() ? "its session" : "an expired or unknown session";
         request.getSession(true);
         request.changeSessionId(); // no session fixation into an admin session
         Instant max = Instant.now().plus(ELEVATION_MAX);
         Instant expires = jwt.getExpiresAt() == null || jwt.getExpiresAt().isAfter(max) ? max : jwt.getExpiresAt();
         request.getSession().setAttribute(ELEVATION, new Elevation(email, expires));
-        log.info("Admin elevation for {} until {}", email, expires);
+        log.info("Admin elevation for {} until {}, the browser came with {}", email, expires, came);
         response.sendRedirect(request.getContextPath() + "/");
     }
 

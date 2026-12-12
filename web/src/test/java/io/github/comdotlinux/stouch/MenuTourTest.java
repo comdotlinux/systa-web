@@ -563,6 +563,19 @@ class MenuTourTest {
     }
 
     @Test
+    void the_same_texts_drawn_again_in_another_order_do_not_keep_the_screen_from_settling() {
+        var tour = new MenuTour(now);
+        Action action;
+        int redraws = 0;
+        do {
+            now = now.plus(Duration.ofMillis(250));
+            action = tour.next(HOME, redraws++ % 2 == 0 ? "Home\nClock 12:10" : "Clock 12:10\nHome", now, now);
+        } while (!(action instanceof Tap) && !(action instanceof Abort));
+
+        assertThat(action).isInstanceOf(Tap.class);
+    }
+
+    @Test
     void a_screen_that_does_not_settle_names_the_texts_that_keep_changing() {
         var tour = new MenuTour(now);
         Action action;

@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -269,6 +270,9 @@ final class MenuTour {
     Action next(Map<Integer, Area> buttons, String screen, String texts, Instant now, Instant lastPacket) {
         String title = texts.lines().findFirst().orElse("");
         String label = texts.lines().skip(1).findFirst().orElse("");
+        // the controller draws unchanged texts again (seen 2026-12-09 and 2026-12-11, twice a second), which moves
+        // them in the display's tree and so in the description: the same lines in another order are the same screen
+        screen = screen.lines().sorted().collect(Collectors.joining("\n"));
         if (!screen.equals(lastScreen)) {
             previousScreen = lastScreen;
             lastScreen = screen;
