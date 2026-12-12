@@ -52,6 +52,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-11 | [Container names in Grafana](#container-names-in-grafana) | done on rpi3h 2026-12-11 |
 | 2026-12-12 | [Redrawn texts no longer stop a reading](#redrawn-texts-no-longer-stop-a-reading) | done, not yet on the Pi, not seen on the controller |
 | 2026-12-12 | [Out of memory ends the process](#out-of-memory-ends-the-process) | done, not yet on the Pi |
+| 2026-12-12 | [Pages without a browser no longer fill the heap](#pages-without-a-browser-no-longer-fill-the-heap) | done, not yet on the Pi |
 
 ## Open
 
@@ -843,3 +844,15 @@ Done, not yet on the Pi. The flags were tried on the laptop with a small program
 - `web/Dockerfile.pi` now starts the JVM with `-XX:+ExitOnOutOfMemoryError`, `-XX:+HeapDumpOnOutOfMemoryError` and `-XX:HeapDumpPath=/var/lib/systa-web/heapdumps`: the next time the process exits, compose starts it again, and the dump shows what filled the heap.
 - `HeapDumps.tidy()` runs at each start: it creates the directory, renames a new `java_pid2.hprof` to `heap-<time>.hprof` and deletes the oldest dumps until at most 3 GB are left.
 - A heap dump holds everything the app had in memory, also its secrets and people's names. The dumps stay on the Pi in the app's state directory; never copy one into the repo or attach one to an issue.
+
+### Pages without a browser no longer fill the heap
+
+Done, not yet on the Pi. Verified with browserless tests only.
+
+- Measured on the Pi on 2026-12-12 with class histograms: after the owner's tab had left the page and was later closed, the server still held 1 HTTP session, 1 Vaadin session, 1 push connection, 2 pages (`UI`, `ScreenView`, `Dashboard`). Between 15:31 and 15:36 `StateNode` grew from 18,855 to 20,575, `ListAddChange` from 23,170 to 25,380, `Span` from 7,533 to 8,223, the live heap from 51.5 MB to 54.1 MB: about 370 nodes a minute that were never sent and never freed. That is the night's out of memory (see the entry above).
+- Why they grew: every live round has a new time, and the cards' cache key held the whole round, so all five cards and the controller facts were built again every minute on every page, also on pages no browser received.
+- Why the pages stayed: Vaadin closes a page with missed heartbeats only at the end of a request of its session, and nothing came from the closed tab. Read in Vaadin 25.3.9 (`VaadinService.cleanupSession`, called from `requestEnd` only). Why the 2 minute HTTP session did not expire was not checked; most likely the open push connection kept it.
+- `Dashboard` now keys a card on the live values it shows (fresh or not, the values, and which of its screens the round is newer than), not on the round's time. The card's time and its tooltip are updated in place, the cards and the English labels notice are only placed again when the list changes, and the facts only when the home screen or its live values change. Test: `live_rounds_with_the_same_values_add_no_nodes_to_the_page_and_only_its_times_move_on` (66 new nodes in 20 rounds before, 0 now).
+- `ScreenView` checks its page every minute (Spring's task scheduler) and closes it when Vaadin's own rule (`VaadinService.isUIActive`, three heartbeat intervals of 30 s) says it is inactive. Closing detaches the page, so its effects stop, its viewer count goes and its edit lock is released as for a closed tab. Tests: `a_page_without_heartbeats_for_over_three_intervals_is_closed_and_frees_the_lock`, `a_page_whose_heartbeats_arrive_stays_open_and_keeps_the_lock`.
+- An orphaned page also counted as a viewer, so readings ran for nobody; closing it ends that too.
+- Open: confirm on the Pi with a histogram after a closed tab. A phone or a background tab that stops its heartbeats for about 1.5 minutes loses its page and reloads on return (Vaadin's session expired notice).

@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
 
@@ -118,7 +119,8 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     private Button install;
     private Dialog installDialog;
 
-    ScreenView(ControllerSession session, EditLock lock, Weather weather, AuthenticationContext auth, Names names) {
+    ScreenView(ControllerSession session, EditLock lock, Weather weather, AuthenticationContext auth, Names names,
+            TaskScheduler scheduler) {
         this.session = session;
         this.lock = lock;
         this.weather = weather.now();
@@ -141,6 +143,9 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         whenAttached(ui -> {
             var viewer = session.addViewer();
+            // Vaadin closes a page without heartbeats only while a request of its session runs; a closed tab sends
+            // none, so its page stayed and grew with every push until the heap was full (docs/status.md, 2026-12-12)
+            var check = scheduler.scheduleAtFixedRate(() -> ui.access(this::closeIfGone), Duration.ofMinutes(1));
             // the browser remembers language and theme; German and light until chosen otherwise
             getElement().executeJs(PLATFORM + "return [localStorage.getItem('systa.lang'), "
                     + "localStorage.getItem('systa.theme'), platform, localStorage.getItem('systa.name-asked')]")
@@ -155,10 +160,23 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                         nameAsked(stored[3] != null);
                     });
             return () -> {
+                check.cancel(false);
                 viewer.remove();
                 lock.release(me); // a closed tab must not keep the lock until it expires
             };
         });
+    }
+
+    /**
+     * Closes this page when Vaadin counts it inactive, three heartbeat intervals without one: no browser shows it any
+     * more. Detaching it stops its effects and releases its lock as a closed tab does. Package-private for tests.
+     */
+    void closeIfGone() {
+        UI ui = getUI().orElse(null);
+        if (ui != null && !ui.getSession().getService().isUIActive(ui)) {
+            ui.close();
+            ui.getSession().removeUI(ui);
+        }
     }
 
     /** Cloudflare's admin app sends a refused admin login back here (its deny URL), so the viewer learns why. */

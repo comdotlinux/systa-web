@@ -680,6 +680,33 @@ class ScreenViewTest extends BrowserlessStoryTest {
     }
 
     @Test
+    void a_page_without_heartbeats_for_over_three_intervals_is_closed_and_frees_the_lock() {
+        var alice = resident();
+        alice.takesControl();
+
+        alice.page.lastHeartbeat(4); // the tab was closed; nothing else arrives for its session
+        var view = alice.page.minutePasses();
+
+        assertThat(alice.page.isClosed()).isTrue();
+        assertThat(view.isAttached()).isFalse(); // its effects stop: no more pushes pile up on it
+        assertThat(lock.holder().peek()).isNull();
+    }
+
+    @Test
+    void a_page_whose_heartbeats_arrive_stays_open_and_keeps_the_lock() {
+        var alice = resident();
+        alice.takesControl();
+
+        alice.page.lastHeartbeat(2.5); // late, but within Vaadin's three intervals
+        var view = alice.page.minutePasses();
+
+        assertThat(alice.page.isClosed()).isFalse();
+        assertThat(view.isAttached()).isTrue();
+        assertThat(lock.holder().peek()).isNotNull();
+        assertThat(alice.page.toggleText()).isEqualTo("Release control");
+    }
+
+    @Test
     void only_the_resident_in_control_is_sent_the_live_screen() {
         var alice = resident();
         var bob = resident();

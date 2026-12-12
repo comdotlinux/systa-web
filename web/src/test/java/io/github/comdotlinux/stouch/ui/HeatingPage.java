@@ -6,6 +6,8 @@ import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.icon.SvgIcon;
 import com.vaadin.flow.component.notification.NotificationLocator;
 import com.vaadin.flow.component.notification.NotificationVariant;
+import com.vaadin.flow.internal.StateNode;
+import com.vaadin.flow.internal.change.NodeAttachChange;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -41,6 +43,45 @@ class HeatingPage {
         while (!shown.getAsBoolean() && System.nanoTime() < end) {
             window.runPendingSignalsTasks();
         }
+    }
+
+    /** Every node of the page now, after a push sent what was pending; compare with {@link #newNodesSince} later. */
+    java.util.Set<StateNode> nodes() {
+        var tree = window.getUI().getInternals().getStateTree();
+        tree.collectChanges(change -> {
+        });
+        java.util.Set<StateNode> nodes = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        tree.getRootNode().visitNodeTree(nodes::add);
+        return nodes;
+    }
+
+    /** How many nodes the next push would send that were not on the page before: what an unwatched page piles up. */
+    long newNodesSince(java.util.Set<StateNode> before) {
+        var added = new long[1];
+        window.getUI().getInternals().getStateTree().collectChanges(change -> {
+            if (change instanceof NodeAttachChange && !before.contains(change.getNode())) {
+                added[0]++;
+            }
+        });
+        return added[0];
+    }
+
+    /** The browser's last heartbeat came this many heartbeat intervals ago: a closed tab sends none. */
+    void lastHeartbeat(double intervalsAgo) {
+        var ui = window.getUI();
+        long interval = ui.getSession().getConfiguration().getHeartbeatInterval();
+        ui.getInternals().setLastHeartbeatTimestamp(System.currentTimeMillis() - (long) (intervalsAgo * interval * 1000));
+    }
+
+    /** What the page's own check does every minute; returns the page, which may be closed by it. */
+    ScreenView minutePasses() {
+        var view = (ScreenView) window.getCurrentView();
+        window.getUI().accessSynchronously(view::closeIfGone);
+        return view;
+    }
+
+    boolean isClosed() {
+        return window.getUI().isClosing();
     }
 
     // header
