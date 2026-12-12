@@ -28,6 +28,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class Application implements AppShellConfigurator {
 
     public static void main(String[] args) {
+        HeapDumps.tidy();
         SpringApplication.run(Application.class, args);
     }
 

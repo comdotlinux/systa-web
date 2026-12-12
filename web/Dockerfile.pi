@@ -21,5 +21,11 @@ USER systa:systa
 STOPSIGNAL SIGTERM
 # Same JVM flags as the systemd unit. They stay explicit: the Pi boots with cgroup_disable=memory, so the JVM cannot
 # size its heap from a container memory limit.
+#
+# Out of memory: the JVM would go on with dead threads (2026-12-12: the web server's acceptor died, the container
+# stayed "Up" and the page was offline for an hour). So it writes a heap dump and exits, and compose's restart policy
+# starts it again. HeapDumps (in the app) creates the directory at each start and keeps at most 3 GB of dumps.
 ENTRYPOINT ["java", "-Xmx180m", "-XX:+UseSerialGC", "-Xss512k", "-XX:TieredStopAtLevel=1", \
+    "-XX:+ExitOnOutOfMemoryError", "-XX:+HeapDumpOnOutOfMemoryError", \
+    "-XX:HeapDumpPath=/var/lib/systa-web/heapdumps", \
     "org.springframework.boot.loader.launch.JarLauncher"]
