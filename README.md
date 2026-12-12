@@ -79,7 +79,7 @@ The app runs on a Raspberry Pi as a container (arm64 image from `web/Dockerfile.
 CI (`.github/workflows/ci.yml`) runs on every pull request, every push to `main` and weekly:
 
 - `web`: Gradle build with tests.
-- `apple-bridge`, `names-worker`: the Cloudflare Worker tests.
+- `apple-bridge`, `names-worker`, `waiting-page`: the Cloudflare Worker tests.
 - `manage-access`: the bats tests.
 - `image`: builds the Pi image and scans it with Trivy. A fixable HIGH or CRITICAL finding fails the job.
 - `changed`, `publish`: after a push to `main`, publish the image to a private GHCR package once the owner approves.
