@@ -168,8 +168,14 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
         Instant max = Instant.now().plus(ELEVATION_MAX);
         Instant expires = jwt.getExpiresAt() == null || jwt.getExpiresAt().isAfter(max) ? max : jwt.getExpiresAt();
         request.getSession().setAttribute(ELEVATION, new Elevation(email, expires));
-        log.info("Admin elevation for {} until {}, the browser came with {}", email, expires, came);
+        log.info("Admin elevation for {} until {}, the browser came with {}, new session {}", email, expires, came,
+                shortId(request.getSession().getId()));
         response.sendRedirect(request.getContextPath() + "/");
+    }
+
+    /** A short hash of an HTTP session id for log lines, so they can be matched without writing the id itself. */
+    public static String shortId(String sessionId) {
+        return sessionId == null ? "none" : Integer.toHexString(sessionId.hashCode());
     }
 
     /** True while the session's elevation is for this email and not expired; drops any other elevation. */
