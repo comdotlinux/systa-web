@@ -50,6 +50,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-11 | [Short reading reads only Faults](#short-reading-reads-only-faults) | done, not yet on the Pi |
 | 2026-12-11 | [Metrics through Alloy on the Pi](#metrics-through-alloy-on-the-pi) | done on rpi3h 2026-12-11 |
 | 2026-12-11 | [Container names in Grafana](#container-names-in-grafana) | done on rpi3h 2026-12-11 |
+| 2026-12-12 | [Redrawn texts no longer stop a reading](#redrawn-texts-no-longer-stop-a-reading) | done, not yet on the Pi, not seen on the controller |
 
 ## Open
 
@@ -811,3 +812,23 @@ Done on rpi3h, 2026-12-11, 23:50. Checked in Grafana: both containers arrive wit
 - The file is rewritten only when the containers change; Alloy reloads it by itself. A container whose name or image holds a character outside letters, digits and `_.:/@-` gets no rule.
 - The first version wrote a backslash in the rule's pattern, which `dash` on the Pi printed differently from `bash` on the laptop; Alloy refused the module for about a minute (host metrics and logs went on). The pattern now uses `[.]`.
 - Backup of the config before the change: `/etc/alloy/config.alloy.before-names-2026-12-11`. Install and revert: `deploy/pi/README-container.md`.
+
+## 2026-12-12
+
+### Redrawn texts no longer stop a reading
+
+Done, not yet on the Pi. Not seen on the real controller yet.
+
+- Since 2026-12-11 21:16 every reading stopped with "the screen did not settle", about 2 changes a second and an empty `last change:`. The same happened from 2026-12-09 21:15 for about 25 hours and ended by itself.
+- Cause in the app: the settle check compared `ScreenTexts.describe`, which lists the texts in the display's tree order. A text the controller draws again unchanged is removed and added again, so it moves in that order. The lines were the same, the string was not.
+- `MenuTour.next` now sorts the lines of the description before it compares them. Test: `the_same_texts_drawn_again_in_another_order_do_not_keep_the_screen_from_settling`.
+- Open: why the controller draws again. Either it sends its packets again on a weak link, or something on the screen changes only its colour. The S-Touch traffic on UDP 3477 is not captured, so this was not decided. If packets get lost, a reading can still stop with "the screen did not change after the tap".
+- Ruled out: the font upload (the tour waits for its end), the deploys of that day, the live stream on UDP 7260 (no duplicate frames), the boiler state.
+
+### Elevation log names the browser's session
+
+Done, not yet on the Pi.
+
+- On 2026-12-12 an admin had to press Take control and sign in twice: the log showed two elevations 5 s apart and control only after the second.
+- Best fit, not proven: the elevation and the wish to take control both live in the HTTP session, and the browser came back from the first sign-in without that session (or the session had expired after `server.servlet.session.timeout=2m`).
+- The line "Admin elevation for ... until ..." now ends with what the browser came with: its session, no session, or an expired or unknown session. The next repeated sign-in names the cause. No behaviour changed.
