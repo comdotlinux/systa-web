@@ -288,3 +288,7 @@ journalctl -u systa-web -n 30
 
 With Docker, `stop` alone keeps an `unless-stopped` container down across reboots; Kiri's behaviour is not verified, hence the `update`. The registry may keep
 running. To remove Kiri entirely: `sudo apt remove kiri` (keeps its data).
+
+## Heap dumps
+
+When the app runs out of memory it writes a heap dump to `/var/lib/systa-web/heapdumps/` and exits; compose starts it again. At each start the app keeps at most 3 GB of dumps and deletes the oldest first. A dump holds the app's secrets: leave it on the Pi and read it there, or copy it only to the owner's own machine.

@@ -51,6 +51,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-11 | [Metrics through Alloy on the Pi](#metrics-through-alloy-on-the-pi) | done on rpi3h 2026-12-11 |
 | 2026-12-11 | [Container names in Grafana](#container-names-in-grafana) | done on rpi3h 2026-12-11 |
 | 2026-12-12 | [Redrawn texts no longer stop a reading](#redrawn-texts-no-longer-stop-a-reading) | done, not yet on the Pi, not seen on the controller |
+| 2026-12-12 | [Out of memory ends the process](#out-of-memory-ends-the-process) | done, not yet on the Pi |
 
 ## Open
 
@@ -832,3 +833,13 @@ Done, not yet on the Pi.
 - On 2026-12-12 an admin had to press Take control and sign in twice: the log showed two elevations 5 s apart and control only after the second.
 - Best fit, not proven: the elevation and the wish to take control both live in the HTTP session, and the browser came back from the first sign-in without that session (or the session had expired after `server.servlet.session.timeout=2m`).
 - The line "Admin elevation for ... until ..." now ends with what the browser came with: its session, no session, or an expired or unknown session. The next repeated sign-in names the cause. No behaviour changed.
+
+### Out of memory ends the process
+
+Done, not yet on the Pi. The flags were tried on the laptop with a small program (JDK 25): dump written, process ended.
+
+- 2026-12-12, about 07:59 to 09:03: the page was offline. The app ran out of heap (`-Xmx180m`), the web server's acceptor thread died, the process and the container stayed up, so compose's restart policy never acted. Ended by a `docker restart` by hand.
+- The heap after garbage collection (Grafana, `jvm_memory_used_after_last_gc_bytes`) was flat at 30 MB from 23:45 to about 04:30, jumped to 101 MB before 05:00 and then rose by about 20 MB an hour. No log line at the jump, thread count flat at 27. The cause is open. The metric export ran the whole time, so it is unlikely.
+- `web/Dockerfile.pi` now starts the JVM with `-XX:+ExitOnOutOfMemoryError`, `-XX:+HeapDumpOnOutOfMemoryError` and `-XX:HeapDumpPath=/var/lib/systa-web/heapdumps`: the next time the process exits, compose starts it again, and the dump shows what filled the heap.
+- `HeapDumps.tidy()` runs at each start: it creates the directory, renames a new `java_pid2.hprof` to `heap-<time>.hprof` and deletes the oldest dumps until at most 3 GB are left.
+- A heap dump holds everything the app had in memory, also its secrets and people's names. The dumps stay on the Pi in the app's state directory; never copy one into the repo or attach one to an issue.
