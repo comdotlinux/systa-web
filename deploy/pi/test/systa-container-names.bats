@@ -15,6 +15,7 @@ FAKE
     chmod +x "$BATS_TEST_TMPDIR/bin/docker"
     export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
     OUT="$BATS_TEST_TMPDIR/container-names.alloy"
+    export SYSTA_NAMES_NEW="$BATS_TEST_TMPDIR/names.new" # the default is in /run, which only root can write
 }
 
 @test "writes a name and an image rule per container, and none for a name with a quote" {
