@@ -163,12 +163,14 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
         // that had expired, so the page it returns to knows nothing of the wish to take control
         String came = request.getRequestedSessionId() == null ? "no session"
                 : request.isRequestedSessionIdValid() ? "its session" : "an expired or unknown session";
+        // the id is kept: a late request from the page being left would otherwise get a fresh session whose cookie
+        // replaces the admin one (seen 2026-12-13). Safe, as the elevation is bound to this email and every request
+        // needs that person's valid Access JWT
         request.getSession(true);
-        request.changeSessionId(); // no session fixation into an admin session
         Instant max = Instant.now().plus(ELEVATION_MAX);
         Instant expires = jwt.getExpiresAt() == null || jwt.getExpiresAt().isAfter(max) ? max : jwt.getExpiresAt();
         request.getSession().setAttribute(ELEVATION, new Elevation(email, expires));
-        log.info("Admin elevation for {} until {}, the browser came with {}, new session {}", email, expires, came,
+        log.info("Admin elevation for {} until {}, the browser came with {}, session {}", email, expires, came,
                 shortId(request.getSession().getId()));
         response.sendRedirect(request.getContextPath() + "/");
     }
