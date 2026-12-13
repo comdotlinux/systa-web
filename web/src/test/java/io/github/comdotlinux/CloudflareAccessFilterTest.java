@@ -232,14 +232,16 @@ class CloudflareAccessFilterTest {
     // elevation
 
     @Test
-    void elevate_with_the_admin_jwt_sets_the_flag_and_the_next_viewer_request_is_admin() throws Exception {
+    void elevate_with_the_admin_jwt_sets_the_flag_in_the_same_session_and_the_next_viewer_request_is_admin()
+            throws Exception {
         String before = session.getId();
 
         assertThat(send(request("/elevate", PI, admin("alice@example.com")))).isNull();
 
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getRedirectedUrl()).isEqualTo("/");
-        assertThat(session.getId()).isNotEqualTo(before);
+        // a late request from the page being left still carries this id (2026-12-13)
+        assertThat(session.getId()).isEqualTo(before);
         var elevation = (Elevation) session.getAttribute(CloudflareAccessFilter.ELEVATION);
         assertThat(elevation.email()).isEqualTo("alice@example.com");
         assertThat(elevation.expires()).isBefore(Instant.now().plus(CloudflareAccessFilter.ELEVATION_MAX).plusSeconds(1));

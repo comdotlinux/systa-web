@@ -52,7 +52,7 @@ flowchart TB
 2. Cloudflare's admin app checks the group and the login (15 min), then forwards the request with the admin app's JWT.
 3. The filter handles `GET /elevate` itself, not through a Vaadin route:
    - it requires a valid JWT whose `aud` contains the admin AUD (otherwise 403, no flag)
-   - it calls `changeSessionId()` against session fixation
+   - it keeps the session id: a new id let a late request from the page being left get a fresh session whose cookie replaced the admin one (2026-12-13). The elevation is bound to the email, and every request needs that person's valid Access JWT
    - it stores `Elevation(email, min(JWT exp, now + 15 min))` in the session
    - it answers 302 to `/`
 4. Later requests carry the viewer JWT. ADMIN counts only while the email matches and the elevation hasn't expired. Otherwise the filter drops it.

@@ -136,6 +136,25 @@ class ContainerAccessTest {
     }
 
     @Test
+    void an_admin_sign_in_keeps_the_session_id_the_browser_came_with() throws Exception {
+        var first = get("/elevate", CloudflareTokens.admin("alice@example.com"));
+        assertThat(first.statusCode()).isEqualTo(302);
+        String cookie = first.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/elevate"))
+                .header(CloudflareAccessFilter.HEADER, CloudflareTokens.admin("alice@example.com"))
+                .header("Cookie", cookie).build();
+        HttpResponse<String> again;
+        try (var client = HttpClient.newHttpClient()) {
+            again = client.send(request, HttpResponse.BodyHandlers.ofString());
+        }
+
+        // a new id would let a late request from the page being left replace the admin cookie (2026-12-13)
+        assertThat(again.statusCode()).isEqualTo(302);
+        assertThat(again.headers().allValues("Set-Cookie")).allMatch(c -> c.startsWith(cookie + ";"));
+    }
+
+    @Test
     void loopback_with_a_valid_jwt_gets_through() throws Exception {
         assertThat(get(CloudflareTokens.viewer("bob@example.com"))).isEqualTo(200);
     }

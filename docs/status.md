@@ -891,3 +891,15 @@ Deployed 2026-12-12 (`cf deploy`, the owner's go): the public answers are as bef
 - Access runs before the Worker, so the page only reaches people who passed Access or asked for a public path. That the forwarded request keeps Access's JWT header follows Cloudflare's docs and is checked by the owner's deploy step 4.
 - CI job `waiting-page` runs its tests; Dependabot covers its npm packages with the other Workers.
 - Open: the owner's deploy (`cloudflare/waiting-page/README.md`) and a look at the page during the next restart.
+
+## 2026-12-13
+
+### Admin sign-in keeps the session id
+
+Done, not yet on the Pi.
+
+- In the Pi's log at 02:06 an admin signed in through `/elevate/google`. The filter accepted it, stored the elevation and redirected to `/`. 1.1 s later the page loaded with a third, fresh HTTP session without the elevation or the stored wish, so the person was a viewer again and had to sign in a second time.
+- Likely cause, not proven: `changeSessionId()` on the elevation made the old id invalid. A late request from the page being left (its closing beacon or a heartbeat) still carried the old id, got a fresh session, and that session's cookie replaced the admin one in the browser. It fits that this happens after a fast sign-in (Google, 1.7 s) and not after a slow one (Apple, 15 s).
+- Fix: the filter no longer calls `changeSessionId()` on an elevation, so the id stays the same. This is safe because the elevation is bound to the email and every request needs that person's valid Access JWT; an elevation for one email never makes another email admin in the same session. The log line now ends with `session <hash>` instead of `new session <hash>`.
+- Tests: `elevate_with_the_admin_jwt_sets_the_flag_in_the_same_session_and_the_next_viewer_request_is_admin` (same id, elevation in that session), `an_admin_sign_in_keeps_the_session_id_the_browser_came_with` (real container: no new session cookie), and the existing `the_flag_does_not_count_for_another_email_and_is_dropped`.
+- Open: watch the log for a double sign-in after the deploy.
