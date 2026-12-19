@@ -246,7 +246,7 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.menuLabels()).containsExactly("Heating program 1", "target 50.0 °C");
         assertThat(alice.page.showsMenuNote()).isTrue();
         assertThat(alice.page.showsText("* not live, from the menus; so are fault badges and starts per day and week.")).isTrue();
-        assertThat(alice.page.showsText("Most values are live, updated every minute. Fault pages are read every 2 hours, the other menus at least once a day.")).isTrue();
+        assertThat(alice.page.showsText("Most values are live, updated every minute. Fault pages are read every 2 hours, the other menus at least every 3 days.")).isTrue();
         assertThat(alice.page.liveTime()).isEqualTo("Live values "
                 + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
                         .format(liveAt));
@@ -564,6 +564,33 @@ class DashboardCardsTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.faultBadges("boiler")).containsExactly("Fault E12");
         assertThat(alice.page.faultBadges("solar")).containsExactly("No fault");
+    }
+
+    @Test
+    void a_fresh_live_boiler_fault_wins_over_the_fault_page_and_keeps_its_text() {
+        everyCardWithFaults("--", "E12", "--", "--", "--");
+        controller.live.set(new Live(Instant.now(), Map.of("fault.boiler", 0.0)));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.faultBadges("boiler")).containsExactly("Keine Störung");
+        assertThat(alice.page.warnsOfAFault("boiler")).isFalse();
+
+        controller.live.set(new Live(Instant.now(), Map.of("fault.boiler", 1.0)));
+        assertThat(alice.page.faultBadges("boiler")).containsExactly("Störung E12");
+
+        controller.live.set(null); // stale: the fault page counts
+        assertThat(alice.page.faultBadges("boiler")).containsExactly("Störung E12");
+    }
+
+    @Test
+    void a_live_boiler_fault_the_fault_page_did_not_show_warns_without_a_text() {
+        everyCardWithFaults("--", "----", "--", "--", "--");
+        controller.live.set(new Live(Instant.now(), Map.of("fault.boiler", 1.0)));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.faultBadges("boiler")).containsExactly("Störung");
+        assertThat(alice.page.warnsOfAFault("boiler")).isTrue();
+        assertThat(alice.page.faultBadges("solar")).containsExactly("Keine Störung"); // only the boiler is live
     }
 
     @Test

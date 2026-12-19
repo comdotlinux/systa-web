@@ -764,7 +764,7 @@ class ControllerSessionTest {
     static final String SHORT = "Reading the values from the menus, only the screens with values that do not come live";
 
     @Test
-    void a_run_with_fresh_live_values_is_short_and_a_whole_one_follows_control_and_comes_once_a_day() {
+    void a_run_with_fresh_live_values_is_short_and_a_whole_one_follows_control_and_comes_every_3_days() {
         var s = readSession(Duration.ofHours(2)); // its whole run was 3 h ago
         var now = Instant.now();
         s.live(liveAt(now));
@@ -787,7 +787,39 @@ class ControllerSessionTest {
         assertThat(lastEvent(s)).endsWith(SHORT);
         s.endTour(afterControl.plus(Duration.ofHours(2)).plusSeconds(40), null, null);
 
-        s.startTour(afterControl.plus(Duration.ofHours(25))); // a day after the whole run
+        s.startTour(afterControl.plus(Duration.ofHours(25))); // a day after the whole run: still short
+        assertThat(lastEvent(s)).endsWith(SHORT);
+        s.endTour(afterControl.plus(Duration.ofHours(25)).plusSeconds(40), null, null);
+
+        s.startTour(afterControl.plus(Duration.ofHours(71)));
+        assertThat(lastEvent(s)).endsWith(SHORT);
+        s.endTour(afterControl.plus(Duration.ofHours(71)).plusSeconds(40), null, null);
+
+        s.startTour(afterControl.plus(ControllerSession.WHOLE_EVERY)); // 72 h after the whole run
+        assertThat(lastEvent(s)).endsWith("Reading the values from the menus");
+    }
+
+    @Test
+    void within_72_h_of_the_whole_run_read_now_makes_the_run_whole() throws InterruptedException {
+        sharedLock = new EditLock();
+        var s = new ControllerSession(sharedLock, "", Duration.ofHours(2), Duration.ofMinutes(2), "",
+                new SimpleMeterRegistry());
+        var now = Instant.now();
+        s.live(liveAt(now));
+        s.startTour(now); // whole: the first run after a start
+        s.endTour(now.plusSeconds(80), null, null);
+
+        var later = now.plus(Duration.ofHours(48));
+        s.startTour(later);
+        assertThat(lastEvent(s)).endsWith(SHORT);
+        s.endTour(later.plusSeconds(40), null, null);
+
+        EditLockTest.callerHasRoles("ROLE_ADMIN");
+        assertThat(s.readNow()).isTrue();
+        for (int i = 0; i < 40 && s.phaseAt(later.plusSeconds(60)) != Phase.CONNECTING; i++) {
+            Thread.sleep(50); // readNow sets its flag on the session's worker thread
+        }
+        s.startTour(later.plusSeconds(60));
         assertThat(lastEvent(s)).endsWith("Reading the values from the menus");
     }
 
@@ -908,7 +940,7 @@ class ControllerSessionTest {
     }
 
     @Test
-    void after_a_restart_the_run_is_short_while_the_whole_run_is_under_a_day_old_and_whole_after(@TempDir Path dir) {
+    void after_a_restart_the_run_is_short_while_the_whole_run_is_under_3_days_old_and_whole_after(@TempDir Path dir) {
         String values = dir.resolve("values.json").toString();
         wholeRunOn(values, new EditLock());
 
@@ -917,9 +949,14 @@ class ControllerSessionTest {
         s.startTour(soon);
         assertThat(lastEvent(s)).endsWith(SHORT);
 
-        var aDayLater = READ.plus(ControllerSession.WHOLE_EVERY);
-        var late = restarted(values, aDayLater);
-        late.startTour(aDayLater);
+        var twoDaysLater = READ.plus(Duration.ofHours(48));
+        var still = restarted(values, twoDaysLater);
+        still.startTour(twoDaysLater);
+        assertThat(lastEvent(still)).endsWith(SHORT);
+
+        var threeDaysLater = READ.plus(ControllerSession.WHOLE_EVERY);
+        var late = restarted(values, threeDaysLater);
+        late.startTour(threeDaysLater);
         assertThat(lastEvent(late)).endsWith("Reading the values from the menus");
     }
 

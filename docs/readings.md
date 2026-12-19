@@ -13,13 +13,13 @@ Moved here from the root `AGENTS.md` on 2026-12-11, restructured on 2026-12-11, 
 
 | Trigger | Delay | Condition |
 |---|---|---|
-| Schedule, every 2 h (`stouch.tour-every`) | 2 min countdown with a page open; at once with no page open | Runs also with nobody watching |
+| Schedule, every 12 h (`stouch.tour-every`) | 2 min countdown with a page open; at once with no page open | Runs also with nobody watching |
 | Read now | No delay | |
 | Opening a page | The same 2 min countdown | The newest values are older than 5 min (`stouch.live-stale-for`), and the rules below |
 
 ### The schedule
 
-- `stouch.tour-every`: 12 readings a day since 2026-12-09, before that 4 a day.
+- `stouch.tour-every`: 2 readings a day since 2026-12-19, 12 a day from 2026-12-09, before that 4 a day.
 - The countdown is `stouch.read-delay`.
 - During the countdown the status line shows "Reading the values in 1m 59s", from `ControllerSession.readsIn`.
 - The countdown is hidden while someone has control, so an admin can Take control first.
@@ -61,17 +61,17 @@ Since 2026-12-11 most runs are short. Since the evening of 2026-12-11 a short ru
 | Boiler | No |
 | Faults | Yes |
 
-- Faults is read every 2 h: its pages are the only section the live values lack entirely.
+- Faults is read every 12 h: the live values lack its pages, except the boiler fault (live since 2026-12-19, see below).
 - Four others hold only settings and values that also come live.
-- Tank and Boiler have values the live stream lacks (heating water S1, the hot water outlet TWW, both flows; the boiler pressure), but only a whole run reads them. The owner's decisions, 2026-12-11: once a day is enough for them.
+- Tank and Boiler have values the live stream lacks (heating water S1, the hot water outlet TWW, both flows; the boiler pressure), but only a whole run reads them. The owner's decisions, 2026-12-11: once a day is enough for them; 2026-12-19: every 3 days.
 - Their cards keep the time of the whole run that read them (the card's tooltip, "Menus read ..."), and their values keep the "*" while live values are fresh.
 
 A whole run of all 8 comes:
 
 - after someone had control (settings change only there);
-- once a day (`ControllerSession.WHOLE_EVERY`);
+- every 3 days (`ControllerSession.WHOLE_EVERY`, 72 h). It starts only in a schedule slot, so up to 12 h late;
 - on Read now;
-- whenever the live values are missing;
+- whenever the live values are missing: then every 12 h slot is whole;
 - when the app has never read everything.
 
 Not after a start: the start of the last complete whole run and the time someone last had control are kept in the values file.
@@ -148,12 +148,14 @@ What a short run leaves:
 - Each card has its fault pages as small badges in the title row, between the title and the read time:
   - "No fault" muted;
   - a fault red, with the value as sent.
+- The boiler's badge follows the live boiler fault while it is fresh and newer than the page: block `0c 02`, offset 22, 0xffff for none. The live code tells only whether there is a fault; the badge keeps the page's text.
 - A card's icon arrow stops once all its screens are newer than the reading's start (`ControllerSession.readingSince`, class `read`).
 
 ## Metrics and OTLP export
 
 - The reading's numbers (`stouch/HeatingValues`, the dashboard's label helpers) are also Micrometer gauges `systa.*`.
 - The fault pages are `systa.fault{area=sensor|boiler|solar|hot_water|hot_water_message}`: 1 fault, 0 none.
+- `systa.fault{area=boiler}` takes the live value while it is fresh, like the other live keys.
 - A fault gauge is not registered before the first complete reading with it.
 - The gauges are pushed over OTLP every minute, only when `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true` and `MANAGEMENT_OTLP_METRICS_EXPORT_URL` are set.
 - Off by default. No actuator endpoints.

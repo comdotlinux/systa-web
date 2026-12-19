@@ -17,6 +17,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
@@ -51,6 +53,8 @@ public class LiveValues {
     /** How long the first round after a (re)start gathers its blocks before it is published. */
     private static final Duration GATHER = Duration.ofSeconds(10);
     private static final Duration FRAMES_KEPT = Duration.ofDays(7);
+    /** Outside a tour each block goes to the frames file at most this often. */
+    private static final Duration FRAME_EVERY = Duration.ofMinutes(1);
 
     /** The controller's address and UDP password. Never log the password: this toString leaves it out. */
     record Target(InetSocketAddress address, String password) {
@@ -60,7 +64,7 @@ public class LiveValues {
         }
     }
 
-    /** One line of {@code live-frames.jsonl}: a monitoring frame received while a tour ran, for decoding offline. */
+    /** One line of {@code live-frames.jsonl}: a monitoring frame, for decoding offline. */
     record Frame(Instant at, String hex) {
     }
 
@@ -79,7 +83,8 @@ public class LiveValues {
     private volatile boolean stopping;
     private volatile DatagramSocket socket;
     private Thread loop;
-    private Instant prunedFor; // the tour whose first frame pruned the frames file; loop thread only
+    private LocalDate prunedOn; // the day whose first frame pruned the frames file; loop thread only
+    private final Map<String, Instant> blockLogged = new HashMap<>(); // when each block was last logged; loop thread
 
     @Autowired
     public LiveValues(ControllerSession session, @Value("${stouch.live:true}") boolean enabled,
@@ -247,27 +252,35 @@ public class LiveValues {
     }
 
     /**
-     * Appends a monitoring frame to {@code live-frames.jsonl} while a tour runs, to match it with the tour's screens
-     * offline; the controller's frames never hold the password. Lines older than a week are dropped at each tour's
-     * first frame. Nothing without a values file.
+     * Appends a monitoring frame to {@code live-frames.jsonl}, to match it with the menus offline: every frame while a
+     * tour runs, else at most one per block ({@code [dev] [blk]}) a minute. The controller's frames never hold the
+     * password; requests are never logged. Lines older than a week are dropped at each day's first frame. Nothing
+     * without a values file. Package-private for tests.
      */
-    private void logFrame(Instant now, DatagramPacket packet) {
-        Instant since = readingSince.peek();
-        if (framesFile == null || since == null) {
+    void logFrame(Instant now, DatagramPacket packet) {
+        if (framesFile == null) {
+            return;
+        }
+        String block = packet.getLength() < 8 ? "" : HexFormat.of().formatHex(packet.getData(), packet.getOffset() + 6,
+                packet.getOffset() + 8);
+        Instant last = blockLogged.get(block);
+        if (readingSince.peek() == null && last != null && now.isBefore(last.plus(FRAME_EVERY))) {
             return;
         }
         try {
-            if (!since.equals(prunedFor)) {
+            LocalDate today = LocalDate.ofInstant(now, ZoneId.systemDefault());
+            if (!today.equals(prunedOn)) {
                 if (Files.exists(framesFile)) {
                     Instant oldest = now.minus(FRAMES_KEPT);
                     Files.write(framesFile,
                             Files.readAllLines(framesFile).stream().filter(line -> newer(line, oldest)).toList());
                 }
-                prunedFor = since; // only once the rewrite worked: else the next frame tries again
+                prunedOn = today; // only once the rewrite worked: else the next frame tries again
             }
             String hex = HexFormat.of().formatHex(packet.getData(), packet.getOffset(), packet.getLength());
             Files.writeString(framesFile, json.writeValueAsString(new Frame(now, hex)) + "\n",
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            blockLogged.put(block, now);
         } catch (IOException | RuntimeException e) {
             log.warn("Could not log the frame to {}: {}", framesFile, e.toString());
         }

@@ -238,11 +238,12 @@ public class ControllerSession {
     private boolean runSkippedSome;
     // A short run reads only the sections with a measurement the live values lack (MenuTour.reads): 9 taps, not 40.
     // A whole run is due when none ever completed, after someone had control (settings change only there: no wall
-    // panel, and the official app cannot reach the controller), once a day, on Read now, and without fresh live
-    // values. wholeAt and controlAt are kept in the values file, so a restart alone causes none.
-    // shortcut: when the live values stop between two runs, the screens a short run left out show values up to a
-    // day old until the next run, which is whole; shorten WHOLE_EVERY if that ever matters.
-    static final Duration WHOLE_EVERY = Duration.ofHours(24);
+    // panel, and the official app cannot reach the controller), every 3 days, on Read now, and without fresh live
+    // values. A run starts only in a tour slot, so the 3-day whole run can come up to stouch.tour-every late.
+    // wholeAt and controlAt are kept in the values file, so a restart alone causes none.
+    // shortcut: when the live values stop between two runs, the screens a short run left out show values up to 3
+    // days old until the next run, which is whole; shorten WHOLE_EVERY if that ever matters.
+    static final Duration WHOLE_EVERY = Duration.ofHours(72);
     private boolean runWhole = true; // the open run reads every section
     private Instant wholeAt; // when the last complete whole run started; null before the first: one is due
     private Instant controlAt; // when someone last had control: a whole run that started before it does not count
@@ -275,7 +276,7 @@ public class ControllerSession {
 
     @Autowired
     public ControllerSession(EditLock lock, @Value("${stouch.record-dir:}") String recordDir,
-            @Value("${stouch.tour-every:2h}") Duration tourEvery, @Value("${stouch.read-delay:2m}") Duration readDelay,
+            @Value("${stouch.tour-every:12h}") Duration tourEvery, @Value("${stouch.read-delay:2m}") Duration readDelay,
             @Value("${stouch.live-stale-for:5m}") Duration liveStaleFor, @Value("${stouch.live:true}") boolean live,
             @Value("${stouch.values-file:}") String valuesFile, MeterRegistry registry) {
         this.lock = lock;
