@@ -1,7 +1,8 @@
 # Runtime-only image for the Raspberry Pi (rpi3h, arm64). Nothing is compiled here: scripts/pi-deploy-image.sh builds
 # the jar on the laptop, extracts its layers into web/build/layers-<n>/ and uses that directory as the build context:
 #
-#   docker buildx build --platform linux/arm64 -f web/Dockerfile.pi -t systa-web:<tag> --load web/build/layers-<n>
+#   docker buildx build --platform linux/arm64 --build-arg GIT_COMMIT=<sha> -f web/Dockerfile.pi -t systa-web:<tag> \
+#       --load web/build/layers-<n>
 #
 # One COPY per Spring Boot layer, least changing first: a code-only change rebuilds and pushes only the last layer.
 #
@@ -19,6 +20,13 @@ COPY spring-boot-loader/ ./
 COPY snapshot-dependencies/ ./
 COPY application/ ./
 USER systa:systa
+# The commit the image was built from, set by CI and scripts/pi-deploy-image.sh. Without it the revision label was the
+# base image's (Red Hat's UBI commit). The app reports GIT_COMMIT as the OTLP resource attribute service.version.
+# Late in the file, so a new commit does not rebuild the COPY layers.
+ARG GIT_COMMIT=unknown
+ENV GIT_COMMIT=$GIT_COMMIT
+LABEL org.opencontainers.image.revision=$GIT_COMMIT \
+      org.opencontainers.image.source=https://github.com/comdotlinux/systa-web
 STOPSIGNAL SIGTERM
 # Same JVM flags as the systemd unit. They stay explicit: the Pi boots with cgroup_disable=memory, so the JVM cannot
 # size its heap from a container memory limit.

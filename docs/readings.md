@@ -170,6 +170,7 @@ What a short run leaves:
 - On the Pi the variables come from `/etc/systa-web/grafana.env` (see `OWNER-TODO.md`), which since 2026-12-11 holds only the first two lines, no secret.
 - Alloy receives them with `otelcol.receiver.otlp` on `127.0.0.1:4318` and passes the metrics through `otelcol.exporter.prometheus` to its existing `prometheus.remote_write`.
 - The series arrive with `job="systa-web"`.
+- Resource attribute `service.version` is the git commit of the image (`GIT_COMMIT`, `docs/ci.md`), `unknown` outside an image. Grafana shows it as label `service_version` on `target_info{job="systa-web"}` (since 2026-12-20).
 - Cost of that route: the metrics depend on Alloy running.
 
 ## The weather

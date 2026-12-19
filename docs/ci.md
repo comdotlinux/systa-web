@@ -81,6 +81,18 @@ Since 2026-12-10. Since 2026-12-11 the Pi installs each new `:main` within about
 7. `.github/scripts/publish-image.sh` pushes the image to the private package `ghcr.io/comdotlinux/systa-web` as `tree-<hash>`.
 8. It moves `:main` last.
 
+### The commit in the image
+
+Since 2026-12-20.
+
+- Both builds (`image` and `publish`) pass `--build-arg GIT_COMMIT="$GITHUB_SHA"`; the two commands stay identical.
+- `web/Dockerfile.pi` sets the labels `org.opencontainers.image.revision` (the commit) and `org.opencontainers.image.source`.
+- Reason: before, the revision label was inherited from the base image, Red Hat's UBI commit, not ours.
+- The image also has `ENV GIT_COMMIT`. The app sends it to Grafana as the OTLP resource attribute `service.version` (`docs/readings.md`).
+- The publish is skipped when `web/` is unchanged (tag `tree-<hash>`). Then `:main` stays the older image, and its commit names the run that last published it, not the newest commit on `main`.
+- `scripts/pi-deploy-image.sh` passes `git rev-parse HEAD`, with `-dirty` when tracked files have uncommitted changes.
+- Without the build arg the value is `unknown`.
+
 About `publish`:
 
 - It is the only job whose token can write (packages only).

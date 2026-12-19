@@ -94,7 +94,7 @@ jobs:
         run: |
           mkdir web/build/layers
           tar -C web/build/layers -xf web/build/layers.tar
-          docker buildx build --platform linux/arm64 --provenance=false -f web/Dockerfile.pi -t systa-web:ci --load web/build/layers
+          docker buildx build --platform linux/arm64 --provenance=false --build-arg GIT_COMMIT="$GITHUB_SHA" -f web/Dockerfile.pi -t systa-web:ci --load web/build/layers
       # The scanner's version is the action's default, so it moves with the action's SHA.
       - name: Scan the image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -182,7 +182,7 @@ jobs:
         run: |
           mkdir web/build/layers
           tar -C web/build/layers -xf web/build/layers.tar
-          docker buildx build --platform linux/arm64 --provenance=false -f web/Dockerfile.pi -t systa-web:ci --load web/build/layers
+          docker buildx build --platform linux/arm64 --provenance=false --build-arg GIT_COMMIT="$GITHUB_SHA" -f web/Dockerfile.pi -t systa-web:ci --load web/build/layers
       # stops unless this is still main's newest commit and the package exists and is private
       - name: Push the image
         env:

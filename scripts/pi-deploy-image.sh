@@ -24,14 +24,15 @@ repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$repo"
 
 tag="git-$(git rev-parse --short HEAD)"
-[[ -n $(git status --porcelain --untracked-files=no) ]] && tag+="-dirty"
+commit=$(git rev-parse HEAD)
+[[ -n $(git status --porcelain --untracked-files=no) ]] && tag+="-dirty" && commit+="-dirty"
 layers="build/layers-$tag-$(date +%Y%m%d-%H%M%S)"
 image="localhost:$LOCAL_PORT/systa-web:$tag"
 
 echo "== build $tag"
 (cd web && ./gradlew build && java -Djarmode=tools -jar build/libs/systa-web-1.0-SNAPSHOT.jar \
     extract --layers --launcher --destination "$layers")
-docker buildx build --platform linux/arm64 --provenance=false -f web/Dockerfile.pi -t "$image" --load "web/$layers"
+docker buildx build --platform linux/arm64 --provenance=false --build-arg GIT_COMMIT="$commit" -f web/Dockerfile.pi -t "$image" --load "web/$layers"
 
 echo "== push $image through the tunnel to $PI"
 ssh -N -o ExitOnForwardFailure=yes -L "$LOCAL_PORT:127.0.0.1:5000" "$PI" &
