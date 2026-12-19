@@ -72,7 +72,9 @@ final class ServiceFrames {
      * blocks not decoded yet. Only the fields verified against the menu tour are read: on 2026-12-09, and on 2026-12-11
      * the drinking water S2 temperature and the tank target in block {@code 14 01}, matched offline against 12 complete
      * menu readings, then the hot water target, the boiler status and solar today against 15 readings and the Pi's
-     * capture of the stream (2026-12-09 to 2026-12-11). The offsets count from the data after {@code [dev] [blk]}.
+     * capture of the stream (2026-12-09 to 2026-12-11). The boiler fault in block {@code 0c 02} (offset 22, 0xffff
+     * for none, as mpetereit documents it) was 0xffff in 197 of 197 frames from 2026-12-12 to 2026-12-19 while the
+     * menus showed no boiler fault. The offsets count from the data after {@code [dev] [blk]}.
      */
     static Map<String, Double> parse(byte[] reply, int length) {
         var values = new LinkedHashMap<String, Double>();
@@ -108,6 +110,8 @@ final class ServiceFrames {
                 values.put("boiler.on", (data.get(12) & 0x02) != 0 ? 1.0 : 0.0);
                 values.put("boiler.operating.hours", (double) Integer.toUnsignedLong(data.getInt(14)));
                 values.put("boiler.starts", (double) Integer.toUnsignedLong(data.getInt(18)));
+                // the boiler's fault code, 0xffff without one
+                values.put("fault.boiler", Short.toUnsignedInt(data.getShort(22)) == 0xffff ? 0.0 : 1.0);
             }
             case "2401/3e" -> { // the solar block is little endian
                 data.order(ByteOrder.LITTLE_ENDIAN);

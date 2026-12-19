@@ -69,7 +69,15 @@ class ServiceFramesTest {
     void block_0c02_holds_the_targets_and_the_boiler_counters() {
         assertThat(parse(BLOCK_0C02)).containsOnly(entry("temperature.room_target", 15.0),
                 entry("temperature.buffer_target", 50.5), entry("boiler.operating.hours", 15987.0),
-                entry("boiler.starts", 21480.0), entry("temperature.hot_water_target", 54.0), entry("boiler.on", 0.0));
+                entry("boiler.starts", 21480.0), entry("temperature.hot_water_target", 54.0), entry("boiler.on", 0.0),
+                entry("fault.boiler", 0.0));
+    }
+
+    @Test
+    void the_boiler_fault_at_22_is_none_for_ffff_and_a_fault_for_any_other_code() {
+        byte[] fault = patched(bytes(BLOCK_0C02), 22, 0x00, 0x0c); // ff ff in the recorded block
+        assertThat(ServiceFrames.valid(fault, fault.length)).isTrue();
+        assertThat(ServiceFrames.parse(fault, fault.length)).contains(entry("fault.boiler", 1.0));
     }
 
     /** {@code reply} with the data bytes from {@code at} on replaced and the checksum corrected. */

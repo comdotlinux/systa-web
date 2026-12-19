@@ -516,10 +516,14 @@ class Dashboard extends Div {
      * warning with the value as sent, unlocalized: its format is unknown, and a code like "1234" must not become "1.234".
      */
     private void faultBadge(Div card, Map<String, Screen> screens, String page, String key) {
-        Optional.ofNullable(screens.get(page)).map(HeatingValues::fault).ifPresent(fault -> {
+        faultBadge(card, Optional.ofNullable(screens.get(page)).map(HeatingValues::fault), key);
+    }
+
+    private void faultBadge(Div card, Optional<String> value, String key) {
+        value.ifPresent(fault -> {
             var badge = fault.isEmpty()
                     ? new Span(VaadinIcon.CHECK_CIRCLE_O.create(), new Span(getTranslation(key + ".none")))
-                    : new Span(VaadinIcon.WARNING.create(), new Span(getTranslation(key)), new Span(fault));
+                    : new Span(VaadinIcon.WARNING.create(), new Span(getTranslation(key)), new Span(fault.strip()));
             badge.addClassName("fault-badge");
             badge.setClassName("warning", !fault.isEmpty());
             ((Div) card.getComponentAt(0)).add(badge); // the title row, see card()
@@ -568,7 +572,12 @@ class Dashboard extends Div {
             startsWithin(history, Duration.ofDays(7)).ifPresent(n -> card.add(
                     row(VaadinIcon.CALENDAR, getTranslation("row.starts-week"), Long.toString(n))));
         }
-        faultBadge(card, screens, "Boiler fault", "fault");
+        // the live code tells only whether there is a fault: its text stays the screen's, blank while it has none
+        Screen faultPage = screens.get("Boiler fault");
+        var fault = Optional.ofNullable(faultPage).map(HeatingValues::fault);
+        faultBadge(card, live("fault.boiler", faultPage, "")
+                .map(v -> v.startsWith("0") ? "" : fault.filter(f -> !f.isEmpty()).orElse(" ")).or(() -> fault),
+                "fault");
         return Optional.of(card);
     }
 

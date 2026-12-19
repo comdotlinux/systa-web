@@ -246,7 +246,7 @@ class DashboardCardsTest extends BrowserlessStoryTest {
         assertThat(alice.page.menuLabels()).containsExactly("Heating program 1", "target 50.0 °C");
         assertThat(alice.page.showsMenuNote()).isTrue();
         assertThat(alice.page.showsText("* not live, from the menus; so are fault badges and starts per day and week.")).isTrue();
-        assertThat(alice.page.showsText("Most values are live, updated every minute. Fault pages are read every 2 hours, the other menus at least once a day.")).isTrue();
+        assertThat(alice.page.showsText("Most values are live, updated every minute. Faults, tank and boiler are read every hour, the other menus at least every 3 days.")).isTrue();
         assertThat(alice.page.liveTime()).isEqualTo("Live values "
                 + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
                         .format(liveAt));
@@ -339,9 +339,9 @@ class DashboardCardsTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void after_a_short_run_the_tank_values_only_the_whole_run_reads_keep_their_asterisk_and_read_time() {
-        Instant whole = Instant.now().minus(Duration.ofHours(20)); // the tank pages: only a whole run reads them
-        Instant shortRun = Instant.now().minus(Duration.ofMinutes(10)); // a short run reads only the fault pages
+    void after_a_run_without_the_tank_pages_their_values_keep_their_asterisk_and_read_time() {
+        Instant whole = Instant.now().minus(Duration.ofHours(20)); // the tank pages, read by an earlier run
+        Instant shortRun = Instant.now().minus(Duration.ofMinutes(10)); // a run that read only the fault pages
         controller.values.insertLast(at(new Screen("Tank", "21:10", List.of(new Text(100, 60, "64,8 °C"),
                 new Text(100, 120, "50,1 °C"), new Text(100, 180, "31,0 °C"))), whole));
         controller.values.insertLast(at(MEASUREMENT, whole));
@@ -564,6 +564,33 @@ class DashboardCardsTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.faultBadges("boiler")).containsExactly("Fault E12");
         assertThat(alice.page.faultBadges("solar")).containsExactly("No fault");
+    }
+
+    @Test
+    void a_fresh_live_boiler_fault_wins_over_the_fault_page_and_keeps_its_text() {
+        everyCardWithFaults("--", "E12", "--", "--", "--");
+        controller.live.set(new Live(Instant.now(), Map.of("fault.boiler", 0.0)));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.faultBadges("boiler")).containsExactly("Keine Störung");
+        assertThat(alice.page.warnsOfAFault("boiler")).isFalse();
+
+        controller.live.set(new Live(Instant.now(), Map.of("fault.boiler", 1.0)));
+        assertThat(alice.page.faultBadges("boiler")).containsExactly("Störung E12");
+
+        controller.live.set(null); // stale: the fault page counts
+        assertThat(alice.page.faultBadges("boiler")).containsExactly("Störung E12");
+    }
+
+    @Test
+    void a_live_boiler_fault_the_fault_page_did_not_show_warns_without_a_text() {
+        everyCardWithFaults("--", "----", "--", "--", "--");
+        controller.live.set(new Live(Instant.now(), Map.of("fault.boiler", 1.0)));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.faultBadges("boiler")).containsExactly("Störung");
+        assertThat(alice.page.warnsOfAFault("boiler")).isTrue();
+        assertThat(alice.page.faultBadges("solar")).containsExactly("Keine Störung"); // only the boiler is live
     }
 
     @Test

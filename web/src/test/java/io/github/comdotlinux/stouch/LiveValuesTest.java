@@ -192,8 +192,16 @@ class LiveValuesTest {
         assertThat(after).isEmpty();
     }
 
+    static String hex(String block) {
+        return HexFormat.of().formatHex(ServiceFramesTest.bytes(block));
+    }
+
+    static long count(List<String> lines, String block) {
+        return lines.stream().filter(l -> l.contains(hex(block))).count();
+    }
+
     @Test
-    void while_a_tour_runs_every_monitoring_frame_goes_to_the_frames_file_and_lines_older_than_a_week_are_dropped(
+    void outside_a_tour_each_block_is_logged_once_a_minute_and_while_one_runs_every_frame_and_old_lines_are_dropped(
             @TempDir Path dir) throws Exception {
         Path frames = dir.resolve("live-frames.jsonl");
         Files.writeString(frames, """
@@ -202,21 +210,68 @@ class LiveValuesTest {
                 {"at":"%s","hex":"11"}
                 """.formatted(Instant.now().minus(Duration.ofDays(1))));
         start(frames);
-        next(); // no tour yet: nothing logged
-        assertThat(Files.readAllLines(frames)).hasSize(3);
+        next();
+        next(); // several rounds, all within a minute
+
+        var outside = Files.readAllLines(frames);
+        assertThat(outside).noneMatch(l -> l.contains("2020-01-01")).noneMatch(l -> l.contains("not json"))
+                .anyMatch(l -> l.contains("\"hex\":\"11\""));
+        for (String block : List.of(ServiceFramesTest.BLOCK_0C01, ServiceFramesTest.BLOCK_0C02,
+                ServiceFramesTest.BLOCK_2401, ServiceFramesTest.BLOCK_1401, ServiceFramesTest.BLOCK_0B01)) {
+            assertThat(count(outside, block)).as(block).isOne();
+        }
 
         readingSince.set(Instant.now());
         next();
         next();
 
         var lines = Files.readAllLines(frames);
-        assertThat(lines).noneMatch(l -> l.contains("2020-01-01")).noneMatch(l -> l.contains("not json")).anyMatch(l -> l.contains("\"hex\":\"11\""))
-                .anyMatch(l -> l.contains(HexFormat.of().formatHex(ServiceFramesTest.bytes(ServiceFramesTest.BLOCK_0C01))))
-                .anyMatch(l -> l.contains(HexFormat.of().formatHex(ServiceFramesTest.bytes(ServiceFramesTest.BLOCK_0B01))))
-                .noneMatch(l -> l.contains(HexFormat.of().formatHex(ServiceFramesTest.bytes(ServiceFramesTest.ECHO_17))))
+        assertThat(count(lines, ServiceFramesTest.BLOCK_0C01)).isGreaterThan(1);
+        assertThat(lines).anyMatch(l -> l.contains("\"hex\":\"11\""))
+                .noneMatch(l -> l.contains(hex(ServiceFramesTest.ECHO_17)))
                 .allMatch(l -> l.matches("\\{\"at\":\"\\d{4}-\\d\\d-\\d\\dT[^\"]+Z\",\"hex\":\"[0-9a-f]+\"}"));
         String all = Files.readString(frames);
         assertThat(all).doesNotContain(HexFormat.of().formatHex(PASSWORD.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)));
+    }
+
+    static DatagramPacket packet(String block) {
+        byte[] reply = ServiceFramesTest.bytes(block);
+        return new DatagramPacket(reply, reply.length);
+    }
+
+    @Test
+    void the_frames_file_is_pruned_once_a_day_and_a_block_waits_a_minute_outside_a_tour(@TempDir Path dir)
+            throws Exception {
+        Path frames = dir.resolve("live-frames.jsonl");
+        var log = new LiveValues(false, l -> { }, readingSince, () -> null, frames, Duration.ofMillis(200),
+                Duration.ofMillis(300), Duration.ofSeconds(3), Duration.ofSeconds(30));
+        Instant day = java.time.LocalDate.of(2026, 12, 19).atTime(10, 0).atZone(java.time.ZoneId.systemDefault())
+                .toInstant();
+        String old = "{\"at\":\"%s\",\"hex\":\"00\"}\n".formatted(day.minus(Duration.ofDays(8)));
+        Files.writeString(frames, old);
+
+        log.logFrame(day, packet(ServiceFramesTest.BLOCK_0C01));
+        assertThat(Files.readString(frames)).doesNotContain("\"00\"");
+        assertThat(count(Files.readAllLines(frames), ServiceFramesTest.BLOCK_0C01)).isOne();
+
+        log.logFrame(day.plusSeconds(30), packet(ServiceFramesTest.BLOCK_0C01)); // within the minute: left out
+        log.logFrame(day.plusSeconds(30), packet(ServiceFramesTest.BLOCK_0C02)); // another block
+        assertThat(count(Files.readAllLines(frames), ServiceFramesTest.BLOCK_0C01)).isOne();
+        assertThat(count(Files.readAllLines(frames), ServiceFramesTest.BLOCK_0C02)).isOne();
+
+        Files.writeString(frames, old, java.nio.file.StandardOpenOption.APPEND);
+        log.logFrame(day.plusSeconds(61), packet(ServiceFramesTest.BLOCK_0C01)); // a minute on: logged, same day
+        assertThat(count(Files.readAllLines(frames), ServiceFramesTest.BLOCK_0C01)).isEqualTo(2);
+        assertThat(Files.readString(frames)).contains("\"00\""); // no second prune that day
+
+        readingSince.set(day);
+        log.logFrame(day.plusSeconds(62), packet(ServiceFramesTest.BLOCK_0C01)); // a tour: every frame
+        assertThat(count(Files.readAllLines(frames), ServiceFramesTest.BLOCK_0C01)).isEqualTo(3);
+        readingSince.set(null);
+
+        log.logFrame(day.plus(Duration.ofDays(1)), packet(ServiceFramesTest.BLOCK_0C02)); // the next day: pruned
+        assertThat(Files.readString(frames)).doesNotContain("\"00\"");
+        assertThat(count(Files.readAllLines(frames), ServiceFramesTest.BLOCK_0C02)).isEqualTo(2);
     }
 
     @Test
