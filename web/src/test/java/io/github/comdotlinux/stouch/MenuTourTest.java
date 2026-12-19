@@ -606,17 +606,19 @@ class MenuTourTest {
     }
 
     @Test
-    void a_short_walk_reads_only_the_fault_pages_in_9_taps() {
+    void a_short_walk_reads_tank_boiler_and_the_fault_pages_in_20_taps() {
         var controller = new Controller("home", HOME);
-        assertThat(MenuTour.reads(0, false)).isEqualTo(7);
-        assertThat(MenuTour.sectionName(7)).isEqualTo("Faults");
+        assertThat(MenuTour.reads(0, false)).isEqualTo(5);
+        assertThat(MenuTour.sectionName(5)).isEqualTo("Tank");
 
-        assertThat(run(new MenuTour(now, 7, false), controller)).isInstanceOf(Done.class);
+        assertThat(run(new MenuTour(now, 5, false), controller)).isInstanceOf(Done.class);
 
-        // 9 taps instead of 40: to the menu, Faults; Tank only in a whole walk
-        assertThat(controller.pressed).containsExactly(11, 35, 21, 22, 5, 5, 5, 5, 8);
-        assertThat(snapshots).noneMatch(s -> s.startsWith("Tank"));
-        assertThat(snapshots).containsExactly("Home=home",
+        // 20 taps instead of 40: to the menu, Tank 7, Boiler 4, Faults 8
+        assertThat(controller.pressed).containsExactly(11, 34, 18, 22, 5, 5, 5, 8, 37, 18, 22, 8, 35, 21, 22, 5, 5,
+                5, 5, 8);
+        assertThat(snapshots).containsExactly("Home=home", "Tank=tank",
+                "Tank measurement=tank values", "Tank measurement 2=tank page 2", "Tank measurement 3=tank page 3",
+                "Tank measurement 4=tank page 4", "Boiler=boiler", "Boiler meter=boiler meter",
                 "Sensor fault=sensor fault", "Boiler fault=boiler fault", "Solar fault=solar fault",
                 "Fault hot water=fault hot water", "Message hot water=message hot water");
         assertThat(controller.screen).isEqualTo("menu");
@@ -628,10 +630,11 @@ class MenuTourTest {
 
         assertThat(run(new MenuTour(now, 3, false), controller)).isInstanceOf(Done.class); // 3: Circulation
 
-        assertThat(controller.pressed).startsWith(11, 35).hasSize(9);
+        assertThat(controller.pressed).startsWith(11, 34).hasSize(20);
         assertThat(MenuTour.reads(0, true)).isZero();
-        assertThat(MenuTour.reads(5, false)).isEqualTo(7); // Tank is left out: Faults
-        assertThat(MenuTour.reads(6, false)).isEqualTo(7); // Boiler is left out: Faults
+        assertThat(MenuTour.reads(4, false)).isEqualTo(5); // Solar is left out: Tank
+        assertThat(MenuTour.reads(6, false)).isEqualTo(6); // Boiler is read
+        assertThat(MenuTour.reads(7, false)).isEqualTo(7);
         assertThat(MenuTour.reads(MenuTour.sections(), false)).isEqualTo(MenuTour.sections());
     }
 }

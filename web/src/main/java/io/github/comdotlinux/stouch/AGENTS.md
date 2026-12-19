@@ -27,7 +27,7 @@ Everything about the Paradigma controller. `ControllerSession` owns the one S-To
 | `0b 01` | `energy.solar_today` |
 
 ### Configuration (`@Value` defaults in the code; none is set in `application.properties`)
-`stouch.tour-every` (2h), `stouch.read-delay` (2m), `stouch.live-stale-for` (5m), `stouch.live` (true), `stouch.values-file` (empty: nothing saved), `stouch.record-dir` (empty: no recording). Constants: `SECTION_ATTEMPTS` 3, `MENU_ATTEMPTS` 3, `WHOLE_EVERY` 72 h, retry after 1 min.
+`stouch.tour-every` (1h), `stouch.read-delay` (2m), `stouch.live-stale-for` (5m), `stouch.live` (true), `stouch.values-file` (empty: nothing saved), `stouch.record-dir` (empty: no recording). Constants: `SECTION_ATTEMPTS` 3, `MENU_ATTEMPTS` 3, `WHOLE_EVERY` 72 h, retry after 1 min.
 
 ## Subdirectories
 | Directory | Purpose |
@@ -38,7 +38,7 @@ Everything about the Paradigma controller. `ControllerSession` owns the one S-To
 ### Working In This Directory
 - Every tap changes the real heating for the whole house. Ask before sending any. Read-only work (connect, screen, object tree, disconnect) is fine; the official app is locked out while connected, so disconnect when done.
 - Never log or print the UDP password or `DeviceTouchDeviceInfo.password`: `LiveValues.Target.toString` leaves it out, the start frames hold it, do not log them. Never send other service commands than the three start frames: `16` (bus monitor) makes the S-Touch screen redraw so the tour never settles, and write commands are undocumented (an unknown code may change a setting).
-- The tour taps only recorded button ids, only after the screen has settled and shows that button, and stops on anything unexpected. A short run reads only Faults (9 taps); a whole run reads all 8 sections (40 taps). `startTour` makes a run whole on Read now, without fresh live values, when no whole run ever completed, 72 h after the start of the last complete whole run, or when someone had control since it started. That start (`whole`) and the last control time (`control`) are kept in the values file, so a restart alone causes no whole run; an older values file without them does. Moving a section into or out of the short run is the owner's decision.
+- The tour taps only recorded button ids, only after the screen has settled and shows that button, and stops on anything unexpected. A short run reads Tank, Boiler and Faults (20 taps; owner, 2026-12-19); a whole run reads all 8 sections (40 taps). `startTour` makes a run whole on Read now, without fresh live values, when no whole run ever completed, 72 h after the start of the last complete whole run, or when someone had control since it started. That start (`whole`) and the last control time (`control`) are kept in the values file, so a restart alone causes no whole run; an older values file without them does. Moving a section into or out of the short run is the owner's decision.
 - Never tap button 23 (edit times) or 3/4/43/44 (room target and mode); changes to `ROUTE` need new button ids recorded from the real menus (`STOUCH_RECORD_DIR`).
 - A failed attempt stops and disconnects. The repeat after 1 min goes straight to the failed section, only when a page was open and nobody had control. A section that failed 3 times is skipped; 3 stops in a row before the main menu end the run. Only a run that read every section is complete (last read time, gauges, `readings.jsonl`).
 - `ControllerSession.wanted()` is the one place that decides whether to be connected; change connection behavior there.

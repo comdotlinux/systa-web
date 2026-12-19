@@ -309,8 +309,9 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void shows_how_often_the_values_are_read_and_no_last_read_before_the_first_reading() {
         var alice = resident();
 
-        assertThat(alice.page.showsText("Fault pages are read every 2 hours, the other menus at least every 3 days.")).isTrue();
+        assertThat(alice.page.showsText("Faults, tank and boiler are read every hour, the other menus at least every 3 days.")).isTrue();
         assertThat(alice.page.showsText("Most values are live")).isFalse(); // only while they are
+        assertThat(alice.page.everyTooltip()).startsWith("The menus are read every hour;");
         // the details are in the hover text, not on the page: they are too long for a phone
         assertThat(alice.page.everyTooltip()).contains("after a countdown of 2 minutes.")
                 .contains("If no live values have come for 5 minutes and the menus were not read in that time, opening the page reads the menus, also after the countdown.")
@@ -322,8 +323,21 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void says_how_often_the_values_are_read_in_german_one_hour_singular() {
         var alice = resident(Locale.GERMAN);
 
-        assertThat(alice.page.showsText("Die Störungsseiten werden alle 2 Stunden gelesen, die übrigen Menüs mindestens alle 3 Tage.")).isTrue();
+        assertThat(alice.page.showsText("Störungen, Speicher und Kessel werden jede Stunde gelesen, die übrigen Menüs mindestens alle 3 Tage.")).isTrue();
+        assertThat(alice.page.everyTooltip()).startsWith("Die Menüs werden jede Stunde gelesen;");
         assertThat(alice.page.everyTooltip()).contains("ist die Seite offen, erst nach 2 Minuten Countdown.");
+    }
+
+    @Test
+    void says_every_2_hours_in_the_plural_in_both_languages() {
+        when(session.tourEvery()).thenReturn(java.time.Duration.ofHours(2));
+        var alice = resident(Locale.GERMAN);
+
+        assertThat(alice.page.showsText("Störungen, Speicher und Kessel werden alle 2 Stunden gelesen, die übrigen Menüs mindestens alle 3 Tage.")).isTrue();
+
+        alice.switchesLanguage();
+
+        assertThat(alice.page.showsText("Faults, tank and boiler are read every 2 hours, the other menus at least every 3 days.")).isTrue();
     }
 
     @Test
@@ -374,7 +388,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(alice.page.showsLastRead()).isTrue();
         assertThat(alice.page.lastRead()).isEqualTo("21:09");
-        assertThat(alice.page.showsText("Fault pages are read every 2 hours, the other menus at least every 3 days.")).isTrue();
+        assertThat(alice.page.showsText("Faults, tank and boiler are read every hour, the other menus at least every 3 days.")).isTrue();
     }
 
     // read now

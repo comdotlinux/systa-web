@@ -13,13 +13,13 @@ Moved here from the root `AGENTS.md` on 2026-12-11, restructured on 2026-12-11, 
 
 | Trigger | Delay | Condition |
 |---|---|---|
-| Schedule, every 2 h (`stouch.tour-every`) | 2 min countdown with a page open; at once with no page open | Runs also with nobody watching |
+| Schedule, every hour (`stouch.tour-every`) | 2 min countdown with a page open; at once with no page open | Runs also with nobody watching |
 | Read now | No delay | |
 | Opening a page | The same 2 min countdown | The newest values are older than 5 min (`stouch.live-stale-for`), and the rules below |
 
 ### The schedule
 
-- `stouch.tour-every`: 12 readings a day since 2026-12-09, before that 4 a day.
+- `stouch.tour-every`: 24 readings a day since 2026-12-19, 12 a day from 2026-12-09, before that 4 a day.
 - The countdown is `stouch.read-delay`.
 - During the countdown the status line shows "Reading the values in 1m 59s", from `ControllerSession.readsIn`.
 - The countdown is hidden while someone has control, so an admin can Take control first.
@@ -43,11 +43,11 @@ Moved here from the root `AGENTS.md` on 2026-12-11, restructured on 2026-12-11, 
 
 ## Short and whole runs
 
-Since 2026-12-11 most runs are short. Since the evening of 2026-12-11 a short run reads only Faults.
+Since 2026-12-11 most runs are short. From the evening of 2026-12-11 a short run read only Faults; since 2026-12-19 it reads Tank, Boiler and Faults.
 
 | Run | Sections | Taps | When |
 |---|---|---|---|
-| Short | Faults | 9 | While the live values are fresh |
+| Short | Tank, Boiler, Faults | 20 | While the live values are fresh |
 | Whole | All 8 | 40 | See the list below |
 
 | Section | Read by a short run? |
@@ -57,21 +57,22 @@ Since 2026-12-11 most runs are short. Since the evening of 2026-12-11 a short ru
 | Hot water times 2 | No |
 | Circulation | No |
 | Solar | No |
-| Tank | No |
-| Boiler | No |
+| Tank | Yes |
+| Boiler | Yes |
 | Faults | Yes |
 
-- Faults is read every 2 h: the live values lack its pages, except the boiler fault (live since 2026-12-19, see below).
+- Faults is read every hour: the live values lack its pages, except the boiler fault (live since 2026-12-19, see below).
 - Four others hold only settings and values that also come live.
-- Tank and Boiler have values the live stream lacks (heating water S1, the hot water outlet TWW, both flows; the boiler pressure), but only a whole run reads them. The owner's decisions, 2026-12-11: once a day is enough for them; 2026-12-19: every 3 days.
-- Their cards keep the time of the whole run that read them (the card's tooltip, "Menus read ..."), and their values keep the "*" while live values are fresh.
+- Tank and Boiler have values the live stream lacks (heating water S1, the hot water outlet TWW, both flows; the boiler pressure). The owner's decision, 2026-12-19: read them every hour, so these values are at most about 1 h old.
+- Their cards keep the time of the run that read them (the card's tooltip, "Menus read ..."), and their values keep the "*" while live values are fresh: they still come from the menus.
+- Taps: 20 per short run, 40 per whole run. About 24 x 20 + 20 / 3 = 487 a day (one run in 72 is whole). Before 2026-12-19: about 139 (11 x 9 + 40).
 
 A whole run of all 8 comes:
 
 - after someone had control (settings change only there);
-- every 3 days (`ControllerSession.WHOLE_EVERY`, 72 h). It starts only in a schedule slot, so up to 2 h late;
+- every 3 days (`ControllerSession.WHOLE_EVERY`, 72 h). It starts only in a schedule slot, so up to 1 h late;
 - on Read now;
-- whenever the live values are missing: then every 2 h slot is whole;
+- whenever the live values are missing: then every hourly slot is whole;
 - when the app has never read everything.
 
 Not after a start: the start of the last complete whole run and the time someone last had control are kept in the values file.
@@ -79,7 +80,7 @@ Not after a start: the start of the last complete whole run and the time someone
 What a short run leaves:
 
 - A short run's line in `readings.jsonl` holds only what it read.
-- The gauges also keep what only a whole run reads (the pressure, the tank pages' values), but no older copy of a value the live round has.
+- The gauges also keep what the run did not read (the settings sections; the pressure and the tank pages' values when a run left them out), but no older copy of a value the live round has.
 
 ## Failures, retries and skipped sections
 

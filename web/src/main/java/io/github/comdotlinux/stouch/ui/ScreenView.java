@@ -369,11 +369,11 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         var menuNote = new Span(getTranslation("menu.note"));
         menuNote.addClassName("menu-note");
         menuNote.bindVisible(session.live().map(LiveValues::fresh));
-        String every = getTranslation("tour.every", span(session.tourEvery()));
+        String every = getTranslation("tour.every", every(session.tourEvery()));
         var everyText = new Span();
         everyText.addClassName("every");
         // the details are for the desktop: a phone has no hover
-        everyText.setTitle(getTranslation("tour.details", span(session.tourEvery()), span(session.readDelay()),
+        everyText.setTitle(getTranslation("tour.details", every(session.tourEvery()), span(session.readDelay()),
                 span(session.liveStaleFor())));
         everyText.bindText(session.live().map(l -> LiveValues.fresh(l) ? getTranslation("live.every") + " " + every : every));
         var tourInfo = new Span(everyText, last, live, menuNote);
@@ -741,6 +741,12 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     }
 
     /** "3 hours", "1 hour" or "45 minutes" */
+    /** "every hour", "every 2 hours": the singular needs its own words in both languages ("jede Stunde"). */
+    private String every(Duration d) {
+        return d.toMinutes() % 60 == 0 ? getTranslation("every.hours", d.toHours())
+                : getTranslation("every.minutes", d.toMinutes());
+    }
+
     private String span(Duration d) {
         return d.toMinutes() % 60 == 0 ? getTranslation("duration.hours", d.toHours())
                 : getTranslation("duration.minutes", d.toMinutes());

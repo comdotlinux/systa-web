@@ -862,7 +862,7 @@ class ControllerSessionTest {
     }
 
     @Test
-    void a_short_run_reads_only_the_fault_pages_and_skipping_them_ends_it() {
+    void a_short_run_that_skips_the_fault_pages_ends() {
         var s = readSession(Duration.ofHours(2));
         var now = Instant.now();
         s.live(liveAt(now));
@@ -880,6 +880,20 @@ class ControllerSessionTest {
         assertThat(s.events().peek()).anyMatch(e -> e.contains("Skipped \"Faults\" after 3 failed attempts"))
                 .noneMatch(e -> e.contains("\"Tank\"") || e.contains("\"Solar\"")); // no other section to go on with
         assertThat(s.retryPending().peek()).isFalse();
+    }
+
+    @Test
+    void a_short_run_reads_tank_and_boiler_too_and_a_retry_goes_on_there() {
+        var s = readSession(Duration.ofHours(1));
+        var now = Instant.now();
+        s.live(liveAt(now));
+        s.addViewer();
+
+        s.startTour(now);
+        assertThat(lastEvent(s)).endsWith(SHORT);
+        s.endTour(now.plusSeconds(10), "the screen did not settle", TANK_READ);
+        s.startTour(now.plusSeconds(70));
+        assertThat(lastEvent(s)).endsWith("from \"Tank\" on");
     }
 
     @Test
@@ -907,7 +921,7 @@ class ControllerSessionTest {
         s.endTour(next.plusSeconds(40), null, null);
 
         assertThat(s.value("fault.sensor")).isEqualTo(1.0); // read by the short run
-        assertThat(s.value("pressure.boiler")).isEqualTo(1.9); // only a whole run reads it: kept
+        assertThat(s.value("pressure.boiler")).isEqualTo(1.9); // this short run did not read it: kept
         assertThat(s.value("temperature.hot_water_outlet")).isEqualTo(44.8); // the tank pages too
         assertThat(s.value("temperature.collector")).isEqualTo(12.0); // live
         s.live(null); // the live values stop

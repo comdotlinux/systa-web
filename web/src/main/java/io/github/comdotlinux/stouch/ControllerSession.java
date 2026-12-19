@@ -236,7 +236,7 @@ public class ControllerSession {
     private final List<String> runSkipped = new ArrayList<>();
     // the last run ended with skipped sections or without reaching the main menu: it does not count as complete
     private boolean runSkippedSome;
-    // A short run reads only the sections with a measurement the live values lack (MenuTour.reads): 9 taps, not 40.
+    // A short run reads only the sections with a measurement the live values lack (MenuTour.reads): 20 taps, not 40.
     // A whole run is due when none ever completed, after someone had control (settings change only there: no wall
     // panel, and the official app cannot reach the controller), every 3 days, on Read now, and without fresh live
     // values. A run starts only in a tour slot, so the 3-day whole run can come up to stouch.tour-every late.
@@ -276,7 +276,7 @@ public class ControllerSession {
 
     @Autowired
     public ControllerSession(EditLock lock, @Value("${stouch.record-dir:}") String recordDir,
-            @Value("${stouch.tour-every:2h}") Duration tourEvery, @Value("${stouch.read-delay:2m}") Duration readDelay,
+            @Value("${stouch.tour-every:1h}") Duration tourEvery, @Value("${stouch.read-delay:2m}") Duration readDelay,
             @Value("${stouch.live-stale-for:5m}") Duration liveStaleFor, @Value("${stouch.live:true}") boolean live,
             @Value("${stouch.values-file:}") String valuesFile, MeterRegistry registry) {
         this.lock = lock;
@@ -878,7 +878,7 @@ public class ControllerSession {
             if (runWhole) {
                 gauges(reading);
             } else {
-                // the gauges keep what only a whole run reads (the pressure), but no older copy of a live value: that
+                // the gauges keep what only a whole run reads (the settings sections), but no older copy of a live value: that
                 // would show as current once the live values stop
                 var kept = new java.util.HashMap<>(latest);
                 Live round = live.peek();

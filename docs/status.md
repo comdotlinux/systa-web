@@ -56,7 +56,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-12 | [Log lines for the stored wish and the cause of control](#log-lines-for-the-stored-wish-and-the-cause-of-control) | done, not yet on the Pi |
 | 2026-12-12 | [Restart when the app hangs](#restart-when-the-app-hangs) | done, not yet on the Pi |
 | 2026-12-12 | [Waiting page while the app restarts](#waiting-page-while-the-app-restarts) | done, not deployed |
-| 2026-12-19 | [Boiler fault live, fewer readings](#boiler-fault-live-fewer-readings) | done, not yet on the Pi |
+| 2026-12-19 | [Boiler fault live, hourly short readings](#boiler-fault-live-hourly-short-readings) | done, not yet on the Pi |
 
 ## Open
 
@@ -942,16 +942,17 @@ Done in the PR that introduced this entry; not yet deployed.
 - `ci.yml`'s `changed` and `publish` jobs now also run on `workflow_dispatch` of `main`, guarded by `github.repository == 'comdotlinux/systa-web'` and `github.ref == 'refs/heads/main'`. Fork copies never match the repository, the `pi` environment still allows only `main` and needs the owner's approval.
 - Manual trigger: `gh workflow run ci.yml --ref main`, then approve `publish` in environment `pi`. A normal push still works as before.
 
-### Boiler fault live, fewer readings
+### Boiler fault live, hourly short readings
 
-Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) and `.omc/plans/all-values-without-taps.md` (Step 1). The owner chose the intervals on 2026-12-19.
+Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) and `.omc/plans/all-values-without-taps.md` (Step 1). The owner chose the schedule on 2026-12-19: every hour, the short run reads Faults, Tank and Boiler.
 
-- Before: about 145 taps a day (12 short runs of 9, 1 whole run of 40). After: about 121 (12 short runs, a whole run every 3 days). The owner kept the fault pages every 2 h.
 - Boiler fault live: block `0c 02`, offset 22, is the boiler's fault code, 0xffff for none (documented by github.com/mpetereit/Paradigma_SystaComfort_II). It was 0xffff in 197 of 197 frames from 2026-12-12 to 2026-12-19, while the menus showed no boiler fault. `ServiceFrames.parse` now gives `fault.boiler` (0 none, 1 fault).
 - While the live values are fresh and newer than the "Boiler fault" page, the boiler card's badge and `systa.fault{area=boiler}` follow the live value. The live code tells only whether there is a fault: the badge keeps the page's text. The fault pages stay in the tour: the other faults are not live.
-- Fault pages stay every 2 h: `stouch.tour-every` keeps its default 2h.
-- Whole run every 72 h: `ControllerSession.WHOLE_EVERY` 24 h to 72 h. A 72 h whole run starts only in a tour slot, so it can come up to 2 h late. With stale live values every slot is whole, as before.
-- The page's text says "Fault pages are read every 2 hours, the other menus at least every 3 days."
+- Hourly: `stouch.tour-every` default 2h to 1h. Nothing in `deploy/` overrides it.
+- The short run reads Tank, Boiler and Faults (`MenuTour` sections marked `always`): 20 taps (1 to the menu, Tank 7, Boiler 4, Faults 8). Heating water S1, the hot water outlet TWW, both flows and the boiler pressure are now at most about 1 h old.
+- Whole run every 72 h: `ControllerSession.WHOLE_EVERY` 24 h to 72 h. It adds only the settings sections now. It starts only in a tour slot, so it can come up to 1 h late. With stale live values every slot is whole, as before.
+- Taps a day: about 487 (24 x 20, one run in 72 whole at 40). Before: about 139 (11 short runs of 9, 1 whole run of 40). The owner accepted more taps for fresher values.
+- The page says "Faults, tank and boiler are read every hour, the other menus at least every 3 days." German: "Störungen, Speicher und Kessel werden jede Stunde gelesen, ...". New keys `every.hours` and `every.minutes` give "every hour" / "jede Stunde" and "every 2 hours" / "alle 2 Stunden"; the tooltip uses them too.
 - Frame log for decoding: `live-frames.jsonl` now also gets frames outside a tour, at most one per block a minute (about 5 lines a minute). While a tour runs it still gets every frame. Lines older than 7 days are dropped at each day's first frame instead of each tour's. Still only with a values file; request frames hold the password and are never logged.
-- Tests: `ServiceFramesTest` (0xffff gives 0, another code gives 1), `ControllerSessionTest` (short at 25 h and 71 h, whole at 72 h; Read now within 72 h is whole; short after a restart at 48 h), `LiveValuesTest` (one frame per block a minute outside a tour, every frame in one, prune once a day), `DashboardCardsTest` (a fresh live boiler fault wins over the page, stale values fall back to it).
-- Open: deploy, then check on rpi3h over 24 h that `readings.jsonl` gets 12 short runs and no whole run, and that `live-frames.jsonl` grows about 5 lines a minute.
+- Tests: `ServiceFramesTest` (0xffff gives 0, another code gives 1), `MenuTourTest` (the short walk: 20 taps, the tank, boiler and fault pages), `ControllerSessionTest` (a short run starts at Tank and a retry goes on there; short at 25 h and 71 h, whole at 72 h; Read now within 72 h is whole; short after a restart at 48 h), `LiveValuesTest` (one frame per block a minute outside a tour, every frame in one, prune once a day), `DashboardCardsTest` (a fresh live boiler fault wins over the page, stale values fall back to it), `ScreenViewTest` (every hour / jede Stunde, every 2 hours / alle 2 Stunden).
+- Open: deploy, then check on rpi3h over 24 h that `readings.jsonl` gets 24 short runs and no whole run, and that `live-frames.jsonl` grows about 5 lines a minute.
