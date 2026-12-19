@@ -215,6 +215,13 @@ class HeatingPage {
         window.findButton().withClassName("toggle").click();
     }
 
+    /** A click from a page that has not yet received the server's update (a lost race). */
+    void clickToggleOnAStalePage() {
+        var toggle = window.findButton().withClassName("toggle").component();
+        com.vaadin.flow.component.ComponentUtil.fireEvent(toggle,
+                new com.vaadin.flow.component.ClickEvent<>(toggle));
+    }
+
     boolean showsToggle() {
         return window.findButton().withClassName("toggle").exists();
     }
@@ -223,13 +230,9 @@ class HeatingPage {
         return window.findSpan().withClassName("lan-note").exists();
     }
 
-    /** Where the page sent the browser with {@code Page.setLocation}, or null; reads (and drops) the pending JS. */
+    /** Where the page sent the browser with {@code Page.setLocation}, or null. */
     String requestedLocation() {
-        return window.getUI().getInternals().dumpPendingJavaScriptInvocations().stream()
-                .map(pending -> pending.getInvocation())
-                .filter(js -> js.getExpression().contains("window.open"))
-                .map(js -> String.valueOf(js.getParameters().getFirst()))
-                .findFirst().orElse(null);
+        return window.getExternalNavigationURL();
     }
 
     /** The toggle's tooltip text, or null without one. */

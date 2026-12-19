@@ -124,6 +124,10 @@ abstract class BrowserlessStoryTest {
             page.clickToggle();
         }
 
+        void takesControlOnAStalePage() {
+            page.clickToggleOnAStalePage();
+        }
+
         void releasesControl() {
             page.clickToggle();
         }

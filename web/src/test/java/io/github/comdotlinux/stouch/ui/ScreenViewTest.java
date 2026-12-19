@@ -778,7 +778,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         bob.looksAgain();
         alice.takesControl(); // bob's page has not heard of it yet
 
-        bob.takesControl();
+        bob.takesControlOnAStalePage();
 
         assertThat(bob.page.notification()).isEqualTo("Someone else took control first.");
     }
