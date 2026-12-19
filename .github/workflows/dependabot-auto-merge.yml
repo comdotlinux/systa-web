@@ -1,0 +1,26 @@
+# Arms GitHub auto-merge on Dependabot's pull requests: when every required check passes, GitHub merges the pull request.
+# Safe for a public repository: no checkout, no third-party action and no stored secret. The job runs only for the
+# repository's own dependabot[bot] pull requests, and the token gets write access only inside that job. Fork pull
+# requests get a read-only token and fail the actor check; without the `Allow auto-merge` repo setting the command fails.
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dependabot:
+    name: dependabot (arm auto-merge)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'comdotlinux/systa-web'
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - run: gh pr merge --auto --merge "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

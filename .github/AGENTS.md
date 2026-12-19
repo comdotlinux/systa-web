@@ -4,17 +4,18 @@
 # .github
 
 ## Purpose
-GitHub configuration: the CI workflow (build, test, scan, and publish of the Pi's arm64 image), Dependabot, and the scripts CI calls. No job has a stored secret; only `publish` has a token that can write (packages only).
+GitHub configuration: the CI workflow (build, test, scan, and publish of the Pi's arm64 image), Dependabot auto-merge, Dependabot, and the scripts CI calls. No job has a stored secret; only `publish` (packages) and the Dependabot auto-merge job (contents and pull requests, only on the repository's own `dependabot[bot]` pull requests) have a token that can write.
 
 ## Key Files
 | File | Description |
 |------|-------------|
 | `dependabot.yml` | Weekly update PRs: Actions (one grouped PR; SHA and `# vX.Y.Z` comment move together), the Gradle catalog and wrapper in `/web`, the three Workers' npm packages (one grouped PR), the base images of `web/Dockerfile.pi` and `web/Dockerfile` (major updates of `eclipse-temurin` ignored) |
+| `workflows/dependabot-auto-merge.yml` | Arms GitHub auto-merge on the repository's Dependabot PRs (`gh pr merge --auto --merge`), so they merge once the required checks pass. Needs the repo setting Allow auto-merge. No checkout, no third-party action; job-level write permissions, restricted to `dependabot[bot]` on this repository |
 
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
-| `workflows/` | `ci.yml`: the only workflow. Runs on PRs, pushes to `main`, Mondays 05:23 UTC and `workflow_dispatch`; a newer run of the same event and ref cancels the older one |
+| `workflows/` | `ci.yml`: runs on PRs, pushes to `main`, Mondays 05:23 UTC and `workflow_dispatch`; a newer run of the same event and ref cancels the older one. `dependabot-auto-merge.yml`: runs on PRs, does nothing unless the author is `dependabot[bot]` on this repository |
 | `scripts/` | Scripts that CI runs |
 | `scripts/test/` | bats tests for `publish-image.sh` (`publish-image.bats`) |
 | `scripts/test/bin/` | Fake `docker` (logs every call to `$CALLS`) and `git` (answers only `ls-remote <url> refs/heads/main` with `$FAKE_HEAD`), put first on PATH; any unmocked call exits 99 |
@@ -37,7 +38,7 @@ Files in `scripts/`:
 ## For AI Agents
 ### Working In This Directory
 - Every third-party action is pinned by full commit SHA with a `# vX.Y.Z` comment. The repo allow-list accepts only GitHub's own actions plus `gradle/actions/setup-gradle`, `aquasecurity/trivy-action` and `aquasecurity/setup-trivy`. Another third-party action needs its pattern added to the allow-list first, else the run fails at its start.
-- Never use `pull_request_target` and never a self-hosted runner (the Pi is not one). A job with write permission runs only on a push to `main`.
+- Never use `pull_request_target` and never a self-hosted runner (the Pi is not one). A job with write permission runs only on a push to `main`, except the job in `dependabot-auto-merge.yml`: no checkout, no third-party action, job-level write permissions, and runs only for `dependabot[bot]` PRs on this repository.
 - Required checks go by job name: rename a job in the repo settings first, then here.
 - The `pi` environment (owner as required reviewer, `main` only) must exist before a job names it. To remove the gate, remove the job first.
 - An agent never approves, rejects or bypasses a pending `publish` deployment (no `pending_deployments` call) and never pushes to the package. CI must never create the package: the owner creates it once, privately (`OWNER-TODO.md`).

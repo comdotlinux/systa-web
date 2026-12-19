@@ -34,7 +34,7 @@ Each rule is also in its section below.
 | `publish` | After the owner's approval: pushes the image | Yes, packages only |
 
 - No job has a stored secret.
-- Only `publish` has a token that can write.
+- Only `publish` has a token that can write, plus the Dependabot auto-merge job below (contents and pull requests only, on this repository's Dependabot PRs).
 
 ## The image build and scan
 
@@ -49,7 +49,7 @@ Each rule is also in its section below.
 - When the base image has no build with the fix yet, the finding goes into `.trivyignore`.
 - Each entry has its reason and an end date (`exp:`).
 - After the end date, the scan reports the finding again.
-- First entry 2026-12-10: glibc CVE-2026-136270 until 2026-12-24.
+- First entry 2026-12-10: glibc CVE-2026-136270 until 2026-12-24, removed on 2026-12-19 when the Pi image moved to UBI 10 minimal (the Ubuntu base's `/usr/bin/pebble` had 6 HIGH Go CVEs and the Ubuntu base is no longer used).
 
 ## Dependabot
 
@@ -59,6 +59,8 @@ Each rule is also in its section below.
 - the Gradle catalog and wrapper,
 - the Workers' npm packages,
 - the Docker base images (not Java's major version).
+
+Auto-merge: `.github/workflows/dependabot-auto-merge.yml` runs `gh pr merge --auto --merge` on each Dependabot PR, so GitHub merges it once the required checks are green (the repo setting **Allow auto-merge** must be on). It checks out nothing, uses no third-party action and has no stored secret. Only `dependabot[bot]` PRs in `comdotlinux/systa-web` match; fork PRs get a read-only token and fail the actor check. Job-level `contents: write` and `pull-requests: write` stay inside that job.
 
 ## Publishing the image
 
@@ -114,7 +116,8 @@ Set with `gh api` as the owner. Before, after and revert are in `PLANS.local.md`
 - **Pull requests:** only collaborators and Dependabot can open them.
 - **`main`:** it changes only through a pull request with every CI job green. The owner can bypass. Required checks go by job name: rename a job there first.
 - **Actions:** only GitHub's own plus `gradle/actions/setup-gradle`, `aquasecurity/trivy-action` and `aquasecurity/setup-trivy`, each pinned by full commit SHA (enforced). Another third-party action needs its pattern in the allow-list first, else the run fails at its start.
-- **Triggers and runners:** never `pull_request_target` and never a self-hosted runner (the Pi is not one). Reason: either lets a pull request run code with secrets or on the Pi. A job with write permission runs only on a push to `main`.
+- **Triggers and runners:** never `pull_request_target` and never a self-hosted runner (the Pi is not one). Reason: either lets a pull request run code with secrets or on the Pi. A job with write permission runs only on a push to `main`, except the job in `dependabot-auto-merge.yml` (no checkout, no third-party action, job-level write permissions, restricted to `dependabot[bot]` PRs in this repository; see [Dependabot](#dependabot)).
+- **Auto-merge:** Allow auto-merge is on, required by `dependabot-auto-merge.yml`.
 - **Environment `pi`:** required reviewer: the owner; deployments only from `main`. It must exist before a job names it. Reason: GitHub creates a missing environment without any rule, and the job then runs without approval. To take the gate away, remove the job first.
 - **Approval:** the approval is the owner's click. An agent never approves, rejects or bypasses a pending deployment (no `pending_deployments` call), and never pushes to the package itself.
 - **Security features on:** Dependabot alerts and security updates, secret scanning with push protection, private vulnerability reporting.
