@@ -903,3 +903,14 @@ Done, not yet on the Pi.
 - Fix: the filter no longer calls `changeSessionId()` on an elevation, so the id stays the same. This is safe because the elevation is bound to the email and every request needs that person's valid Access JWT; an elevation for one email never makes another email admin in the same session. The log line now ends with `session <hash>` instead of `new session <hash>`.
 - Tests: `elevate_with_the_admin_jwt_sets_the_flag_in_the_same_session_and_the_next_viewer_request_is_admin` (same id, elevation in that session), `an_admin_sign_in_keeps_the_session_id_the_browser_came_with` (real container: no new session cookie), and the existing `the_flag_does_not_count_for_another_email_and_is_dropped`.
 - Open: watch the log for a double sign-in after the deploy.
+
+## 2026-12-19
+
+### Pi image switched to UBI 10 minimal
+
+Done in the PR that introduced this entry; not yet on the Pi.
+
+- All Dependabot PRs failed CI job `image (arm64 build + Trivy scan)`: `eclipse-temurin:25-jre` (Ubuntu resolute, digest `dfc3c9a`) contains `/usr/bin/pebble`, a Go binary built with Go 1.27.3, with 6 HIGH stdlib CVEs (`CVE-2026-97044`, `-97047`, `-97048`, `-97049`, `-97050`, `-97053`, fixed in Go 1.27.5). The new digest Dependabot proposed (`daac588`) still has the same binary. `eclipse-temurin:25-jre-noble` has no pebble but 2 HIGH shadow-utils findings (`CVE-2026-150246`).
+- `web/Dockerfile.pi` now uses `eclipse-temurin:25-jre-ubi10-minimal@sha256:0fcee846...` (RHEL UBI 10.3, glibc 2.39, Java 25.0.5.1, multi-arch incl. arm64, updated 2026-12-18). Local Trivy 0.77.0 scan with current DB: 0 HIGH/CRITICAL findings. It has `/usr/sbin/useradd` and `groupadd`, so the fixed uid/gid 10001 step is unchanged.
+- `.trivyignore` is empty again: `CVE-2026-136270` was for the Ubuntu base's glibc and does not apply to UBI.
+- Trivy 0.77.0 notice stays: the binary version comes from `aquasecurity/trivy-action@v0.36.0`'s default, the latest action release; Dependabot only moves the action SHA.
