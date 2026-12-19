@@ -57,6 +57,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-12 | [Restart when the app hangs](#restart-when-the-app-hangs) | done, not yet on the Pi |
 | 2026-12-12 | [Waiting page while the app restarts](#waiting-page-while-the-app-restarts) | done, not deployed |
 | 2026-12-19 | [Boiler fault live, hourly short readings](#boiler-fault-live-hourly-short-readings) | done, not yet on the Pi |
+| 2026-12-20 | [Commit in the image and in Grafana](#commit-in-the-image-and-in-grafana) | done, not deployed |
 
 ## Open
 
@@ -956,3 +957,15 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
 - Frame log for decoding: `live-frames.jsonl` now also gets frames outside a tour, at most one per block a minute (about 5 lines a minute). While a tour runs it still gets every frame. Lines older than 7 days are dropped at each day's first frame instead of each tour's. Still only with a values file; request frames hold the password and are never logged.
 - Tests: `ServiceFramesTest` (0xffff gives 0, another code gives 1), `MenuTourTest` (the short walk: 20 taps, the tank, boiler and fault pages), `ControllerSessionTest` (a short run starts at Tank and a retry goes on there; short at 25 h and 71 h, whole at 72 h; Read now within 72 h is whole; short after a restart at 48 h), `LiveValuesTest` (one frame per block a minute outside a tour, every frame in one, prune once a day), `DashboardCardsTest` (a fresh live boiler fault wins over the page, stale values fall back to it), `ScreenViewTest` (every hour / jede Stunde, every 2 hours / alle 2 Stunden).
 - Open: deploy, then check on rpi3h over 24 h that `readings.jsonl` gets 24 short runs and no whole run, and that `live-frames.jsonl` grows about 5 lines a minute.
+
+### Commit in the image and in Grafana
+
+2026-12-20. Done, not deployed.
+
+- The image's `org.opencontainers.image.revision` label was `7a6622f...`, inherited from the Red Hat UBI base, not our commit. cAdvisor drops container labels, so Grafana could not show which build runs.
+- `web/Dockerfile.pi`: `ARG GIT_COMMIT=unknown`, `ENV GIT_COMMIT`, labels `org.opencontainers.image.revision` and `org.opencontainers.image.source`, after the COPY layers so a new commit does not rebuild them.
+- `ci.yml` (both `image` and `publish`) passes `--build-arg GIT_COMMIT="$GITHUB_SHA"`; `scripts/pi-deploy-image.sh` passes `git rev-parse HEAD` (`-dirty` with uncommitted tracked changes).
+- `application.properties`: `management.opentelemetry.resource-attributes.service.version=${GIT_COMMIT:unknown}`. Spring Boot's docs: Micrometer's OTLP registry takes `management.opentelemetry.resource-attributes`.
+- When `web/` is unchanged no image is published, so the commit then names the run that last published.
+- Tests: `OtlpExportTest` sets `GIT_COMMIT` and checks `service.version` in the pushed request.
+- Open: after the next deploy, check `target_info{job="systa-web"}` in Grafana has `service_version` with the commit.

@@ -9,7 +9,7 @@ Laptop-side scripts. Today only the manual deploy of the Pi's container image; t
 ## Key Files
 | File | Description |
 |------|-------------|
-| `pi-deploy-image.sh` | Builds the jar (`./gradlew build` in `web/`), extracts its layers into a new `web/build/layers-<tag>-<time>/`, builds an arm64 image from `web/Dockerfile.pi` tagged `git-<short sha>` (`-dirty` when tracked files have uncommitted changes), pushes it through an ssh tunnel (laptop `localhost:5001` to the Pi's `127.0.0.1:5000` registry) and prints each layer's size, runs `sudo /usr/local/bin/systa-deploy 127.0.0.1:5000/systa-web:<tag>` on `rpi3h` (stops when that fails), then prunes the Pi's registry: keeps the deployed tag and the 4 newest others, deletes the other tags' manifests, runs the registry's `garbage-collect`, warns above 5 GB. A failed prune does not fail the deploy |
+| `pi-deploy-image.sh` | Builds the jar (`./gradlew build` in `web/`), extracts its layers into a new `web/build/layers-<tag>-<time>/`, builds an arm64 image from `web/Dockerfile.pi` tagged `git-<short sha>` (`-dirty` when tracked files have uncommitted changes) with `--build-arg GIT_COMMIT=<full sha>` (same `-dirty` rule), pushes it through an ssh tunnel (laptop `localhost:5001` to the Pi's `127.0.0.1:5000` registry) and prints each layer's size, runs `sudo /usr/local/bin/systa-deploy 127.0.0.1:5000/systa-web:<tag>` on `rpi3h` (stops when that fails), then prunes the Pi's registry: keeps the deployed tag and the 4 newest others, deletes the other tags' manifests, runs the registry's `garbage-collect`, warns above 5 GB. A failed prune does not fail the deploy |
 
 ## For AI Agents
 ### Working In This Directory

@@ -76,7 +76,8 @@ class OtlpExportTest {
     void with_the_env_file_the_heating_values_and_a_few_jvm_series_are_pushed_with_the_token() throws Exception {
         withEnv(pi, Map.of("MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED", "true",
                 "MANAGEMENT_OTLP_METRICS_EXPORT_URL", "https://otlp.example.invalid/otlp/v1/metrics",
-                "MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION", "Basic dGVzdDp0ZXN0")).run(context -> {
+                "MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION", "Basic dGVzdDp0ZXN0",
+                "GIT_COMMIT", "0123abc")).run(context -> {
                     var registry = context.getBean(MeterRegistry.class);
                     var session = new ControllerSession(new EditLock(), "", Duration.ofHours(3), Duration.ZERO, "", registry);
                     session.gauges(HeatingValues.from(HeatingValuesTest.READING));
@@ -95,6 +96,8 @@ class OtlpExportTest {
         // the protobuf text form; since Micrometer 1.18 Request.toString() shows the raw bytes
         String text = ExportMetricsServiceRequest.parseFrom(request.getMetricsData()).toString();
         assertThat(text).containsPattern("key: \"service.name\"\\s+value \\{\\s+string_value: \"systa-web\"");
+        // the image's GIT_COMMIT (Dockerfile.pi), shown in Grafana as service_version on target_info
+        assertThat(text).containsPattern("key: \"service.version\"\\s+value \\{\\s+string_value: \"0123abc\"");
         var metrics = Pushed.of(text);
 
         var temperature = metrics.get("systa.temperature");

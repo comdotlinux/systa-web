@@ -22,7 +22,7 @@ GitHub configuration: the CI workflow (build, test, scan, and publish of the Pi'
 
 Jobs in `ci.yml`:
 - `web`: `./gradlew build` (Java 25, Temurin), tars the jar's layers deterministically (sorted, fixed mtime and owner), outputs their SHA-256, uploads artifact `web-layers` (7 days on a push, else 1) and the HTML test report.
-- `image` (on `ubuntu-24.04-arm`): builds `systa-web:ci` from `web/Dockerfile.pi`, Trivy scans it; HIGH or CRITICAL with a fix fails.
+- `image` (on `ubuntu-24.04-arm`): builds `systa-web:ci` from `web/Dockerfile.pi` with `--build-arg GIT_COMMIT="$GITHUB_SHA"` (as `publish` does), Trivy scans it; HIGH or CRITICAL with a fix fails.
 - `changed` (push to `main` only, `packages: read`): tag `tree-<git rev-parse --short=12 HEAD:web>`; `new=false` only when `:main` already has that digest.
 - `publish` (push to `main`, `new` true, needs every other job): environment `pi`, `packages: write`, checks the artifact's SHA-256, rebuilds, runs `publish-image.sh`.
 - `apple-bridge`, `names-worker`, `waiting-page`: `node --test` with Node 24, no npm install.
