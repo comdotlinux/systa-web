@@ -923,3 +923,12 @@ Done in the PR that introduced this entry; repo setting `Allow auto-merge` still
 - No checkout, no third-party action, no stored secret; job-level `contents: write` and `pull-requests: write`. Public-repo safety: fork PRs get a read-only token and fail the actor check.
 - Waits on the 5 required checks already set on `main`; merges with a merge commit, matching history.
 - Open: enable `allow_auto_merge` on the repo, else `gh pr merge --auto` fails in the job.
+
+### HeatingPage uses browserless's external navigation URL
+
+Test-only fix for Vaadin 25.4.0; not deployed (no app change).
+
+- Vaadin 25.4.0 browserless forbids `UIInternals.dumpPendingJavaScriptInvocations()` outside browserless (IllegalStateException, 4 tests failing through `HeatingPage.requestedLocation()`).
+- `HeatingPage.requestedLocation()` now returns `window.getExternalNavigationURL()` (present in browserless 25.3 and 25.4).
+- The race test (`tells_a_resident_who_lost_the_race_that_someone_else_took_control_first`) fires the click on the server side (`ComponentUtil.fireEvent`): 25.4 browserless flushes the other window's signal before `.click()` and disables the button, so the stale-page race cannot be clicked through the locator.
+- Verified: full `./gradlew test` passes on Vaadin 25.4.0 and affected tests pass on 25.3.8.
