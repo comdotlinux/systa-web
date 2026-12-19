@@ -49,7 +49,7 @@ Each rule is also in its section below.
 - When the base image has no build with the fix yet, the finding goes into `.trivyignore`.
 - Each entry has its reason and an end date (`exp:`).
 - After the end date, the scan reports the finding again.
-- First entry 2026-12-10: glibc CVE-2026-136270 until 2026-12-24.
+- First entry 2026-12-10: glibc CVE-2026-136270 until 2026-12-24, removed on 2026-12-19 when the Pi image moved to UBI 10 minimal (the Ubuntu base's `/usr/bin/pebble` had 6 HIGH Go CVEs and the Ubuntu base is no longer used).
 
 ## Dependabot
 

@@ -5,10 +5,11 @@
 #
 # One COPY per Spring Boot layer, least changing first: a code-only change rebuilds and pushes only the last layer.
 #
-# Base: Temurin 25 JRE on Ubuntu (glibc), the same JVM build the systemd unit runs (temurin-25-jre). Alpine (musl) would
-# save ~40 MB once, but the base layers are pushed only once, and glibc keeps the JIT and the native bits the same as
-# today's tested setup. Pinned to the multi-arch index digest, so --platform picks the arm64 image.
-FROM eclipse-temurin:25-jre@sha256:dfc3c9a1ed9f76349636383b3d207457dbf79738a392d6318a02a4f893931658
+# Base: Temurin 25 JRE on UBI 10 minimal (glibc), the same JVM build the systemd unit runs (temurin-25-jre). The Ubuntu
+# image's /usr/bin/pebble (Go 1.27.3) failed the Trivy scan on 2026-12-17 (6 HIGH Go CVEs); UBI minimal scans clean and
+# keeps useradd/groupadd. Alpine (musl) would save space, but glibc keeps the JIT and the native bits the same as today's
+# tested setup. Pinned to the multi-arch index digest, so --platform picks the arm64 image.
+FROM eclipse-temurin:25-jre-ubi10-minimal@sha256:0fcee846110f829abcfb63052f05c0ac3a1df6c7076debcb6b989f6521b0886e
 
 # Fixed uid/gid, so the state directory on the Pi can be chowned to it once (deploy/pi/README-container.md).
 RUN groupadd --system --gid 10001 systa && useradd --system --uid 10001 --gid systa --no-create-home systa
