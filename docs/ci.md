@@ -20,6 +20,7 @@ Each rule is also in its section below.
 
 - on every pull request,
 - on every push to `main`,
+- on a manual `workflow_dispatch` of `main`, which also publishes like a push (only in this repository, never from a fork),
 - on Mondays 05:23 UTC.
 
 ## The jobs
@@ -68,7 +69,7 @@ Since 2026-12-10. Since 2026-12-11 the Pi installs each new `:main` within about
 
 ### From the push to `:main`
 
-1. A push to `main` happens.
+1. A push to `main` happens, or the owner dispatches `ci.yml` on `main` (`gh workflow run ci.yml --ref main`).
 2. Job `changed` compares `:main` in the registry with this commit's image tag, `tree-<git's hash of web/>`.
 3. When `:main` already is that image (a merge that left `web/` alone), nothing is published and nobody is asked.
 4. Otherwise job `publish` waits, once every other job is green, for the owner's approval.
@@ -116,7 +117,7 @@ Set with `gh api` as the owner. Before, after and revert are in `PLANS.local.md`
 - **Pull requests:** only collaborators and Dependabot can open them.
 - **`main`:** it changes only through a pull request with every CI job green. The owner can bypass. Required checks go by job name: rename a job there first.
 - **Actions:** only GitHub's own plus `gradle/actions/setup-gradle`, `aquasecurity/trivy-action` and `aquasecurity/setup-trivy`, each pinned by full commit SHA (enforced). Another third-party action needs its pattern in the allow-list first, else the run fails at its start.
-- **Triggers and runners:** never `pull_request_target` and never a self-hosted runner (the Pi is not one). Reason: either lets a pull request run code with secrets or on the Pi. A job with write permission runs only on a push to `main`, except the job in `dependabot-auto-merge.yml` (no checkout, no third-party action, job-level write permissions, restricted to `dependabot[bot]` PRs in this repository; see [Dependabot](#dependabot)).
+- **Triggers and runners:** never `pull_request_target` and never a self-hosted runner (the Pi is not one). Reason: either lets a pull request run code with secrets or on the Pi. A job with write permission runs only on a push to `main` (or a manual dispatch of `main` for `publish`, guarded by `github.repository` and the `pi` environment), except the job in `dependabot-auto-merge.yml` (no checkout, no third-party action, job-level write permissions, restricted to `dependabot[bot]` PRs in this repository; see [Dependabot](#dependabot)).
 - **Auto-merge:** Allow auto-merge is on, required by `dependabot-auto-merge.yml`.
 - **Environment `pi`:** required reviewer: the owner; deployments only from `main`. It must exist before a job names it. Reason: GitHub creates a missing environment without any rule, and the job then runs without approval. To take the gate away, remove the job first.
 - **Approval:** the approval is the owner's click. An agent never approves, rejects or bypasses a pending deployment (no `pending_deployments` call), and never pushes to the package itself.

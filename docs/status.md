@@ -932,3 +932,11 @@ Test-only fix for Vaadin 25.4.0; not deployed (no app change).
 - `HeatingPage.requestedLocation()` now returns `window.getExternalNavigationURL()` (present in browserless 25.3 and 25.4).
 - The race test (`tells_a_resident_who_lost_the_race_that_someone_else_took_control_first`) fires the click on the server side (`ComponentUtil.fireEvent`): 25.4 browserless flushes the other window's signal before `.click()` and disables the button, so the stale-page race cannot be clicked through the locator.
 - Verified: full `./gradlew test` passes on Vaadin 25.4.0 and affected tests pass on 25.3.8.
+
+### Manual workflow dispatch can publish
+
+Done in the PR that introduced this entry; not yet deployed.
+
+- The `dependabot-auto-merge.yml` merge uses `GITHUB_TOKEN`, so GitHub does not start `push` workflows for its merge commits (PRs #51, #52, #53, #57): no `changed`/`publish` run, so no deployment. #58's manual merge started a push run, but #52 merged by auto-merge before it finished; `publish-image.sh` refused (`main is at 9676189, this run built a5aba96`).
+- `ci.yml`'s `changed` and `publish` jobs now also run on `workflow_dispatch` of `main`, guarded by `github.repository == 'comdotlinux/systa-web'` and `github.ref == 'refs/heads/main'`. Fork copies never match the repository, the `pi` environment still allows only `main` and needs the owner's approval.
+- Manual trigger: `gh workflow run ci.yml --ref main`, then approve `publish` in environment `pi`. A normal push still works as before.

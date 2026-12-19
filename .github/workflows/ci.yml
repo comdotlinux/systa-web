@@ -1,6 +1,6 @@
-# Build, test and scan the Pi's image on every push to main and every pull request. A push to main also publishes
-# that image to the registry, after the owner's approval (job publish). No stored secret, and nothing here connects
-# to the Pi, the controller or Cloudflare (the tests mock the last two).
+# Build, test and scan the Pi's image on every push to main and every pull request. A push to main, or a manual
+# dispatch of main, also publishes that image to the registry, after the owner's approval (job publish). No stored
+# secret, and nothing here connects to the Pi, the controller or Cloudflare (the tests mock the last two).
 name: CI
 
 on:
@@ -112,7 +112,8 @@ jobs:
   # asked, and the Pi does not restart for nothing. The token here can only read packages.
   changed:
     name: changed (is there a new image to publish?)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # A manual dispatch publishes only from this repository's main; a fork's copy never matches the repository.
+    if: github.repository == 'comdotlinux/systa-web' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -155,7 +156,7 @@ jobs:
   publish:
     name: publish (image to GHCR, after approval)
     needs: [changed, web, image, apple-bridge, names-worker, waiting-page, manage-access]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changed.outputs.new == 'true'
+    if: github.repository == 'comdotlinux/systa-web' && github.ref == 'refs/heads/main' && needs.changed.outputs.new == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     environment: pi
