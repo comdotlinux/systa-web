@@ -27,7 +27,7 @@ Everything about the Paradigma controller. `ControllerSession` owns the one S-To
 | `0b 01` | `energy.solar_today` |
 
 ### Configuration (`@Value` defaults in the code; none is set in `application.properties`)
-`stouch.tour-every` (12h), `stouch.read-delay` (2m), `stouch.live-stale-for` (5m), `stouch.live` (true), `stouch.values-file` (empty: nothing saved), `stouch.record-dir` (empty: no recording). Constants: `SECTION_ATTEMPTS` 3, `MENU_ATTEMPTS` 3, `WHOLE_EVERY` 72 h, retry after 1 min.
+`stouch.tour-every` (2h), `stouch.read-delay` (2m), `stouch.live-stale-for` (5m), `stouch.live` (true), `stouch.values-file` (empty: nothing saved), `stouch.record-dir` (empty: no recording). Constants: `SECTION_ATTEMPTS` 3, `MENU_ATTEMPTS` 3, `WHOLE_EVERY` 72 h, retry after 1 min.
 
 ## Subdirectories
 | Directory | Purpose |

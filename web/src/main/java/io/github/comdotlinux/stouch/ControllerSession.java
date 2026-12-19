@@ -276,7 +276,7 @@ public class ControllerSession {
 
     @Autowired
     public ControllerSession(EditLock lock, @Value("${stouch.record-dir:}") String recordDir,
-            @Value("${stouch.tour-every:12h}") Duration tourEvery, @Value("${stouch.read-delay:2m}") Duration readDelay,
+            @Value("${stouch.tour-every:2h}") Duration tourEvery, @Value("${stouch.read-delay:2m}") Duration readDelay,
             @Value("${stouch.live-stale-for:5m}") Duration liveStaleFor, @Value("${stouch.live:true}") boolean live,
             @Value("${stouch.values-file:}") String valuesFile, MeterRegistry registry) {
         this.lock = lock;

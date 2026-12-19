@@ -946,12 +946,12 @@ Done in the PR that introduced this entry; not yet deployed.
 
 Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) and `.omc/plans/all-values-without-taps.md` (Step 1). The owner chose the intervals on 2026-12-19.
 
-- Before: about 145 taps a day (12 short runs of 9, 1 whole run of 40). After: about 31 (2 short runs, a whole run every 3 days).
+- Before: about 145 taps a day (12 short runs of 9, 1 whole run of 40). After: about 121 (12 short runs, a whole run every 3 days). The owner kept the fault pages every 2 h.
 - Boiler fault live: block `0c 02`, offset 22, is the boiler's fault code, 0xffff for none (documented by github.com/mpetereit/Paradigma_SystaComfort_II). It was 0xffff in 197 of 197 frames from 2026-12-12 to 2026-12-19, while the menus showed no boiler fault. `ServiceFrames.parse` now gives `fault.boiler` (0 none, 1 fault).
 - While the live values are fresh and newer than the "Boiler fault" page, the boiler card's badge and `systa.fault{area=boiler}` follow the live value. The live code tells only whether there is a fault: the badge keeps the page's text. The fault pages stay in the tour: the other faults are not live.
-- Fault pages every 12 h: `stouch.tour-every` default 2h to 12h. Nothing in `deploy/` overrides it.
-- Whole run every 72 h: `ControllerSession.WHOLE_EVERY` 24 h to 72 h. A 72 h whole run starts only in a tour slot, so it can come up to 12 h late. With stale live values every slot is whole, as before.
-- The page's text says "Fault pages are read every 12 hours, the other menus at least every 3 days."
+- Fault pages stay every 2 h: `stouch.tour-every` keeps its default 2h.
+- Whole run every 72 h: `ControllerSession.WHOLE_EVERY` 24 h to 72 h. A 72 h whole run starts only in a tour slot, so it can come up to 2 h late. With stale live values every slot is whole, as before.
+- The page's text says "Fault pages are read every 2 hours, the other menus at least every 3 days."
 - Frame log for decoding: `live-frames.jsonl` now also gets frames outside a tour, at most one per block a minute (about 5 lines a minute). While a tour runs it still gets every frame. Lines older than 7 days are dropped at each day's first frame instead of each tour's. Still only with a values file; request frames hold the password and are never logged.
 - Tests: `ServiceFramesTest` (0xffff gives 0, another code gives 1), `ControllerSessionTest` (short at 25 h and 71 h, whole at 72 h; Read now within 72 h is whole; short after a restart at 48 h), `LiveValuesTest` (one frame per block a minute outside a tour, every frame in one, prune once a day), `DashboardCardsTest` (a fresh live boiler fault wins over the page, stale values fall back to it).
-- Open: deploy, then check on rpi3h over 24 h that `readings.jsonl` gets 2 short runs and no whole run, and that `live-frames.jsonl` grows about 5 lines a minute.
+- Open: deploy, then check on rpi3h over 24 h that `readings.jsonl` gets 12 short runs and no whole run, and that `live-frames.jsonl` grows about 5 lines a minute.
