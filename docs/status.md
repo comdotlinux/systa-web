@@ -914,3 +914,12 @@ Done in the PR that introduced this entry; not yet on the Pi.
 - `web/Dockerfile.pi` now uses `eclipse-temurin:25-jre-ubi10-minimal@sha256:0fcee846...` (RHEL UBI 10.3, glibc 2.39, Java 25.0.5.1, multi-arch incl. arm64, updated 2026-12-18). Local Trivy 0.77.0 scan with current DB: 0 HIGH/CRITICAL findings. It has `/usr/sbin/useradd` and `groupadd`, so the fixed uid/gid 10001 step is unchanged.
 - `.trivyignore` is empty again: `CVE-2026-136270` was for the Ubuntu base's glibc and does not apply to UBI.
 - Trivy 0.77.0 notice stays: the binary version comes from `aquasecurity/trivy-action@v0.36.0`'s default, the latest action release; Dependabot only moves the action SHA.
+
+### Dependabot auto-merge workflow
+
+Done in the PR that introduced this entry; repo setting `Allow auto-merge` still off as of this entry.
+
+- `.github/workflows/dependabot-auto-merge.yml` runs on `pull_request`, with a job restricted to `dependabot[bot]` in `comdotlinux/systa-web`, and calls `gh pr merge --auto --merge`.
+- No checkout, no third-party action, no stored secret; job-level `contents: write` and `pull-requests: write`. Public-repo safety: fork PRs get a read-only token and fail the actor check.
+- Waits on the 5 required checks already set on `main`; merges with a merge commit, matching history.
+- Open: enable `allow_auto_merge` on the repo, else `gh pr merge --auto` fails in the job.
