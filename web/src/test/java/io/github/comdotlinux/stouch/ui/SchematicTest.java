@@ -135,7 +135,8 @@ class SchematicTest extends BrowserlessStoryTest {
         controller.live.set(new Live(Instant.now(), Map.of("temperature.buffer_top", 41.1)));
         var alice = resident();
 
-        assertThat(alice.page.schematicHas("[data-key=\"temperature.buffer_top\"][fill=\"#1a1a1a\"]")).isTrue();
+        // inline, so no style sheet rule overrides it in dark mode
+        assertThat(alice.page.schematicHas("[data-key=\"temperature.buffer_top\"][style=\"fill:#1a1a1a\"]")).isTrue();
     }
 
     @Test
@@ -144,6 +145,6 @@ class SchematicTest extends BrowserlessStoryTest {
         var alice = resident();
 
         assertThat(alice.page.schematicHas("svg.tall[viewBox=\"0 0 340 468\"]")).isTrue();
-        assertThat(alice.page.schematicHas("svg.wide[viewBox=\"0 0 1000 460\"]")).isTrue();
+        assertThat(alice.page.schematicHas("svg.wide[viewBox=\"0 40 1000 410\"]")).isTrue();
     }
 }

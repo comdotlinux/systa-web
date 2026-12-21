@@ -39,18 +39,21 @@ class Schematic extends Div {
      * Where the parts sit: each part is drawn in the phone's coordinates and moved by its offset; the pipes and their
      * labels have their own coordinates per layout.
      */
-    private record Layout(String name, int width, int height, int[] solar, int[] outside, int[] house, int[] tank,
+    private record Layout(String name, String viewBox, int[] solar, int[] outside, int[] house, int[] tank,
             int[] boiler, int[] hotWater, int[] footer, String solarPipe, String heatingPipe, String flowPipe,
             String returnPipe, String supplyPipe, int[] heatingLabel, int[] flowLabel, int[] returnLabel) {
     }
 
     private static final int[] ZERO = { 0, 0 };
     /** Phone first: a portrait picture, the parts stacked. */
-    private static final Layout TALL = new Layout("tall", 340, 468, ZERO, ZERO, ZERO, ZERO, ZERO, ZERO, ZERO,
+    private static final Layout TALL = new Layout("tall", "0 0 340 468", ZERO, ZERO, ZERO, ZERO, ZERO, ZERO, ZERO,
             "M34 50H12V318H40", "M90 170V150H206V110H222", "M108 200H196", "M108 268H196", "M206 150H316V300",
             new int[] { 100, 132 }, new int[] { 152, 194 }, new int[] { 152, 262 });
-    /** Wide screens: spread out like the Grafana panel, solar left, tank and boiler in the middle, house right. */
-    private static final Layout WIDE = new Layout("wide", 1000, 460, new int[] { 40, 40 }, new int[] { 560, 30 },
+    /**
+     * Wide screens: spread out like the Grafana panel, solar left, tank and boiler in the middle, house right. The
+     * viewBox starts at y 40, where the roof and the collector begin, and ends under the footer.
+     */
+    private static final Layout WIDE = new Layout("wide", "0 40 1000 410", new int[] { 40, 40 }, new int[] { 560, 30 },
             new int[] { 560, 30 }, new int[] { 260, 30 }, new int[] { 330, 20 }, new int[] { 560, 0 },
             new int[] { 40, -20 }, "M74 90H52V348H300", "M330 200V140H782", "M368 230H526", "M368 290H526",
             "M760 140V280H876V300", new int[] { 420, 122 }, new int[] { 447, 224 }, new int[] { 447, 284 });
@@ -75,8 +78,7 @@ class Schematic extends Div {
         String scale = "schematic-scale-" + l.name();
         String clip = "schematic-buffer-" + l.name();
         var s = new StringBuilder();
-        s.append("<svg class=\"").append(l.name()).append("\" viewBox=\"0 0 ").append(l.width()).append(' ')
-                .append(l.height()).append("\" role=\"img\" aria-label=\"").append(escape(say("schematic.label")))
+        s.append("<svg class=\"").append(l.name()).append("\" viewBox=\"").append(l.viewBox()).append("\" role=\"img\" aria-label=\"").append(escape(say("schematic.label")))
                 .append("\"><defs><linearGradient id=\"").append(scale).append("\">")
                 .append("<stop offset=\"0\" stop-color=\"").append(rgb(BLUE)).append("\"/>")
                 .append("<stop offset=\"0.5\" stop-color=\"").append(rgb(YELLOW)).append("\"/>")
@@ -222,7 +224,8 @@ class Schematic extends Div {
             s.append(" data-key=\"").append(key).append('"');
         }
         if (fill != null) {
-            s.append(" fill=\"").append(fill).append('"');
+            // inline: a fill attribute loses to any CSS rule, such as styles.css's text fill
+            s.append(" style=\"fill:").append(fill).append('"');
         }
         s.append('>').append(escape(content)).append("</text>");
     }
