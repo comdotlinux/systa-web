@@ -107,6 +107,15 @@ class Dashboard extends Div {
                 }
                 shown.add(notice);
             }
+            // the picture above the cards: a live value wins over the menus' while the live values are fresh
+            var heating = new HashMap<>(HeatingValues.from(screens.values()));
+            if (fresh) {
+                heating.putAll(round.values());
+            }
+            if (!heating.isEmpty()) {
+                schematic.show(heating);
+                shown.add(schematic);
+            }
             Screen home = screens.get("Home");
             // like the cards: a new live round with the same values must not add nodes to the page
             var newFactsKey = Arrays.asList(home, liveKey(List.of("Home"), screens));
@@ -140,6 +149,8 @@ class Dashboard extends Div {
     }
 
     private final Map<String, Built> built = new HashMap<>();
+    /** The heating as one picture above the cards, kept so it changes only when its values do. */
+    private final Schematic schematic = new Schematic();
     /** The English labels banner, kept so a new round doesn't replace it. */
     private Div notice;
     /** What the controller facts were built from, see {@link #liveKey}. */

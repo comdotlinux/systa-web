@@ -58,6 +58,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-12 | [Waiting page while the app restarts](#waiting-page-while-the-app-restarts) | done, not deployed |
 | 2026-12-19 | [Boiler fault live, hourly short readings](#boiler-fault-live-hourly-short-readings) | done, not yet on the Pi |
 | 2026-12-20 | [Commit in the image and in Grafana](#commit-in-the-image-and-in-grafana) | done, not deployed |
+| 2026-12-21 | [Heating schematic above the cards](#heating-schematic-above-the-cards) | done, not deployed, not seen in a browser |
 
 ## Open
 
@@ -969,3 +970,17 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
 - When `web/` is unchanged no image is published, so the commit then names the run that last published.
 - Tests: `OtlpExportTest` sets `GIT_COMMIT` and checks `service.version` in the pushed request.
 - Open: after the next deploy, check `target_info{job="systa-web"}` in Grafana has `service_version` with the commit.
+
+### Heating schematic above the cards
+
+2026-12-21. Done, not deployed, not seen in a browser yet (light and dark, phone and desktop still to check).
+
+- The owner asked for the Grafana "WDS heating" picture as a live view in the app, above the cards.
+- `web/src/main/java/io/github/comdotlinux/stouch/ui/Schematic.java`: one portrait SVG (viewBox 340 x 468, scaled to the width, at most 34rem wide) in a card spanning the grid. Solar collector with today's energy, buffer tank with top, middle and bottom coloured on a 0 to 70 °C scale (blue, yellow, red) and its target, boiler flow and return pipes, boiler with flame, status and pressure, heating water to the house (S1 temperature and flow), room and its target, outside, hot water (tank temperature, target, outlet TWW, drinking water S2, draw). Footer: faults, boiler starts and hours, solar total, the colour scale.
+- Values: `HeatingValues.from(screens)`, then while `LiveValues.fresh` the live round's values over them (live wins; unlike the cards there is no check that the round is newer than each screen). A missing key or NaN shows "–".
+- Live while fresh: buffer top, middle, bottom and target, boiler flow, return, status, starts and hours, room, room target, outside, collector, solar today and total, hot water (tank), hot water target, drinking water S2, boiler fault. Menus only: boiler pressure, heating water S1 and its flow, hot water outlet TWW, drinking water flow, the sensor, solar and hot water faults.
+- The hot water tank's temperature is `temperature.hot_water`, the sensor TWO, which the live block `0c 01` also gives as `temperature.buffer_top` (2026-12-09). So the tank and the buffer's top show the same number; the controller has no other hot water tank sensor.
+- The boiler pipes animate (dashes) only while the boiler is on, never under `prefers-reduced-motion`; off dims the flame.
+- No DOM churn: the picture is one `Html` whose content is replaced only when the SVG text changes, so live rounds with the same values add no nodes.
+- Strings: `schematic.*` in all three translation files; the targets reuse `gauge.target`.
+- Tests: `SchematicTest` (menu values, dashes, live over menu and back when stale, NaN as a dash, boiler off and on, fault line), helper `HeatingPage.schematic(key)` reads the text by `data-key`.
