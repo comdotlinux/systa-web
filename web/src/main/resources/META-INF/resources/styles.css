@@ -438,6 +438,17 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     margin: 0 auto;
 }
 
+/* both layouts are on the page: the portrait one on phones, the landscape one on wide screens */
+.screen-view .schematic svg.wide {
+    display: none;
+    max-width: 80rem;
+}
+
+@media (min-width: 60rem) {
+    .screen-view .schematic svg.tall { display: none; }
+    .screen-view .schematic svg.wide { display: block; }
+}
+
 .screen-view .schematic text {
     fill: var(--ink);
     font-size: 11px;
@@ -449,14 +460,10 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .schematic text.big { font-weight: 700; font-size: 20px; }
 .screen-view .schematic text.small { font-size: 10px; }
 
-/* on a temperature colour: white with a dark rim, readable from blue to red */
+/* on a temperature colour: dark or white by the fill's luminance, set per text (Schematic.ink) */
 .screen-view .schematic text.on-fill {
-    fill: #fff;
     font-weight: 700;
     font-size: 12px;
-    stroke: rgb(0 0 0 / 0.45);
-    stroke-width: 2.5px;
-    paint-order: stroke;
 }
 
 .screen-view .schematic text.on-fill.small { font-weight: 600; font-size: 10px; }
@@ -480,6 +487,12 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 .screen-view .schematic .flow-pipe { stroke: #ef4444; }
 .screen-view .schematic .return-pipe { stroke: #3b82f6; }
 .screen-view .schematic .water-pipe { stroke: #0d9488; }
+.screen-view .schematic .exchanger {
+    fill: none;
+    stroke: #0d9488;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
 
 .screen-view .schematic .flame path { fill: #f97316; stroke: #ea580c; stroke-width: 1; }
 .screen-view .schematic .flame.off { opacity: 0.25; filter: grayscale(1); }

@@ -3,6 +3,8 @@ package io.github.comdotlinux.stouch.ui;
 
 import static io.github.comdotlinux.stouch.ui.DashboardTest.MEASUREMENT;
 import static io.github.comdotlinux.stouch.ui.DashboardTest.TANK_2;
+import static io.github.comdotlinux.stouch.ui.DashboardTest.TANK_3;
+import static io.github.comdotlinux.stouch.ui.DashboardTest.TANK_4;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.freaklamarsch.systarest.ScreenTexts.Text;
@@ -98,5 +100,50 @@ class SchematicTest extends BrowserlessStoryTest {
         var alice = resident();
 
         assertThat(alice.page.schematic("temperature.collector")).isNull();
+    }
+
+    private static final Screen HOT_WATER = new Screen("Hot water", "21:10", List.of(
+            new Text(20, 53, "Hot water temp."), new Text(300, 52, "55,2 °C"),
+            new Text(20, 87, "Hot water target"), new Text(300, 86, "50,0 °C")));
+
+    @Test
+    void hot_water_is_a_fresh_water_station_with_its_four_values_and_no_tank_of_its_own() {
+        controller.values.insertLast(HOT_WATER);
+        controller.values.insertLast(TANK_3);
+        controller.values.insertLast(TANK_4);
+        // the live "hot water" is the buffer's top sensor (TWO): shown in the Top zone only
+        controller.live.set(new Live(Instant.now(), Map.of("temperature.hot_water", 41.1,
+                "temperature.buffer_top", 41.1)));
+        var alice = resident();
+
+        assertThat(alice.page.schematic("temperature.hot_water_target")).isEqualTo("target 50.0 °C");
+        assertThat(alice.page.schematic("temperature.hot_water_outlet")).isEqualTo("outlet 41.5 °C");
+        assertThat(alice.page.schematic("temperature.drinking_water")).isEqualTo("drinking water 46.8 °C");
+        assertThat(alice.page.schematic("flow.drinking_water")).isEqualTo("draw 0.3 l/min");
+        assertThat(alice.page.schematic("temperature.buffer_top")).isEqualTo("41.1 °C");
+        assertThat(alice.page.schematic("temperature.hot_water")).isNull();
+        assertThat(alice.page.schematicHas(".station")).isTrue();
+    }
+
+    @Test
+    void zone_texts_are_dark_on_the_light_middle_of_the_scale_and_white_on_its_ends() {
+        assertThat(Schematic.ink(35.0)).isEqualTo(Schematic.DARK_INK); // yellow
+        assertThat(Schematic.ink(0.0)).isEqualTo("#ffffff"); // blue
+        assertThat(Schematic.ink(70.0)).isEqualTo("#ffffff"); // red
+        assertThat(Schematic.ink(null)).isEqualTo("var(--ink)"); // the empty track
+
+        controller.live.set(new Live(Instant.now(), Map.of("temperature.buffer_top", 41.1)));
+        var alice = resident();
+
+        assertThat(alice.page.schematicHas("[data-key=\"temperature.buffer_top\"][fill=\"#1a1a1a\"]")).isTrue();
+    }
+
+    @Test
+    void sends_a_portrait_picture_for_phones_and_a_landscape_one_for_wide_screens() {
+        controller.live.set(new Live(Instant.now(), Map.of("temperature.buffer_top", 41.1)));
+        var alice = resident();
+
+        assertThat(alice.page.schematicHas("svg.tall[viewBox=\"0 0 340 468\"]")).isTrue();
+        assertThat(alice.page.schematicHas("svg.wide[viewBox=\"0 0 1000 460\"]")).isTrue();
     }
 }
