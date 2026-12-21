@@ -412,6 +412,110 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     .screen-view .dashboard:has(.notice) .card.hot-water {
         grid-row: 2 / span 2;
     }
+
+    /* the schematic takes a row of its own too */
+    .screen-view .dashboard:has(.schematic) .card.hot-water {
+        grid-row: 2 / span 2;
+    }
+
+    .screen-view .dashboard:has(.notice):has(.schematic) .card.hot-water {
+        grid-row: 3 / span 2;
+    }
+}
+
+/* the heating as one picture above the cards (Schematic): a portrait SVG scaled to the width, phone first */
+.screen-view .schematic {
+    --accent: #f97316;
+    grid-column: 1 / -1;
+    padding: 0.5rem;
+}
+
+.screen-view .schematic svg {
+    display: block;
+    width: 100%;
+    max-width: 34rem;
+    height: auto;
+    margin: 0 auto;
+}
+
+/* both layouts are on the page: the portrait one on phones, the landscape one on wide screens */
+.screen-view .schematic svg.wide {
+    display: none;
+    max-width: 80rem;
+}
+
+@media (min-width: 60rem) {
+    .screen-view .schematic svg.tall { display: none; }
+    .screen-view .schematic svg.wide { display: block; }
+}
+
+.screen-view .schematic text {
+    fill: var(--ink);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.screen-view .schematic text.muted { fill: var(--muted); }
+.screen-view .schematic text.value { font-weight: 600; font-size: 13px; }
+.screen-view .schematic text.big { font-weight: 700; font-size: 20px; }
+.screen-view .schematic text.small { font-size: 10px; }
+
+/* on a temperature colour: dark or white by the fill's luminance, set per text (Schematic.ink) */
+.screen-view .schematic text.on-fill {
+    font-weight: 700;
+    font-size: 12px;
+}
+
+.screen-view .schematic text.on-fill.small { font-weight: 600; font-size: 10px; }
+
+.screen-view .schematic .outline {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+.screen-view .schematic .pipe {
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.screen-view .schematic .solar-pipe { stroke: #ef4444; }
+.screen-view .schematic .heating-pipe { stroke: #f97316; }
+.screen-view .schematic .flow-pipe { stroke: #ef4444; }
+.screen-view .schematic .return-pipe { stroke: #3b82f6; }
+.screen-view .schematic .water-pipe { stroke: #0d9488; }
+.screen-view .schematic .exchanger {
+    fill: none;
+    stroke: #0d9488;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+.screen-view .schematic .flame path { fill: #f97316; stroke: #ea580c; stroke-width: 1; }
+.screen-view .schematic .flame.off { opacity: 0.25; filter: grayscale(1); }
+
+.screen-view .schematic .fault-dot.ok { fill: #22c55e; }
+.screen-view .schematic .fault-dot.warning { fill: #ef4444; }
+.screen-view .schematic .fault-dot.unknown { fill: var(--muted); }
+
+/* water moving through the boiler's pipes, only while it burns (.flowing) */
+@media (prefers-reduced-motion: no-preference) {
+    .screen-view .schematic .pipe.flowing {
+        stroke-dasharray: 6 4;
+        animation: schematic-flow 0.8s linear infinite;
+    }
+
+    /* the flow runs from the boiler to the buffer, against its path */
+    .screen-view .schematic .flow-pipe.flowing {
+        animation-direction: reverse;
+    }
+}
+
+@keyframes schematic-flow {
+    to { stroke-dashoffset: -10; }
 }
 
 .screen-view .card {

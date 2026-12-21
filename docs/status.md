@@ -58,6 +58,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-12 | [Waiting page while the app restarts](#waiting-page-while-the-app-restarts) | done, not deployed |
 | 2026-12-19 | [Boiler fault live, hourly short readings](#boiler-fault-live-hourly-short-readings) | done, not yet on the Pi |
 | 2026-12-20 | [Commit in the image and in Grafana](#commit-in-the-image-and-in-grafana) | done, not deployed |
+| 2026-12-21 | [Heating schematic above the cards](#heating-schematic-above-the-cards) | done, not deployed |
 
 ## Open
 
@@ -969,3 +970,21 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
 - When `web/` is unchanged no image is published, so the commit then names the run that last published.
 - Tests: `OtlpExportTest` sets `GIT_COMMIT` and checks `service.version` in the pushed request.
 - Open: after the next deploy, check `target_info{job="systa-web"}` in Grafana has `service_version` with the commit.
+
+### Heating schematic above the cards
+
+2026-12-21. Done, not deployed. The owner saw screenshots of the first version (light, phone and desktop); this entry describes the second.
+
+- The owner asked for the Grafana "WDS heating" picture as a live view in the app, above the cards.
+- `web/src/main/java/io/github/comdotlinux/stouch/ui/Schematic.java`: a card spanning the grid with two SVGs in one `Html`, a portrait one for phones (viewBox 340 x 468, at most 34rem wide; the layout the owner approved) and a landscape one for wide screens (viewBox `0 40 1000 410`, starting where the roof and collector begin, so no empty band at the top; solar left, buffer tank and boiler in the middle, house and fresh water station right). `styles.css` shows one of them at the dashboard's breakpoint, `min-width: 60rem`. Each part is drawn once in the phone's coordinates and moved by a per-layout offset; the pipes and their labels have per-layout paths (`Layout` record).
+- Contents: solar collector with today's energy, buffer tank with top, middle and bottom coloured on a 0 to 70 °C scale (blue #2563eb, yellow, red #dc2626) and its target, boiler flow and return pipes, boiler with flame, status and pressure, heating water to the house (S1 temperature and flow), room and its target, outside, the fresh water station, and a footer with faults, boiler starts and hours, solar total and the colour scale.
+- No hot water tank: there is none. The live `temperature.hot_water` is the sensor TWO, the buffer's top (`ServiceFrames`, 2026-12-09), and the menus' "Hot water temp." is the same sensor read only in whole runs, about every 3 days: on 2026-12-21 the hot water card showed 58.9 °C from Sunday 00:01 (38 h old) while the hourly readings had the buffer top at 59.1 (04:07), 62.8 (05:08) and 41.1 (13:19). S1, S2, the outlet TWW and the draw flow point to a fresh water station. So the picture draws a heat exchanger box fed from the buffer's top (a branch of the heating pipe), with a pipe on to the tap, and beside it the hot water target, outlet (TWW), drinking water (S2) and the draw. `temperature.hot_water` is not shown; the Top zone shows that sensor.
+- Values: `HeatingValues.from(screens)`, then while `LiveValues.fresh` the live round's values over them, for every key (unlike the cards there is no check that the round is newer than each screen). A missing key or NaN shows "–".
+- Live while fresh: buffer top, middle, bottom and target, boiler flow, return, status, starts and hours, room, room target, outside, collector, solar today and total, hot water target, drinking water S2, boiler fault. Menus only: boiler pressure, heating water S1 and its flow, hot water outlet TWW, drinking water flow, the sensor, solar and hot water faults.
+- The texts in the buffer zones have no outline: each is dark (#1a1a1a) or white by its fill's relative luminance (`Schematic.ink`, threshold 0.179 where both contrasts are equal). The colour is an inline `style="fill:…"`: as a `fill` attribute it lost to the style sheet's `text { fill: var(--ink) }`, which drew it white on yellow in dark mode (screenshot of 5634ce4). The fills are the same in light and dark mode, so the choice holds in both.
+- Dark mode: the card uses `.card` (`--panel`, `--line`), texts and outlines use `--ink` and `--muted`, the empty zone `--track`; these are `light-dark()` colours on `html`, which follow the `color-scheme` that `Application.configurePage` (stored `systa.theme`) and ScreenView's theme switch set. Only the pipes, flame, fault dots and fills have fixed colours, mid tones readable on both.
+- The boiler pipes animate (dashes) only while the boiler is on, never under `prefers-reduced-motion`; off dims the flame.
+- No DOM churn: the `Html` content is replaced only when the SVG text changes, so live rounds with the same values add no nodes.
+- Strings: `schematic.*` in all three translation files; the targets reuse `gauge.target`.
+- Tests: `SchematicTest` (menu values and dashes; live over menu and back when stale, NaN as a dash; boiler off and on; the station's four values and no `temperature.hot_water`; dark or white zone text; both layouts sent), helpers `HeatingPage.schematic(key)` and `schematicHas(selector)`.
+- Not checked in a browser by me: dark mode and the wide layout need a look.

@@ -530,6 +530,25 @@ class HeatingPage {
         return a.getText();
     }
 
+    /** What the heating picture shows for this value key (its text's {@code data-key}), or null without it. */
+    String schematic(String key) {
+        return schematicPart("[data-key=\"" + key + "\"]").map(org.jsoup.nodes.Element::text).orElse(null);
+    }
+
+    /** Whether the heating picture has a part matching this CSS selector, such as {@code .flame.off}. */
+    boolean schematicHas(String selector) {
+        return schematicPart(selector).isPresent();
+    }
+
+    private java.util.Optional<org.jsoup.nodes.Element> schematicPart(String selector) {
+        var schematic = window.findDiv().withClassName("schematic");
+        if (!schematic.exists()) {
+            return java.util.Optional.empty();
+        }
+        var picture = (com.vaadin.flow.component.Html) schematic.component().getChildren().findFirst().orElseThrow();
+        return java.util.Optional.ofNullable(org.jsoup.Jsoup.parse(picture.getInnerHtml()).selectFirst(selector));
+    }
+
     boolean showsEnglishLabelsNotice() {
         return window.findDiv().withClassName("notice").exists();
     }
