@@ -7,14 +7,19 @@ import com.vaadin.browserless.SecuredBrowserlessApplicationContext;
 import com.vaadin.browserless.BrowserlessUserContext;
 import io.github.comdotlinux.CloudflareAccessFilter.Login;
 import io.github.comdotlinux.Names;
+import io.github.comdotlinux.People;
 import io.github.comdotlinux.stouch.ControllerSession;
 import com.vaadin.flow.signals.shared.SharedValueSignal;
 import io.github.comdotlinux.stouch.EditLock;
 import io.github.comdotlinux.stouch.LiveValues;
 import io.github.comdotlinux.stouch.Weather;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +27,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -53,6 +60,9 @@ abstract class BrowserlessStoryTest {
     /** Cloudflare KV with the names: off and empty until a test says otherwise, so no test calls Cloudflare. */
     @MockitoBean
     Names names;
+    /** The people of the house, through the Worker: nobody until a test says otherwise. */
+    @MockitoBean
+    People people;
 
     FakeController controller;
     /** Munich's weather as the page gets it; none until a test sets it. */
@@ -64,6 +74,8 @@ abstract class BrowserlessStoryTest {
         controller = new FakeController().wireInto(session);
         when(openMeteo.now()).thenReturn(weather.asReadonly());
         when(names.of(anyString())).thenReturn(new Names.Lookup(null, false));
+        when(people.list()).thenReturn(new People.Listing(People.Outcome.OK, List.of(), false));
+        when(people.adminUntil()).thenAnswer(call -> Optional.of(Instant.now().plus(Duration.ofMinutes(15))));
         String leftOver = lock.holder().peek(); // the lock is a singleton shared by all tests
         if (leftOver != null) {
             lock.release(leftOver);
@@ -84,7 +96,7 @@ abstract class BrowserlessStoryTest {
         return person(language, "alice@example.com", "USER", "ADMIN");
     }
 
-    /** Logged in through Cloudflare, not elevated: may view, and Take control sends them to the admin login. */
+    /** Logged in through Cloudflare, not elevated: may view, and Admin area sends them to the admin login. */
     Resident viewer() {
         return person(Locale.ENGLISH, "bob@example.com", "USER");
     }
@@ -110,6 +122,31 @@ abstract class BrowserlessStoryTest {
         return new Resident(new HeatingPage(user.newWindow()), language);
     }
 
+    /** An elevated admin whose admin login can run out while the page is open, as it does after 15 minutes. */
+    static class AdminLogin extends TestingAuthenticationToken {
+
+        private boolean ranOut;
+
+        AdminLogin(String email) {
+            super(email, null, "ROLE_USER", "ROLE_ADMIN");
+        }
+
+        void runsOut() {
+            ranOut = true;
+        }
+
+        @Override
+        public Collection<GrantedAuthority> getAuthorities() {
+            return ranOut ? AuthorityUtils.createAuthorityList("ROLE_USER") : super.getAuthorities();
+        }
+    }
+
+    Resident resident(AdminLogin login) {
+        var user = app.newUser(login);
+        users.add(user);
+        return new Resident(new HeatingPage(user.newWindow()), Locale.ENGLISH);
+    }
+
     /** A person in front of the heating page, in their own window. */
     static class Resident {
 
@@ -120,7 +157,19 @@ abstract class BrowserlessStoryTest {
             page.open(language);
         }
 
+        void opensTheAdminArea() {
+            page.clickAdminArea();
+        }
+
+        void closesTheAdminArea() {
+            page.clickAdminArea();
+        }
+
+        /** In the admin area's Controller tab, opened first when it isn't. */
         void takesControl() {
+            if (!page.showsAdminArea()) {
+                opensTheAdminArea();
+            }
             page.clickToggle();
         }
 

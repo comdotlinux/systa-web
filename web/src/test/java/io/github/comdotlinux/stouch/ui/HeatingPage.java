@@ -8,6 +8,7 @@ import com.vaadin.flow.component.notification.NotificationLocator;
 import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.internal.StateNode;
 import com.vaadin.flow.internal.change.NodeAttachChange;
+import io.github.comdotlinux.People;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -211,6 +212,221 @@ class HeatingPage {
 
     // control
 
+    /** The top card's button: opens the admin area, or goes back to the values. */
+    void clickAdminArea() {
+        window.findButton().withClassName("admin-area-toggle").click();
+        window.roundTrip(); // a tab's content is attached with the response
+    }
+
+    boolean showsAdminAreaButton() {
+        return window.findButton().withClassName("admin-area-toggle").exists();
+    }
+
+    String adminAreaButton() {
+        return window.findButton().withClassName("admin-area-toggle").component().getText();
+    }
+
+    boolean canOpenAdminArea() {
+        return window.findButton().withClassName("admin-area-toggle").component().isEnabled();
+    }
+
+    /** The Admin area button's tooltip text, or null without one. */
+    String adminAreaTooltip() {
+        var tooltip = window.findButton().withClassName("admin-area-toggle").component().getTooltip();
+        return tooltip == null ? null : tooltip.getText();
+    }
+
+    boolean showsAdminArea() {
+        return window.findTabSheet().withClassName("admin-area").exists();
+    }
+
+    java.util.List<String> tabs() {
+        return window.test(adminArea()).getTabLabels();
+    }
+
+    String selectedTab() {
+        return window.test(adminArea()).getSelectedTabLabel();
+    }
+
+    void selectTab(String label) {
+        window.test(adminArea()).select(label);
+        window.roundTrip();
+    }
+
+    private com.vaadin.flow.component.tabs.TabSheet adminArea() {
+        return window.findTabSheet().withClassName("admin-area").component();
+    }
+
+    /** The note where the controller's screen would be, or "" while this tab has control. */
+    String frameNote() {
+        var note = window.findDiv().withClassName("idle");
+        return note.exists() ? note.component().getElement().getTextRecursively() : "";
+    }
+
+    /** Every text on the page, shown or not. */
+    String allText() {
+        return window.getCurrentView().getElement().getTextRecursively();
+    }
+
+    // users
+
+    /** Each row as "name, email, last login or try | role | buttons". */
+    java.util.List<String> users() {
+        var grid = usersGrid();
+        return java.util.stream.IntStream.range(0, window.test(grid).size())
+                .mapToObj(row -> Stream.of("person", "role", "actions")
+                        .map(column -> window.test(grid).getCellComponent(row, column).getChildren()
+                                .map(c -> c.getElement().getTextRecursively()).filter(text -> !text.isEmpty())
+                                .collect(java.util.stream.Collectors.joining(", ")))
+                        .collect(java.util.stream.Collectors.joining(" | ")))
+                .toList();
+    }
+
+    boolean showsUsers() {
+        return window.findGrid(People.Person.class).exists();
+    }
+
+    /** Whether this row's role badge carries the lock of a fixed admin. */
+    boolean showsALock(int row) {
+        return window.test(usersGrid()).getCellComponent(row, "role").getChildren()
+                .anyMatch(com.vaadin.flow.component.icon.Icon.class::isInstance);
+    }
+
+    /** Clicks a button in this person's row. */
+    void clickUserAction(String email, String action) {
+        var grid = usersGrid();
+        int row = java.util.stream.IntStream.range(0, window.test(grid).size())
+                .filter(r -> window.test(grid).getRow(r).email().equals(email)).findFirst().orElseThrow();
+        var button = window.test(grid).getCellComponent(row, "actions").getChildren()
+                .map(com.vaadin.flow.component.button.Button.class::cast).filter(b -> action.equals(b.getText()))
+                .findFirst().orElseThrow();
+        window.test(button).click();
+        window.roundTrip();
+    }
+
+    private com.vaadin.flow.component.grid.Grid<People.Person> usersGrid() {
+        return window.findGrid(People.Person.class).component();
+    }
+
+    /** Whether each button in the people's rows, "Let in", Refresh and an open question's button is off once clicked. */
+    boolean everyUserActionIsDisabledOnClick() {
+        var grid = usersGrid();
+        var buttons = new java.util.ArrayList<>(java.util.stream.IntStream.range(0, window.test(grid).size()).boxed()
+                .flatMap(row -> window.test(grid).getCellComponent(row, "actions").getChildren())
+                .map(com.vaadin.flow.component.button.Button.class::cast).toList());
+        if (buttons.isEmpty()) {
+            throw new AssertionError("no button in any row");
+        }
+        for (String name : java.util.List.of("let-in-button", "refresh", "confirm")) {
+            buttons.add(window.findButton().withClassName(name).component()); // fails when there is none
+        }
+        return buttons.stream().allMatch(com.vaadin.flow.component.button.Button::isDisableOnClick);
+    }
+
+    /** Whether the server still holds this person anywhere on the page: in a grid's items or in a text, shown or not. */
+    boolean holds(String email) {
+        return all(window.getUI()).anyMatch(c -> c.getElement().getText().contains(email)
+                || c instanceof com.vaadin.flow.component.grid.Grid<?> grid && grid.getListDataView().getItems()
+                        .anyMatch(item -> item instanceof People.Person p && p.email().equals(email)));
+    }
+
+    /** Whether the keyboard focus is on the Refresh button. */
+    boolean refreshHasTheFocus() {
+        return window.test(window.findButton().withClassName("refresh").component()).isFocused();
+    }
+
+    /** Types an address into the "let a person in" field and presses Enter there. */
+    void letsInWithEnter(String email) {
+        var field = window.findEmailField().component();
+        field.setValue(email);
+        // window.fireShortcut presses the key outside of any field
+        com.vaadin.browserless.internal.Shortcuts._fireShortcut(field, com.vaadin.flow.component.Key.ENTER);
+    }
+
+    void pressesEnterOutsideTheField() {
+        window.fireShortcut(com.vaadin.flow.component.Key.ENTER);
+    }
+
+    int openQuestions() {
+        return window.findDialog().withClassName("confirm-dialog").components().size();
+    }
+
+    /** How long the open notification stays, in milliseconds. */
+    int notificationStays() {
+        return window.findNotification().component().getDuration();
+    }
+
+    /** The question before something is taken away from a person, or "" when none is open. */
+    String confirmQuestion() {
+        var dialog = window.findDialog().withClassName("confirm-dialog");
+        return dialog.exists() ? window.find(com.vaadin.flow.component.html.Paragraph.class, dialog.component()).all()
+                .stream().map(p -> p.getText()).collect(java.util.stream.Collectors.joining(" ")) : "";
+    }
+
+    /** Types an address into the "let a person in" field and clicks its button. */
+    void letsIn(String email) {
+        window.findEmailField().component().setValue(email);
+        window.findButton().withClassName("let-in-button").click();
+    }
+
+    /** What the "let a person in" field shows, and its error, or "" without one. */
+    String letInField() {
+        return window.findEmailField().component().getValue();
+    }
+
+    String letInError() {
+        var field = window.findEmailField().component();
+        return field.isInvalid() ? field.getErrorMessage() : "";
+    }
+
+    /** The same person's page, built by the test, in place of the one the router opened. */
+    void replaceWith(java.util.function.Supplier<ScreenView> page) {
+        window.activate();
+        ((ScreenView) window.getCurrentView()).removeFromParent();
+        window.getUI().add(page.get());
+        window.roundTrip();
+    }
+
+    /** Runs a task on a thread without a request, as the scheduler does, and delivers what it changed. */
+    void afterTheTimerRan(Runnable task) throws InterruptedException {
+        Thread.ofPlatform().start(task).join();
+        window.roundTrip();
+    }
+
+    /** What the page's own check does every minute, at this time. */
+    void minutePassesAt(Instant now) {
+        var view = (ScreenView) window.getCurrentView();
+        window.getUI().accessSynchronously(() -> view.closeEndedArea(now));
+        window.roundTrip();
+    }
+
+    void confirms() {
+        window.findButton().withClassName("confirm").click();
+        window.roundTrip();
+    }
+
+    void cancels() {
+        window.findButton().withText("Cancel").click();
+    }
+
+    void clickRefreshUsers() {
+        window.findButton().withClassName("refresh").click();
+        window.roundTrip();
+    }
+
+    /** Why there is no list of people, or "" while there is one; its element is always there for screen readers. */
+    String usersProblem() {
+        var problem = window.findSpan().withClassName("problem").component();
+        if (!"status".equals(problem.getElement().getAttribute("role"))) {
+            throw new AssertionError("screen readers would not announce it");
+        }
+        return problem.getText();
+    }
+
+    java.util.List<String> notifications() {
+        return window.findNotification().components().stream().map(n -> new NotificationLocator(n).getText()).toList();
+    }
+
     void clickToggle() {
         window.findButton().withClassName("toggle").click();
     }
@@ -259,24 +475,25 @@ class HeatingPage {
     }
 
     /**
-     * Opens the page the way Cloudflare's admin app does after the admin login that Take control started {@code ago}:
+     * Opens the page the way Cloudflare's admin app does after the admin login that Admin area started {@code ago}:
      * the wish "Log in as admin" left in the browser's session, then the page again.
      */
     void openAfterAdminLogin(Duration ago) {
-        openAfterAdminLogin(ScreenView.Wish.CONTROL, ago);
+        openAfterAdminLogin(ScreenView.Wish.ADMIN, ago);
     }
 
-    /** The same after the admin login that Read now ({@code READ}) or Take control ({@code CONTROL}) started. */
+    /** The same after the admin login that Read now ({@code READ}) or Admin area ({@code ADMIN}) started. */
     void openAfterAdminLogin(ScreenView.Wish wish, Duration ago) {
         window.getUI().getSession().setAttribute(ScreenView.AFTER_LOGIN,
                 new ScreenView.AfterLogin(wish, Instant.now().minus(ago)));
         window.getUI().navigate("");
         refresh();
+        window.roundTrip();
     }
 
-    /** True while the browser's session still remembers that Take control sent it to the admin login. */
-    boolean remembersTheWishForControl() {
-        return remembersTheWish(ScreenView.Wish.CONTROL);
+    /** True while the browser's session still remembers that Admin area sent it to the admin login. */
+    boolean remembersTheWishForTheAdminArea() {
+        return remembersTheWish(ScreenView.Wish.ADMIN);
     }
 
     /** True while the browser's session still remembers that this button sent it to the admin login. */
@@ -355,6 +572,13 @@ class HeatingPage {
 
     void switchLanguage() {
         window.findButton().withCondition(b -> "DE".equals(b.getText()) || "EN".equals(b.getText())).click();
+        window.roundTrip();
+    }
+
+    /** The browser's stored language arrives, as it does shortly after the page opened. */
+    void browserSpeaks(Locale language) {
+        window.getUI().setLocale(language);
+        window.roundTrip();
     }
 
     String languageButton() {

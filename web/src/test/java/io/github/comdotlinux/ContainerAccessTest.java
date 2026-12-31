@@ -3,6 +3,7 @@ package io.github.comdotlinux;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import com.vaadin.flow.server.VaadinServiceInitListener;
 import com.vaadin.flow.signals.shared.SharedValueSignal;
 import com.vaadin.flow.spring.SpringServlet;
 import io.github.comdotlinux.stouch.ControllerSession;
@@ -18,8 +19,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
@@ -77,6 +80,28 @@ class ContainerAccessTest {
         assertThat(vaadin.getInitParameter("org.atmosphere.cpr.broadcaster.maxAsyncWriteThreads")).isEqualTo("10");
     }
 
+    /** Answers a probe inside the Vaadin servlet's own request handling, where a click on the page runs. */
+    @TestConfiguration
+    static class Probe {
+        @Bean
+        VaadinServiceInitListener jwtProbe() {
+            return event -> event.addRequestHandler((session, request, response) -> {
+                if (!"/jwt-probe".equals(request.getPathInfo())) {
+                    return false;
+                }
+                response.getWriter().write(People.jwt());
+                return true;
+            });
+        }
+    }
+
+    @Test
+    void people_finds_the_callers_own_jwt_while_vaadin_handles_their_request() throws Exception {
+        String jwt = CloudflareTokens.viewer("bob@example.com");
+
+        assertThat(get("/jwt-probe", jwt).body().equals(jwt)).isTrue(); // not isEqualTo: a failure would print it
+    }
+
     @Test
     void loopback_without_a_jwt_is_refused() throws Exception {
         assertThat(get(null)).isEqualTo(403);
@@ -109,7 +134,7 @@ class ContainerAccessTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type").orElse("")).isEqualToIgnoringCase("text/html;charset=UTF-8");
         assertThat(response.body()).contains("<html lang=\"de\" class=\"admin\">", "Als Admin anmelden",
-                "Admin-Anmeldung", "Steuerung übernehmen", "Werte jetzt lesen",
+                "Admin-Anmeldung", "Steuerung übernehmen", "Werte jetzt lesen", "Benutzer verwalten",
                 "data-method=\"apple\"", "data-method=\"google\"", "data-method=\"email\"", "systa.login", "Andere Anmeldeart", "Bitte den Admin, dich freizuschalten",
                 "href=\"/elevate/apple\"", "href=\"/elevate/google\"", "href=\"/elevate/email\"")
                 .doesNotContain("href=\"/signin/");

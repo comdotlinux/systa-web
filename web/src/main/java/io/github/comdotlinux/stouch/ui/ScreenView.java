@@ -18,6 +18,7 @@ import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.page.ColorScheme;
 import com.vaadin.flow.component.progressbar.ProgressBar;
+import com.vaadin.flow.component.tabs.TabSheet;
 import com.vaadin.flow.i18n.LocaleChangeEvent;
 import com.vaadin.flow.i18n.LocaleChangeObserver;
 import com.vaadin.flow.router.BeforeEnterEvent;
@@ -26,6 +27,7 @@ import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.flow.signals.Signal;
+import com.vaadin.flow.signals.local.ValueSignal;
 import com.vaadin.flow.shared.Registration;
 import com.vaadin.flow.spring.security.AuthenticationContext;
 import com.vaadin.flow.component.textfield.TextField;
@@ -33,6 +35,7 @@ import com.vaadin.flow.component.Key;
 import io.github.comdotlinux.CloudflareAccessFilter;
 import io.github.comdotlinux.CloudflareAccessFilter.Login;
 import io.github.comdotlinux.Names;
+import io.github.comdotlinux.People;
 import io.github.comdotlinux.stouch.ControllerSession;
 import io.github.comdotlinux.stouch.LiveValues;
 import io.github.comdotlinux.stouch.ControllerSession.Phase;
@@ -57,8 +60,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The controller screen, live for everyone. Only the edit-lock holder's taps reach the controller, and only admins can
- * hold the lock: Cloudflare viewers are sent to the admin sign-in page {@code /admin} for it, the home LAN only views.
+ * The heating's values, live for everyone, and for admins the admin area in their place: the controller's own screen
+ * and the {@link Users}. Only the edit-lock holder's taps reach the controller, and only admins can hold the lock:
+ * Cloudflare viewers are sent to the admin sign-in page {@code /admin} for the area, the home LAN only views.
  */
 @Route(value = "", autoLayout = false)
 @PermitAll
@@ -80,14 +84,14 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                 : /Macintosh/.test(ua) && /Safari\\//.test(ua) ? 'mac'
                 : '';
             """;
-    /** What Read now or Take control asked for when it sent a viewer to the admin login. */
-    enum Wish { READ, CONTROL }
+    /** What Read now or Admin area asked for when it sent a viewer to the admin login. */
+    enum Wish { READ, ADMIN }
     /** The wish and when it was made; back as admin, the page does it without a second click. */
     record AfterLogin(Wish wish, Instant asked) implements Serializable {
     }
     /** Holds an {@link AfterLogin} while a viewer is away at the admin login. */
     static final String AFTER_LOGIN = ScreenView.class.getName() + ".afterLogin";
-    /** Set when Cloudflare refused this browser's admin login: Read now and Take control stay disabled for the session. */
+    /** Set when Cloudflare refused this browser's admin login: Read now and Admin area stay disabled for the session. */
     static final String ADMIN_REFUSED = ScreenView.class.getName() + ".adminRefused";
     /** Longer than any admin login takes; an older wish is dropped rather than acting by surprise. */
     private static final Duration LOGIN_WAIT = Duration.ofMinutes(5);
@@ -104,6 +108,20 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     private final boolean admin;
     private final boolean lan;
     private final Names names;
+    private final People people;
+    /** The admin area is shown instead of the values. A tab holds the lock only while it is open. */
+    private final ValueSignal<Boolean> areaOpen = new ValueSignal<>(false);
+    /** The open admin area; null while closed, so a viewer's page never has one. */
+    private TabSheet area;
+    /** The area's selected tab, kept for a rebuild in the other language. */
+    private int areaTab;
+    /**
+     * When the admin login ends, and the area with it; null before the area opened. {@link Instant#EPOCH} once the Worker
+     * refused someone this app still counts as admin: then the button leads to the admin sign-in.
+     */
+    private Instant adminUntil;
+    /** The Users tab once it was selected, with everything about people; a rebuild keeps it. */
+    private Users users;
     /** The email of someone logged in through Cloudflare; null for the LAN and dev. Only ever their own. */
     private final String email;
     /** The name to greet them with: from KV, else from the login provider, else the email before the @. */
@@ -125,13 +143,14 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     private Dialog installDialog;
 
     ScreenView(ControllerSession session, EditLock lock, Weather weather, AuthenticationContext auth, Names names,
-            TaskScheduler scheduler) {
+            People people, TaskScheduler scheduler) {
         this.session = session;
         this.lock = lock;
         this.weather = weather.now();
         this.admin = auth.hasRole("ADMIN");
         this.lan = !admin && auth.getPrincipalName().filter(CloudflareAccessFilter.LAN_USER::equals).isPresent();
         this.names = names;
+        this.people = people;
         var caller = SecurityContextHolder.getContext().getAuthentication();
         if (caller != null && caller.getDetails() instanceof Login login) {
             email = caller.getName();
@@ -151,7 +170,10 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
             var origin = origin(ui); // kept: the session is gone from the UI when the cleanup runs
             // Vaadin closes a page without heartbeats only while a request of its session runs; a closed tab sends
             // none, so its page stayed and grew with every push until the heap was full (docs/status.md, 2026-12-12)
-            var check = scheduler.scheduleAtFixedRate(() -> ui.access(this::closeIfGone), Duration.ofMinutes(1));
+            var check = scheduler.scheduleAtFixedRate(() -> ui.access(() -> {
+                closeIfGone();
+                closeEndedArea(Instant.now());
+            }), Duration.ofMinutes(1));
             // the browser remembers language and theme; German and light until chosen otherwise
             getElement().executeJs(PLATFORM + "return [localStorage.getItem('systa.lang'), "
                     + "localStorage.getItem('systa.theme'), platform, localStorage.getItem('systa.name-asked')]")
@@ -189,10 +211,20 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         }
     }
 
+    /**
+     * Closes an admin area nobody closed once the admin login has ended, with the people it shows. It runs outside a
+     * request, where nobody is admin, so the time decides. Package-private for tests.
+     */
+    void closeEndedArea(Instant now) {
+        if (isAttached() && areaOpen.peek() && !now.isBefore(adminUntil)) {
+            adminRanOut();
+        }
+    }
+
     /** Cloudflare's admin app sends a refused admin login back here (its deny URL), so the viewer learns why. */
     @Override
     public void beforeEnter(BeforeEnterEvent event) {
-        // back from the admin login that Read now or Take control started: do it without a second click
+        // back from the admin login that Read now or Admin area started: do it without a second click
         VaadinSession browser = event.getUI().getSession();
         String wishSeen = "none";
         String age = "-";
@@ -205,11 +237,12 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                 if (wish == Wish.READ) {
                     decided = "started a reading from the wish";
                     startReading();
-                } else if (!lock.acquire(me)) {
-                    decided = "wish to take control: someone else holds it";
-                    Notification.show(getTranslation("notify.taken"));
+                } else if (EditLock.callerIsAdmin()) {
+                    decided = "opened the admin area from the wish"; // never takes control by itself
+                    showArea(true);
                 } else {
-                    decided = "took control from the wish";
+                    decided = "wish for the admin area: the admin login ran out";
+                    adminRanOut();
                 }
             } else {
                 decided = "dropped the wish: " + (admin ? "older than " + LOGIN_WAIT.toMinutes() + " min" : "not admin");
@@ -255,11 +288,6 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     private void build() {
         Signal<String> holder = lock.holder();
         Signal<Boolean> editing = holder.map(me::equals);
-        // only the lock holder sees the live screen: everyone else gets no push per screen change (a font upload
-        // changes it many times a second, and pushing that PNG to every viewer starved the Pi of threads)
-        Signal<String> liveScreen = Signal.computed(() -> editing.get() ? session.screen().get() : "");
-        Signal<String> liveTexts = Signal.computed(() -> editing.get() ? session.texts().get() : "");
-        Signal<Integer> upload = Signal.computed(() -> editing.get() ? session.upload().get() : -1);
         // from the moment a reading is due or asked for until it completes or stops
         Signal<Boolean> reading = session.phase().map(p -> p != Phase.IDLE);
 
@@ -299,38 +327,6 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         status.getElement().getClassList().bind("live", session.status().map(s -> s == Status.CONNECTED));
         status.getElement().getClassList().bind("warn",
                 session.status().map(s -> s == Status.BUSY || s == Status.UNREACHABLE));
-
-        // the controller's own 320x240 pixels; taps are sent as positions on them, no translation
-        var screen = new Image();
-        screen.setAlt(getTranslation("screen.alt"));
-        screen.addClassName("screen");
-        screen.getElement().bindProperty("src", liveScreen, null);
-        screen.getElement().addEventListener("click", event -> {
-            JsonNode tap = event.getEventData();
-            tap(tap.path(TAP_X).asInt(-1), tap.path(TAP_Y).asInt(-1));
-        }).addEventData(TAP_X).addEventData(TAP_Y);
-
-        // no picture yet: a spinner while connecting, the real progress while the controller sends its fonts
-        var spinner = new Span();
-        spinner.addClassName("spinner");
-        spinner.bindVisible(upload.map(p -> p < 0));
-        var progress = new ProgressBar(0, 100);
-        progress.bindVisible(upload.map(p -> p >= 0));
-        progress.bindValue(upload.map(p -> (double) Math.max(0, p)));
-        var waitingText = new Span();
-        waitingText.bindText(upload.map(p -> p < 0 ? getTranslation("screen.waiting") : getTranslation("screen.loading", p)));
-        var waiting = new Div(spinner, progress, waitingText, languageNote());
-        waiting.addClassName("waiting");
-        waiting.bindVisible(liveScreen.map(String::isEmpty));
-
-        var frame = new Div(screen, waiting);
-        frame.addClassName("frame");
-        frame.getElement().getClassList().bind("editing", editing);
-
-        // the screen's texts in reading order: what screen readers get instead of the pixels
-        var texts = new Div();
-        texts.addClassName("texts");
-        texts.bindText(liveTexts);
 
         // the controller's own date, clock and temperatures, in the top card; the dashboard fills them from the same reading
         var facts = new Div();
@@ -400,7 +396,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         theme.setAriaLabel(getTranslation("header.theme"));
         theme.setTooltipText(getTranslation("header.theme"));
 
-        // Read now and Take control show for everyone; the home LAN can't log in, and a refused admin login stays
+        // Read now and Admin area show for everyone; the home LAN can't log in, and a refused admin login stays
         // refused for this session: then both are disabled and their tooltip says why
         boolean refused = !admin && VaadinSession.getCurrent().getAttribute(ADMIN_REFUSED) != null;
         String blocked = lan ? getTranslation("lock.lan") : refused ? getTranslation("lock.admins-only") : null;
@@ -428,59 +424,30 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         log.setAriaLabel(getTranslation("header.log"));
         log.setTooltipText(getTranslation("header.log"));
 
-
-        var panes = new Div(frame, texts);
-        panes.addClassName("panes");
-
-        // shown instead of the values while this tab has control: it operates the real heating
-        var danger = new Div(VaadinIcon.WARNING.create(),
-                new Div(new H2(getTranslation("danger.title")), new Paragraph(getTranslation("danger.text")),
-                        languageNote()));
-        danger.addClassName("danger");
-        danger.getElement().setAttribute("role", "alert");
-        danger.bindVisible(editing);
-
-        var lockInfo = new Span();
-        lockInfo.addClassName("lock-info");
-        lockInfo.bindText(holder.map(h -> getTranslation(me.equals(h) ? "lock.mine"
-                : h == null ? "lock.free"
-                : ControllerSession.TOUR.equals(h) ? "lock.tour"
-                : "lock.other")));
-
-        var toggle = new Button(editing.map(e -> getTranslation(e ? "lock.release" : "lock.take")));
-        toggle.addClickListener(event -> {
-            if (me.equals(holder.peek())) {
-                LOG.info("Control release by the button, {}", origin(event.getSource().getUI().orElse(null)));
-                lock.release(me);
-            } else if (!EditLock.callerIsAdmin()) {
-                goToAdminLogin(Wish.CONTROL);
+        // the lock is taken in the area, never by opening it; it stays usable while someone else has control
+        var areaToggle = new Button(areaOpen.map(open -> getTranslation(open ? "admin.close" : "admin.open")));
+        areaToggle.addClickListener(event -> {
+            if (areaOpen.peek()) {
+                showArea(false);
+            } else if (EditLock.callerIsAdmin() && !Instant.EPOCH.equals(adminUntil)) {
+                showArea(true);
             } else {
-                boolean taken = lock.acquire(me);
-                LOG.info("Control take by the button: {}, {}", taken ? "taken" : "someone else holds it",
-                        origin(event.getSource().getUI().orElse(null)));
-                if (!taken) {
-                    Notification.show(getTranslation("notify.taken"));
-                }
+                goToAdminLogin(Wish.ADMIN);
             }
         });
-        toggle.addClassName("toggle");
-        toggle.addThemeVariants(ButtonVariant.PRIMARY);
-        toggle.bindEnabled(holder.map(h -> blocked == null && (h == null || me.equals(h))));
-        // no tooltip while someone else has control: the button is off and the status text says why
-        Signal.effect(toggle, () -> {
-            var h = holder.get();
-            toggle.setTooltipText(blocked != null ? blocked
-                    : h == null && !EditLock.callerIsAdmin() ? getTranslation("lock.admin-tip") : null);
-        });
+        areaToggle.addClassName("admin-area-toggle");
+        areaToggle.bindThemeVariant(ButtonVariant.PRIMARY, areaOpen.map(open -> !open));
+        areaToggle.setEnabled(blocked == null);
+        areaToggle.setTooltipText(blocked != null ? blocked : admin ? null : getTranslation("lock.admin-tip"));
+        // why Read now is off while a person has control; the open area says it itself
+        var otherNote = new Span(getTranslation("lock.other"));
+        otherNote.addClassName("other-note");
+        otherNote.bindVisible(Signal.computed(() -> !areaOpen.get() && someoneElse(holder.get())));
         var lanNote = new Span(getTranslation("lock.lan"));
         lanNote.addClassName("lan-note");
         lanNote.setVisible(lan);
 
-        // the live screen is only for operating: shown to the lock holder, everyone else sees the values
-        panes.bindVisible(editing);
-        valuesBox.bindVisible(editing.map(e -> !e));
-        // only says why the button is disabled; the button, the reading overlay and the banner say the rest
-        lockInfo.bindVisible(holder.map(h -> h != null && !me.equals(h) && !ControllerSession.TOUR.equals(h)));
+        valuesBox.bindVisible(areaOpen.map(open -> !open));
         // what idle means for the official app, shown next to the idle status
         var appNote = new Span(getTranslation("status.app-note"));
         appNote.addClassName("app-note");
@@ -495,8 +462,8 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
             hello.addClassName("hello");
             statusRow.add(hello); // last, pushed to the right end of the line by its CSS
         }
-        // who has control and the button to take it, at the end of line 2
-        var control = new Div(lockInfo, toggle, lanNote);
+        // the way into the admin area, at the end of line 2
+        var control = new Div(otherNote, areaToggle, lanNote);
         control.addClassName("control");
         install = new Button(VaadinIcon.DOWNLOAD_ALT.create(), e -> openInstallHint());
         install.addClassName("install");
@@ -519,8 +486,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
                 session.status().map(st -> st == Status.BUSY || st == Status.UNREACHABLE));
         // the colour: blue idle, green this tab has control, red someone else (a reading by the app itself is not a person)
         bar.getElement().getClassList().bind("mine", editing);
-        bar.getElement().getClassList().bind("other",
-                holder.map(h -> h != null && !me.equals(h) && !ControllerSession.TOUR.equals(h)));
+        bar.getElement().getClassList().bind("other", holder.map(this::someoneElse));
         var header = new Div(bar);
         header.addClassName("header");
 
@@ -533,7 +499,188 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
             }
         });
 
-        add(header, danger, valuesBox, panes);
+        add(header, valuesBox);
+        if (areaOpen.peek()) {
+            addArea();
+        }
+    }
+
+    /** A person in another tab has control; a reading by the app itself is not a person. */
+    private boolean someoneElse(String holder) {
+        return holder != null && !me.equals(holder) && !ControllerSession.TOUR.equals(holder);
+    }
+
+    /** Shows the admin area instead of the values, or the values again. Closing it frees this tab's lock. */
+    private void showArea(boolean open) {
+        if (open == areaOpen.peek()) {
+            return;
+        }
+        areaOpen.set(open);
+        if (!open) {
+            releaseControl("closing the admin area");
+            areaTab = 0;
+            remove(area); // with the people it showed
+            area = null;
+            users = null;
+            return;
+        }
+        readAdminUntil();
+        if (getComponentCount() > 0) { // else build() adds it: the wish opens it before the page is built
+            addArea();
+        }
+    }
+
+    private void releaseControl(String by) {
+        if (me.equals(lock.holder().peek())) {
+            LOG.info("Control release by {}, {}", by, origin(UI.getCurrent()));
+        }
+        lock.release(me);
+    }
+
+    private void readAdminUntil() {
+        adminUntil = people.adminUntil().orElseGet(Instant::now);
+    }
+
+    /** The admin login ran out, or the account is no longer admin: nothing of the area stays on the page. */
+    private void adminRanOut() {
+        // long enough to read: nothing else says why the area is gone
+        Notification.show(getTranslation("admin.ran-out"), 8000, Notification.Position.BOTTOM_START);
+        showArea(false);
+    }
+
+    /**
+     * {@link People} refused: if the admin login still runs here, the account was demoted. The page remembers that, or
+     * the area would open and close again at every click until the login ends.
+     */
+    private void adminRefused() {
+        if (people.adminUntil().filter(Instant.now()::isBefore).isPresent()) {
+            adminUntil = Instant.EPOCH;
+        }
+        adminRanOut();
+    }
+
+    private void addArea() {
+        area = new TabSheet();
+        area.addClassName("admin-area");
+        area.setWidthFull();
+        area.add(getTranslation("admin.controller"), controllerTab());
+        var usersTab = new Div();
+        area.add(getTranslation("admin.users"), usersTab);
+        area.addSelectedChangeListener(event -> {
+            areaTab = event.getSource().getSelectedIndex();
+            if (areaTab == 0) {
+                return;
+            }
+            releaseControl("selecting the Users tab"); // control or user management, never both
+            if (!EditLock.callerIsAdmin()) {
+                adminRanOut();
+            } else if (usersTab.getComponentCount() == 0) {
+                if (users == null) {
+                    var opened = new Users(people, this::adminRefused, this::readAdminUntil);
+                    users = opened;
+                    usersTab.add(opened);
+                    opened.load(); // can close the area again
+                } else {
+                    users.rebuild();
+                    usersTab.add(users);
+                }
+            }
+        });
+        add(area);
+        area.setSelectedIndex(areaTab);
+    }
+
+    /** The controller's own screen, and under it the button that takes or releases control. */
+    private Div controllerTab() {
+        Signal<String> holder = lock.holder();
+        Signal<Boolean> editing = holder.map(me::equals);
+        // only the lock holder sees the live screen: everyone else gets no push per screen change (a font upload
+        // changes it many times a second, and pushing that PNG to every viewer starved the Pi of threads)
+        Signal<String> liveScreen = Signal.computed(() -> editing.get() ? session.screen().get() : "");
+        Signal<String> liveTexts = Signal.computed(() -> editing.get() ? session.texts().get() : "");
+        Signal<Integer> upload = Signal.computed(() -> editing.get() ? session.upload().get() : -1);
+        // the controller's own 320x240 pixels; taps are sent as positions on them, no translation
+        var screen = new Image();
+        screen.setAlt(getTranslation("screen.alt"));
+        screen.addClassName("screen");
+        screen.getElement().bindProperty("src", liveScreen, null);
+        screen.bindVisible(editing);
+        screen.getElement().addEventListener("click", event -> {
+            JsonNode tap = event.getEventData();
+            tap(tap.path(TAP_X).asInt(-1), tap.path(TAP_Y).asInt(-1));
+        }).addEventData(TAP_X).addEventData(TAP_Y);
+
+        // no picture yet: a spinner while connecting, the real progress while the controller sends its fonts
+        var spinner = new Span();
+        spinner.addClassName("spinner");
+        spinner.bindVisible(upload.map(p -> p < 0));
+        var progress = new ProgressBar(0, 100);
+        progress.bindVisible(upload.map(p -> p >= 0));
+        progress.bindValue(upload.map(p -> (double) Math.max(0, p)));
+        var waitingText = new Span();
+        waitingText.bindText(upload.map(p -> p < 0 ? getTranslation("screen.waiting") : getTranslation("screen.loading", p)));
+        var waiting = new Div(spinner, progress, waitingText, languageNote());
+        waiting.addClassName("waiting");
+        waiting.bindVisible(Signal.computed(() -> editing.get() && liveScreen.get().isEmpty()));
+
+        // without control there is no screen, only who has it
+        var idleText = new Span();
+        idleText.bindText(holder.map(h -> getTranslation(h == null ? "lock.free"
+                : ControllerSession.TOUR.equals(h) ? "lock.tour"
+                : "lock.other")));
+        var idle = new Div(VaadinIcon.TABLET.create(), idleText);
+        idle.addClassNames("waiting", "idle");
+        idle.bindVisible(editing.map(e -> !e));
+
+        var frame = new Div(screen, waiting, idle);
+        frame.addClassName("frame");
+        frame.getElement().getClassList().bind("editing", editing);
+
+        // the screen's texts in reading order: what screen readers get instead of the pixels
+        var texts = new Div();
+        texts.addClassName("texts");
+        texts.bindText(liveTexts);
+        var panes = new Div(frame, texts);
+        panes.addClassName("panes");
+
+        // shown while this tab has control: it operates the real heating
+        var danger = new Div(VaadinIcon.WARNING.create(),
+                new Div(new H2(getTranslation("danger.title")), new Paragraph(getTranslation("danger.text")),
+                        languageNote()));
+        danger.addClassName("danger");
+        danger.getElement().setAttribute("role", "alert");
+        danger.bindVisible(editing);
+
+        // only says why the button is disabled; the note in the frame and the banner say the rest
+        var lockInfo = new Span(getTranslation("lock.other"));
+        lockInfo.addClassName("lock-info");
+        lockInfo.bindVisible(holder.map(this::someoneElse));
+
+        var toggle = new Button(editing.map(e -> getTranslation(e ? "lock.release" : "lock.take")));
+        toggle.addClickListener(event -> {
+            if (me.equals(holder.peek())) {
+                LOG.info("Control release by the button, {}", origin(event.getSource().getUI().orElse(null)));
+                lock.release(me);
+            } else if (!EditLock.callerIsAdmin()) {
+                adminRanOut();
+            } else {
+                boolean taken = lock.acquire(me);
+                LOG.info("Control take by the button: {}, {}", taken ? "taken" : "someone else holds it",
+                        origin(event.getSource().getUI().orElse(null)));
+                if (!taken) {
+                    Notification.show(getTranslation("notify.taken"));
+                }
+            }
+        });
+        toggle.addClassName("toggle");
+        toggle.addThemeVariants(ButtonVariant.PRIMARY);
+        toggle.bindEnabled(holder.map(h -> h == null || me.equals(h)));
+        var operate = new Div(toggle, lockInfo);
+        operate.addClassName("operate");
+
+        var tab = new Div(danger, panes, operate);
+        tab.addClassName("controller-tab");
+        return tab;
     }
 
     /** "Reading stopped (step 15). The values from 16:26 stay.", without the parts it has no value for. */
@@ -608,7 +755,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         field.setMaxLength(Names.MAX);
         field.setWidthFull();
         field.setPlaceholder(email.substring(0, Math.max(email.indexOf('@'), 0)));
-        var dialog = hint("name-dialog", "name.title", getTranslation("name.text"));
+        var dialog = hint("name-dialog", getTranslation("name.title"), getTranslation("name.text"));
         dialog.add(field);
         var save = new Button(getTranslation("name.save"), e -> {
             var valid = Names.valid(field.getValue());
@@ -655,7 +802,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
         if (installDialog != null) {
             return;
         }
-        var dialog = hint("install-dialog", "install.title", getTranslation("install." + platform));
+        var dialog = hint("install-dialog", getTranslation("install.title"), getTranslation("install." + platform));
         var now = new Button(getTranslation("install.now"), e -> dialog.close());
         now.addThemeVariants(ButtonVariant.PRIMARY);
         now.setVisible(false);
@@ -702,7 +849,7 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
     /** After a refused admin login: this account only views until the admin promotes it. */
     private void openAdminDenied() {
-        var dialog = hint("denied-dialog", "admin-denied.title", getTranslation("admin-denied.text"));
+        var dialog = hint("denied-dialog", getTranslation("admin-denied.title"), getTranslation("admin-denied.text"));
         dialog.getFooter().add(new Button(getTranslation("install.close"), e -> dialog.close()));
         dialog.addOpenedChangeListener(e -> {
             if (!e.isOpened()) {
@@ -715,8 +862,8 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
     }
 
     /** A short note with a title and one paragraph, removed from the page when closed; buttons go in its footer. */
-    private Dialog hint(String className, String titleKey, String text) {
-        var dialog = new Dialog(getTranslation(titleKey), new Paragraph(text));
+    static Dialog hint(String className, String title, String text) {
+        var dialog = new Dialog(title, new Paragraph(text));
         dialog.addClassName(className);
         dialog.setWidth("min(26rem, 94vw)");
         dialog.addOpenedChangeListener(e -> {

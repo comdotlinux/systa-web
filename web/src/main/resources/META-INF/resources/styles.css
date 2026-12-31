@@ -350,7 +350,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 }
 
 .screen-view .toggle {
-    width: 100%;
+    min-width: min(100%, 20rem);
     min-height: 3rem;
     font-weight: 600;
 }
@@ -366,6 +366,215 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
 .screen-view .waiting[hidden] {
     display: none;
+}
+
+/* the admin area, in the values' place: the tabs as a pill, no border of its own, the cards' shadows not cut off */
+.screen-view .admin-area {
+    --vaadin-tabsheet-border-width: 0;
+    --vaadin-tabsheet-padding: 0px;
+    overflow: visible;
+    transition: opacity 0.4s ease;
+}
+
+/* the tab sheet's content always clips (its scroller sets overflow with !important), so the cards' shadows get room
+   inside it: out to the page's own side padding, and below the last card */
+.screen-view .admin-area::part(content) {
+    contain: none;
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+    padding-bottom: 4rem;
+}
+
+.screen-view .admin-area vaadin-tabs {
+    flex: 0 1 auto;
+    border-radius: 999px;
+}
+
+.screen-view .admin-area vaadin-tab {
+    border-radius: 999px;
+    padding-inline: 1rem;
+}
+
+.screen-view .controller-tab,
+.screen-view .users-tab {
+    margin-top: 0.75rem;
+}
+
+@starting-style {
+    .screen-view .admin-area {
+        opacity: 0;
+    }
+}
+
+.screen-view .controller-tab {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+/* no control: a calm note where the controller's screen would be, on the page's colour up to the thin border */
+.screen-view .frame:not(.editing) {
+    background: var(--canvas);
+}
+
+.screen-view .idle vaadin-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+    opacity: 0.5;
+}
+
+.screen-view .idle span {
+    max-width: 24rem;
+}
+
+/* under the frame: take or release control */
+.screen-view .operate {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+}
+
+/* the people of the house: one card, a row per person */
+.screen-view .users-tab {
+    padding: 1.125rem 1.25rem 0.5rem;
+    border-radius: 1.5rem;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    backdrop-filter: blur(18px) saturate(1.1);
+    -webkit-backdrop-filter: blur(18px) saturate(1.1);
+    box-shadow: 0 18px 50px var(--shadow-color);
+}
+
+.screen-view .users-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--muted);
+}
+
+.screen-view .users-head .about {
+    flex: 1 1 16rem;
+}
+
+.screen-view .users-head .refresh {
+    margin-inline-start: auto;
+}
+
+.screen-view .users-head .problem {
+    color: var(--ink);
+}
+
+/* let a person in by email: the button on the field's line, under it on a narrow phone */
+.screen-view .let-in {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.screen-view .let-in vaadin-email-field {
+    flex: 0 1 22rem;
+    min-width: 12rem;
+}
+
+.screen-view .users {
+    --vaadin-grid-background: transparent;
+    --vaadin-grid-row-background-color: transparent;
+    --vaadin-grid-border-color: var(--line);
+}
+
+.screen-view .person {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.screen-view .person .name {
+    font-weight: 700;
+}
+
+.screen-view .person .email,
+.screen-view .person .seen {
+    font-size: 0.8125rem;
+    color: var(--muted);
+}
+
+.screen-view .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.375rem;
+}
+
+/* the role as a small pill: amber waits for an admin's answer, green operates, blue looks */
+.screen-view .role {
+    --accent: #2563eb;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.125rem 0.625rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.screen-view .role.admin,
+.screen-view .role.fixed { --accent: #16a34a; }
+.screen-view .role.pending { --accent: #eab308; }
+
+.screen-view .role vaadin-icon {
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+/* phones: the role beside the person, the buttons on a line of their own under both */
+@media (max-width: 45rem) {
+    .screen-view .users-tab {
+        padding-inline: 0.75rem;
+    }
+
+    .screen-view .users::part(header-row) {
+        display: none;
+    }
+
+    .screen-view .users::part(row) {
+        flex-wrap: wrap;
+    }
+
+    .screen-view .users::part(person-cell) {
+        flex: 1 1 0 !important;
+        width: 0 !important;
+    }
+
+    .screen-view .users::part(role-cell) {
+        flex: 0 0 auto !important;
+        width: auto !important;
+    }
+
+    .screen-view .users::part(actions-cell) {
+        flex: 1 0 100% !important;
+        width: 100% !important;
+        border-block-start-color: transparent;
+    }
+
+    .screen-view .users::part(person-cell),
+    .screen-view .users::part(role-cell) {
+        border-block-end-color: transparent;
+    }
+
+    .screen-view .users::part(no-actions) {
+        display: none;
+    }
 }
 
 /* overlay while the menu tour reads the values: take control is blocked meanwhile */
@@ -1056,25 +1265,21 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     box-shadow: 0 18px 50px var(--shadow-color);
 }
 
-.screen-view .control .lock-info {
+.screen-view .control .other-note {
     flex: 1;
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
     font-size: var(--aura-font-size-s, 0.875rem);
 }
 
-/* home LAN without login: why there is no Take control */
+/* home LAN without login: why the admin area is off */
 .screen-view .control .lan-note {
     margin-inline-start: auto;
     color: var(--muted);
     font-size: var(--aura-font-size-s, 0.875rem);
 }
 
-.screen-view .control .toggle {
-    width: auto;
+.screen-view .control .admin-area-toggle {
     min-height: 2.5rem;
+    font-weight: 600;
     flex-shrink: 0;
     margin-inline-start: auto;
     padding-inline: 1.25rem;
@@ -1140,7 +1345,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 }
 
 /* a compact pill instead of a wide block */
-.screen-view .bar .toggle {
+.screen-view .bar .admin-area-toggle {
     min-height: 2.5rem;
     padding-inline: 1.375rem;
 }
@@ -1178,7 +1383,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
     font-size: 0.875rem;
 }
 
-.screen-view .bar .lock-info {
+.screen-view .bar .other-note {
     font-size: 0.9375rem;
 }
 
@@ -1214,7 +1419,7 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
         flex-basis: 100%;
     }
 
-    .screen-view .bar .control .toggle {
+    .screen-view .bar .control .admin-area-toggle {
         flex: 1;
     }
 }

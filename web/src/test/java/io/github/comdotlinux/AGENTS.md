@@ -10,11 +10,13 @@ Tests of the app's package `io.github.comdotlinux`: who gets in (Cloudflare Acce
 | File | Description |
 |------|-------------|
 | `CloudflareTokens.java` | Test `@Configuration`: signs JWTs as Access does with an RSA key made per run (`viewer`, `admin`, the three admin sign-in apps in `ADMIN_BY_PATH`, a forger key), and its `@Primary` decoder replaces the production one in every Spring test, so no test fetches Cloudflare's keys |
+| `LocalLook.java` | Not a test: a `main` for `./gradlew bootTestRun` that starts the real app on the laptop with `CloudflareTokens`' keys and a filter that adds the JWT cloudflared would send (command in `web/AGENTS.md`). Loopback only. Its nested `Cloudflared` has no annotation on purpose: a component scan must never bring it into a test's context, where every request would be logged in |
 | `BrowserlessContextConfiguration.java` | The shared browserless application context, `@Bean @Lazy`: each one registers a JVM-wide signal environment and the newest gets every effect, so an eager bean in the contexts of `SecurityHttpTest` and `ContainerAccessTest` took the views' effects |
 | `CloudflareAccessFilterTest.java` | The filter alone, no Spring: viewer JWT; other app, issuer, key or expiry refused; provider name cleaned and cut; home LAN view only and any JWT from it 403; JWT only from this host or loopback; dev profile; `/elevate` and the admin sign-in paths; elevation per email and expiry; `/icons` holds only PWA icons |
 | `SecurityHttpTest.java` | `@SpringBootTest`: the filter, then Spring Security's chain, then a recording stand-in for the Vaadin servlet. LAN view only, 403 from elsewhere, public PWA and sign-in paths, elevation through the chain, nothing but the flag in the HTTP session |
 | `ContainerAccessTest.java` | `@SpringBootTest` on a random port, real HTTP on loopback: no actuator endpoint and no OTLP registry, Atmosphere push threads capped at 10, sign-in and admin sign-in pages, busy endpoint, loopback needs a JWT |
 | `BusyEndpointTest.java` | `BusyEndpoint` with a mocked session: `idle` or `busy` (reading, countdown, retry, lock held), never who; 404 for other addresses, anything cloudflared adds, a public host name or POST |
+| `PeopleTest.java` | The `/people` client: who may call, the forwarded JWT, the limits on a stalled answer (a loopback server), one change at a time, what is logged; the rest against a mocked `HttpClient` |
 | `NamesTest.java` | The names Worker client against a mocked `HttpClient`: off unless URL, client id and secret are set, lower-case email, service token headers, cache, save, name validation |
 
 ## Subdirectories
