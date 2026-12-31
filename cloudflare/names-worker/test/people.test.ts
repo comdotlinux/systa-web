@@ -412,6 +412,43 @@ test('23: a member who never logged in is removed without a revoke', async () =>
   users = [{ email: 'xcarol@example.com' }, { email: 'carol@example.com.example.org' }, {}];
   assert.equal((await call('DELETE', at('carol@example.com'))).status, 204);
   assert.deepEqual(written(), ['groups/admins', 'groups/viewers']);
+  assert.equal(calls.filter((c) => c.path.startsWith('users')).length, 2);
+});
+
+test('23: a first login during the group writes is found by a second lookup and revoked, also past 25 seconds', async () => {
+  for (const status of [204, 502]) {
+    Date.now = realNow;
+    calls = [];
+    users = [];
+    for (const g of ['admins', 'viewers']) groups[g].include = ['zoe@example.com', 'carol@example.com'].map(rule);
+    fail = (c) => {
+      if (c.method !== 'PUT' || c.path !== 'groups/viewers') return undefined;
+      users = [{ email: 'Carol@example.com' }, { email: 'xcarol@example.com' }];
+      Date.now = () => realNow() + 26_000;
+      return status === 502 ? broken(500) : undefined;
+    };
+    assert.equal(await answer(call('DELETE', at('carol@example.com'))), status === 502 ? '502 group-write 500' : '204 ');
+    assert.deepEqual(writes().map((c) => c.body.email ?? c.path), ['groups/admins', 'groups/viewers', 'Carol@example.com']);
+  }
+});
+
+test('23: a new spelling at the second lookup is revoked beside the known one, each once', async () => {
+  fail = (c) => { if (c.method === 'PUT') users = [{ email: 'bob@example.com' }, { email: 'Bob@Example.com' }, { email: 'bob@example.com' }]; return undefined; };
+  assert.equal((await call('DELETE', at('bob@example.com'))).status, 204);
+  assert.deepEqual(writes().map((c) => c.body.email ?? c.path), ['Bob@Example.com', 'groups/viewers', 'Bob@Example.com', 'bob@example.com']);
+});
+
+test('23: a failed or cut-off second lookup is "users <status>" with both groups written and the known user revoked again', async () => {
+  const cutOff = () => Response.json({ success: true, result: Array.from({ length: 1000 }, (_, i) => ({ email: `u${i}@example.com` })) });
+  for (const [expected, failure] of [['502 users 403', () => broken(403)], ['502 users 200', cutOff]] as const) {
+    for (const g of ['admins', 'viewers']) groups[g].include = ['zoe@example.com', 'carol@example.com'].map(rule);
+    calls = [];
+    let lookups = 0;
+    fail = (c) => (c.path.startsWith('users') && ++lookups === 2 ? failure() : undefined);
+    assert.equal(await answer(call('DELETE', at('carol@example.com'))), expected);
+    assert.deepEqual(written(), ['organizations/revoke_user', 'groups/admins', 'groups/viewers', 'organizations/revoke_user']);
+    assert.deepEqual([emails('admins'), emails('viewers')], [['zoe@example.com'], ['zoe@example.com']]);
+  }
 });
 
 test('23: a failed or cut-off lookup and a failed revoke change nothing', async () => {
@@ -490,7 +527,8 @@ test('23: the second revoke is for every Access user too, and is sent when a gro
 
 test('22: a group is read again right before its write: a change made meanwhile is kept', async () => {
   fail = (c) => {
-    if (c.path.startsWith('users')) for (const g of ['admins', 'viewers']) groups[g].include.push(rule('frank@example.com'));
+    // the first lookup of the Access users, not the one after the writes
+    if (c.path.startsWith('users') && written().length === 0) for (const g of ['admins', 'viewers']) groups[g].include.push(rule('frank@example.com'));
     return undefined;
   };
   assert.equal((await call('DELETE', at('carol@example.com'))).status, 204);

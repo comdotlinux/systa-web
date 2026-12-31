@@ -63,8 +63,9 @@ public class People {
 
     private static final Duration LIST_TIMEOUT = Duration.ofSeconds(15);
     /**
-     * Longer than the Worker works on a change (25 s and one last call of 5 s). Changes leave this app one at a time, but
-     * Cloudflare may still apply a group write the Worker gave up on: so the page loads the list after every change.
+     * Longer than the Worker works on a change's group writes (25 s and one last call of 5 s); only the last sign-out of
+     * a very slow removal may go on without this app. Changes leave this app one at a time, but Cloudflare may still
+     * apply a group write the Worker gave up on: so the page loads the list after every change.
      */
     private static final Duration CHANGE_TIMEOUT = Duration.ofSeconds(35);
     /** The Worker's rule for an email address. */

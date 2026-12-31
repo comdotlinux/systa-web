@@ -54,11 +54,11 @@ A Cloudflare API token for Access groups is account-wide. It cannot be limited t
 - **The email rule** holds for the target and for every entry of `FIXED_ADMINS`. A malformed entry means "not set up" (503). It does not leave an admin silently unprotected.
 - **Nobody changes their own row** (422).
 - **A group write** reads the group right before it and changes only the target email. It never empties a group.
-- **Remove** looks the person up in the Access users and revokes their sessions. A revoke answered with `result: false` counts as failed, and nothing is written. Then it takes the person out of the admins group and out of the viewers group. Then it revokes once more, for a login made in those seconds, and writes a rejection key (best effort). If that last revoke fails, the answer is 502 with `revoke <status>` and the page says that Cloudflare did not confirm the change. The person is then out of both groups and cannot log in again, but a session opened in those seconds may live on until it expires: the owner can end it in the Zero Trust dashboard's user list (Revoke).
+- **Remove** looks the person up in the Access users and revokes their sessions. A revoke answered with `result: false` counts as failed, and nothing is written. Then it takes the person out of the admins group and out of the viewers group. Then it reads the Access users again and revokes once more, for a login made in those seconds (also a first login), and writes a rejection key (best effort). If that last lookup or revoke fails, the answer is 502 with `users <status>` or `revoke <status>` and the page says that Cloudflare did not confirm the change. The person is then out of both groups and cannot log in again, but a session opened in those seconds may live on until it expires: the owner can end it in the Zero Trust dashboard's user list (Revoke).
 - **Make viewer** (demotion) revokes nothing. The person is refused in user management at once. Their right to take control ends within 15 minutes.
 - **Pending** people come from denied logins on the heating host. Cloudflare's Free plan keeps Access login logs for 24 hours. So a cron trigger reads the log every 3 hours, and every list reads it too. The KV namespace `wds3331-heating-system-pending` (binding `PENDING`) keeps each entry for 7 days. A rejection is its own key. At most 100 are listed and 100 stored per run.
 - **Optional for the list:** the login log, the users list and the pending store. The members show either way.
-- **Time limits:** 5 s per Cloudflare call, 3 s per KV call, and no new Cloudflare call 25 s after the request began. The app waits 15 s for the list and 35 s for a change.
+- **Time limits:** 5 s per Cloudflare call, 3 s per KV call, and no new Cloudflare call 25 s after the request began. The app waits 15 s for the list and 35 s for a change. Only the last sign-out of a removal may start later; in a very slow removal it goes on after the app stopped waiting, and the page then says that the change was not confirmed.
 - A group write that timed out (`group-write 0`) may still be applied by Cloudflare later. The page loads the list again. Look at it before you repeat the action.
 - **No logging** in the Worker. Its config switches Cloudflare's request logging off (`observability`): those logs would hold emails and the admin's JWT. The app logs one line per change with the admin and the target.
 
@@ -79,6 +79,7 @@ A Cloudflare API token for Access groups is account-wide. It cannot be limited t
 - Cloudflare's groups have no version check. A change by `manage-access.sh` or the dashboard at the same moment can be lost.
 - A permanent admin who is missing in `FIXED_ADMINS` can be demoted or removed in the app. A well-formed but wrong entry is not detected: check B looks at the locks.
 - A stranger can show as pending after a login with Apple or Google. Reject them. The entry expires after 7 days.
+- If Cloudflare applies a group change with a delay (not confirmed), a person who logs in right after the Worker's last revoke keeps that session until it expires. The owner can end it in the Zero Trust dashboard's user list (Revoke).
 
 If an admin loses access by mistake, use the dashboard's rule groups or `manage-access.sh` from the laptop.
 

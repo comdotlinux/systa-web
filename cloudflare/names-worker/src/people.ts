@@ -11,7 +11,7 @@ const DAY = 86_400_000; // milliseconds
 const KEEP = 7 * DAY; // how long a denied login stays after the last try, and a rejection after it was made
 const CALL_LIMIT = 5000; // milliseconds for one call to Cloudflare
 const KV_LIMIT = 3000; // milliseconds for one KV call: a list waits for up to three in a row, and the Pi 15 seconds
-const REQUEST_LIMIT = 25_000; // milliseconds after which no new call starts; with one last call a change ends before the Pi's 35 s
+const REQUEST_LIMIT = 25_000; // milliseconds after which no new call starts; with one last call the group writes end before the Pi's 35 s
 const USERS_PAGE = 1000; // the API's maximum
 const MAX_PENDING = 100; // listed, and stored per run
 const REJECTED = 'rejected:'; // key prefix; no email contains a colon
@@ -326,29 +326,42 @@ export async function removePerson(env: Run, email: string): Promise<boolean> {
   // both changes must be allowed before anything happens
   includeWith(admins, email, false);
   includeWith(viewers, email, false);
-  // Someone who never logged in is no Access user and has no session to end. The whole list and not the API's email
-  // filter: a filter that minds upper case would miss a user, and their session would go on. So would a cut-off list.
-  const users = await accessUsers(env);
-  if (users.length >= USERS_PAGE) throw new CloudflareFailed('users', 200);
-  const sessions = users.filter((u) => lower(u.email ?? '') === email);
-  // `result: false` would mean that nothing was revoked
-  const revoke = (by: Run): Promise<unknown> =>
-    Promise.all(sessions.map((u) => api(by, 'revoke', 'organizations/revoke_user', 'POST', { email: u.email }, (r) => r !== false)));
-  await revoke(env);
-  let secondRevoke: PromiseSettledResult<unknown>;
+  // Someone who never logged in is no Access user and has no session to end.
+  const known = await accessEmails(env, email);
+  await revoke(env, known);
+  let late: PromiseSettledResult<unknown>[];
   try {
     await setMember(env, env.ADMINS_GROUP, email, false);
     await setMember(env, env.VIEWERS_GROUP, email, false);
   } finally {
-    // A login between the first revoke and the writes ends here, also past the request's time limit, and an old denied
-    // login stays hidden. Also after a failed write: Cloudflare may have applied it, and then a repeated removal finds no
-    // member. The write's failure stays the answer then, and a failed rejection never changes it.
-    [secondRevoke] = await Promise.allSettled([revoke({ ...env, until: Infinity }), reject(env, email)]);
+    // A login between the first revoke and the writes ends here, also past the request's time limit. It may have been the
+    // person's first, so the users are read again; the known ones do not wait for that. An old denied login stays hidden.
+    // Also after a failed write: Cloudflare may have applied it, and then a repeated removal finds no member. The write's
+    // failure stays the answer then, and a failed rejection never changes it.
+    const unlimited = { ...env, until: Infinity };
+    late = await Promise.allSettled([
+      revoke(unlimited, known),
+      accessEmails(unlimited, email).then((now) => revoke(unlimited, now.filter((e) => !known.includes(e)))),
+      reject(env, email).catch(() => undefined),
+    ]);
   }
   // The person is out, but a session may live on: that must not look like a success.
-  if (secondRevoke.status === 'rejected') throw secondRevoke.reason;
+  const failed = late.find((step) => step.status === 'rejected');
+  if (failed) throw failed.reason;
   return true;
 }
+
+// The spellings under which Access knows the person. The whole list and not the API's email filter: a filter that minds
+// upper case would miss a user, and their session would go on. So would a cut-off list.
+async function accessEmails(env: Run, email: string): Promise<string[]> {
+  const users = await accessUsers(env);
+  if (users.length >= USERS_PAGE) throw new CloudflareFailed('users', 200);
+  return [...new Set(users.map((u) => u.email ?? '').filter((e) => lower(e) === email))];
+}
+
+// `result: false` would mean that nothing was revoked.
+const revoke = (env: Run, emails: string[]): Promise<unknown> =>
+  Promise.all(emails.map((email) => api(env, 'revoke', 'organizations/revoke_user', 'POST', { email }, (r) => r !== false)));
 
 async function rejectPending(env: Run, email: string): Promise<boolean> {
   const store = await readStore(env);

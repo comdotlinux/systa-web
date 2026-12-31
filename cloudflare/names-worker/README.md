@@ -18,7 +18,7 @@ steps: `../people.md`.
 | any other method on `/names/<email>` | 405 (`Allow: GET, PUT`) |
 | `GET /people` | 200 JSON `{"pending": "ok", "people": [...]}`: fixed admins, admins, viewers, then at most 100 pending people (denied logins of the last 7 days), newest first. `email` is always lower case |
 | `PUT /people/<email>`, body `viewer`, `admin` or `unadmin` | 204; `viewer` lets anyone in and never touches the admins group; `admin` adds a member to both groups; `unadmin` takes an admin out of the admins group and keeps them as a viewer; 404 for `admin` and `unadmin` when the email is in no group; 400 for another body |
-| `DELETE /people/<email>` | 204. A member: sessions ended (`revoke_user`; skipped for someone who never logged in), out of the admins group, out of the viewers group, then a second revoke and a rejection key, also after a failed group write. When only the second revoke fails, the answer is 502 `revoke <status>` although the person is out of both groups; a failed rejection key changes nothing. A pending person: hidden until a newer denied login. 404 when neither |
+| `DELETE /people/<email>` | 204. A member: sessions ended (`revoke_user`; skipped for someone who never logged in), out of the admins group, out of the viewers group, then a second users lookup and revoke, and a rejection key, also after a failed group write. When only the second lookup or revoke fails, the answer is 502 `users <status>` or `revoke <status>` although the person is out of both groups; a failed rejection key changes nothing. A pending person: hidden until a newer denied login. 404 when neither |
 | any other method on `/people` or `/people/<email>` | 405 (`Allow: GET` or `Allow: PUT, DELETE`) |
 | `/people*` without a valid `X-Systa-Actor-Jwt` | 401, body `actor jwt` |
 | `/people*` when the actor is not in the admins group now | 401, body `not admin` |
@@ -60,11 +60,13 @@ empty group. Cloudflare has no version check: a change made elsewhere between th
 is the failed step and status instead of `ok`, and no pending people are listed. Without the users list `lastLogin` is
 null. Removing a member never needs the log or the store.
 
-**The second revoke.** Someone may log in between the first revoke and the group writes. The second revoke ends that session,
-so its failure is reported. The person is no member any more then: repeating the removal finds nobody (404) and revokes nothing.
+**The second revoke.** Someone may log in between the first revoke and the group writes. The second revoke ends that session.
+It may have been the person's first login, so the Access users are read again after the writes, and every spelling found then or
+before is revoked. A failure of that lookup (also 1000 rows or more) or of the revoke is reported. The person is no member any more then: repeating the removal finds nobody (404) and revokes nothing.
 
 **Time.** A call to Cloudflare is aborted after 5 seconds, and no call starts later than 25 seconds after the request
-began (`<step> 0`), except the second revoke of a removal, which ends a session made during the change. So the Worker's part of a change has ended when the Pi stops waiting at 35 seconds. The abort ends the wait, not
+began (`<step> 0`), except the second lookup and revoke of a removal, which end a session made during the change. So the group writes have ended when the Pi
+stops waiting at 35 seconds; that late part of a slow removal may take until about 40 and goes on without the Pi. The abort ends the wait, not
 Cloudflare's work: a write answered with `group-write 0` may still be applied later. A KV call of `/people` is given up
 after 3 seconds. A change is handed to
 `ctx.waitUntil`: Cloudflare may cancel a request whose caller hung up, and `waitUntil` keeps it going for up to 30
