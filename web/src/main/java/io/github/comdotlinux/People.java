@@ -17,9 +17,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -163,7 +160,7 @@ public class People {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException e) {
-            log.warn("People not read from the names Worker: {}", why(e));
+            log.warn("People not read from the names Worker: {}", e.getClass().getSimpleName());
         }
         return new Listing(outcome, List.of(), false);
     }
@@ -230,7 +227,7 @@ public class People {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException e) {
-            log.warn("No answer from the names Worker to a change: {}", why(e));
+            log.warn("No answer from the names Worker to a change: {}", e.getClass().getSimpleName());
         }
         return Outcome.UNAVAILABLE;
     }
@@ -261,29 +258,14 @@ public class People {
     private HttpResponse<String> send(String path, HttpRequest.Builder method, Duration limit)
             throws IOException, InterruptedException {
         // the service token goes only into these headers, which Access checks; never logged
-        var call = http.sendAsync(method.uri(URI.create(people + path)).timeout(limit)
+        var response = Names.send(http, method.uri(URI.create(people + path)).timeout(limit)
                 .header("CF-Access-Client-Id", clientId).header("CF-Access-Client-Secret", clientSecret)
-                .header("X-Systa-Actor-Jwt", jwt()).build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        HttpResponse<String> response;
-        try {
-            response = call.get(limit.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
-            throw new IOException("no whole answer in time");
-        } catch (ExecutionException e) {
-            throw new IOException(e.getCause().getClass().getSimpleName()); // only the name: its text could hold a header
-        } finally {
-            call.cancel(true); // closes a connection still waiting; nothing once the answer is there
-        }
+                .header("X-Systa-Actor-Jwt", jwt()).build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), limit);
         if (response.statusCode() != 200 && response.statusCode() != 204) {
             // which step failed, such as "revoke 403"; the Worker puts nothing personal in it
             log.warn("The names Worker answered {}: {}", response.statusCode(), plain(response.body()));
         }
         return response;
-    }
-
-    /** For the log: an IOException's text is written in this class, any other exception's could hold a header. */
-    private static String why(Exception e) {
-        return e instanceof IOException ? e.getMessage() : e.getClass().getSimpleName();
     }
 
     /** The Worker's short text for the log: letters, digits, space and hyphen, at most 40 of them. */
