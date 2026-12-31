@@ -428,13 +428,11 @@ test('23: a failed or cut-off lookup and a failed revoke change nothing', async 
   assert.deepEqual(written(), ['organizations/revoke_user']);
 });
 
-test('23: a member is removed while the login log and the pending store fail, and when the second revoke fails', async () => {
+test('23: a member is removed while the login log and the pending store fail, the rejection key included', async () => {
   const down = async () => { throw new Error('carol@example.com'); };
   env.PENDING = { get: down, list: down, put: down };
-  let revokes = 0;
-  fail = (c) => (c.path.startsWith('logs/') || (c.path.endsWith('revoke_user') && ++revokes === 2) ? broken(403) : undefined);
+  fail = (c) => (c.path.startsWith('logs/') ? broken(403) : undefined);
   assert.equal((await call('DELETE', at('carol@example.com'))).status, 204);
-  assert.equal(revokes, 2);
   assert.ok(!emails('admins').includes('carol@example.com') && !emails('viewers').includes('carol@example.com'));
   assert.ok(!calls.some((c) => c.path.startsWith('logs/')));
 });
@@ -443,6 +441,38 @@ test('23: a revoke answered with result: false is a failure and nothing is writt
   fail = (c) => (c.path.endsWith('revoke_user') ? Response.json({ success: true, result: false }) : undefined);
   assert.equal(await answer(call('DELETE', at('carol@example.com'))), '502 revoke 200');
   assert.deepEqual(written(), ['organizations/revoke_user']);
+});
+
+test('23: a failed second revoke is "revoke <status>" although both groups are written', async () => {
+  const failures: [string, () => Response][] = [
+    ['502 revoke 403', () => broken(403)],
+    ['502 revoke 200', () => Response.json({ success: true, result: false })],
+    ['502 revoke 0', () => { throw new DOMException('carol@example.com', 'TimeoutError'); }],
+  ];
+  for (const [expected, failure] of failures) {
+    for (const g of ['admins', 'viewers']) groups[g].include = ['zoe@example.com', 'carol@example.com'].map(rule);
+    calls = [];
+    puts = [];
+    let revokes = 0;
+    fail = (c) => (c.path.endsWith('revoke_user') && ++revokes === 2 ? failure() : undefined);
+    assert.equal(await answer(call('DELETE', at('carol@example.com'))), expected);
+    assert.deepEqual(written(), ['organizations/revoke_user', 'groups/admins', 'groups/viewers', 'organizations/revoke_user']);
+    assert.deepEqual([emails('admins'), emails('viewers')], [['zoe@example.com'], ['zoe@example.com']]);
+    assert.deepEqual(puts, ['rejected:carol@example.com']);
+  }
+});
+
+test('23: after a failed group write the second revoke is sent, also past 25 seconds, and the write stays the answer', async () => {
+  let revokes = 0;
+  fail = (c) => {
+    if (c.path.endsWith('revoke_user') && ++revokes === 2) return broken(403);
+    if (c.method !== 'PUT') return undefined;
+    Date.now = () => realNow() + 26_000;
+    return broken(500);
+  };
+  assert.equal(await answer(call('DELETE', at('carol@example.com'))), '502 group-write 500');
+  assert.deepEqual(written(), ['organizations/revoke_user', 'groups/admins', 'organizations/revoke_user']);
+  assert.deepEqual(puts, ['rejected:carol@example.com']);
 });
 
 test('23: the second revoke is for every Access user too, and is sent when a group write timed out but was applied', async () => {
@@ -501,7 +531,7 @@ test('24: a failing second group write is "group-write 500"; repeating the remov
   assert.ok(!emails('viewers').includes('carol@example.com'));
 });
 
-test('24: 26 seconds after the request began no further call is made: "<step> 0", or 204 once the groups are written', async () => {
+test('24: 26 seconds after the request began no further call is made: "<step> 0"; only the second revoke of a removal still is', async () => {
   // the clock jumps while `slow` is answered
   const jump = (slow: (c: Call) => boolean) => {
     Date.now = realNow;
@@ -518,7 +548,7 @@ test('24: 26 seconds after the request began no further call is made: "<step> 0"
 
   jump((c) => c.method === 'PUT' && c.path === 'groups/viewers');
   assert.equal((await call('DELETE', at('carol@example.com'))).status, 204);
-  assert.deepEqual(written(), ['organizations/revoke_user', 'groups/admins', 'groups/viewers']);
+  assert.deepEqual(written(), ['organizations/revoke_user', 'groups/admins', 'groups/viewers', 'organizations/revoke_user']);
 });
 
 test('24: just before 25 seconds a call is still made; the time counts from the start of the request', async () => {

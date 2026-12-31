@@ -331,19 +331,22 @@ export async function removePerson(env: Run, email: string): Promise<boolean> {
   const users = await accessUsers(env);
   if (users.length >= USERS_PAGE) throw new CloudflareFailed('users', 200);
   const sessions = users.filter((u) => lower(u.email ?? '') === email);
-  const revoke = async (): Promise<void> => {
-    // `result: false` would mean that nothing was revoked
-    for (const user of sessions) await api(env, 'revoke', 'organizations/revoke_user', 'POST', { email: user.email }, (r) => r !== false);
-  };
-  await revoke();
+  // `result: false` would mean that nothing was revoked
+  const revoke = (by: Run): Promise<unknown> =>
+    Promise.all(sessions.map((u) => api(by, 'revoke', 'organizations/revoke_user', 'POST', { email: u.email }, (r) => r !== false)));
+  await revoke(env);
+  let secondRevoke: PromiseSettledResult<unknown>;
   try {
     await setMember(env, env.ADMINS_GROUP, email, false);
     await setMember(env, env.VIEWERS_GROUP, email, false);
   } finally {
-    // A login between the first revoke and the writes ends here, and an old denied login stays hidden. Also after a
-    // failed write: Cloudflare may have applied it, and then a repeated removal finds no member. Neither changes the answer.
-    await Promise.allSettled([revoke(), reject(env, email)]);
+    // A login between the first revoke and the writes ends here, also past the request's time limit, and an old denied
+    // login stays hidden. Also after a failed write: Cloudflare may have applied it, and then a repeated removal finds no
+    // member. The write's failure stays the answer then, and a failed rejection never changes it.
+    [secondRevoke] = await Promise.allSettled([revoke({ ...env, until: Infinity }), reject(env, email)]);
   }
+  // The person is out, but a session may live on: that must not look like a success.
+  if (secondRevoke.status === 'rejected') throw secondRevoke.reason;
   return true;
 }
 
