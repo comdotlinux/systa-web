@@ -2,16 +2,24 @@
 // value: the name the heating page greets that person with). It exists because a Cloudflare API token for KV
 // is account-wide; a Worker binding reaches this one namespace only, so the Pi holds an Access service token
 // for this Worker instead of a KV token.
-// Two operations, nothing else: GET and PUT /names/<url-encoded lower-case email>.
+// Two operations on names, nothing else: GET and PUT /names/<url-encoded lower-case email>.
+// /people (people.ts) lists and changes who may use the heating page.
 // Behind a Cloudflare Access app with a Service Auth policy; the Worker checks Access's JWT itself too, so a
 // request that did not pass Access (another route, a misconfiguration) gets nothing.
 // Nothing here logs names, emails or tokens.
 
+import {
+  CloudflareFailed, actorAuds, collect, isAdmin, isEmail, isFixed, listPeople, lower, peopleReady, removePerson, run, setRole,
+  type PeopleEnv, type Verb,
+} from './people.ts';
+
 const SKEW = 60; // seconds of clock skew allowed on Access's exp/nbf
 export const MAX_NAME = 40; // code points
 const MAX_BODY = 1024; // bytes
+const MAX_VERB = 16; // bytes
 const MAX_EMAIL = 254;
 const EMAIL = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/;
+const CERTS_LIMIT = 5000; // milliseconds
 const CONTROL = /[\p{Cc}\p{Cf}]/u; // control and format characters (C1 controls, bidi overrides, zero-width)
 const REFETCH = 60; // seconds: an unknown kid refetches the certs at most this often
 const RS256 = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
@@ -24,7 +32,8 @@ export interface NamesKv {
   put(key: string, value: string): Promise<void>;
 }
 
-export interface Env {
+// The settings of /people may be missing: it answers 503 then, and /names works.
+export interface Env extends Partial<PeopleEnv> {
   NAMES: NamesKv;
   ACCESS_TEAM: string; // https://<team>.cloudflareaccess.com
   ACCESS_AUD: string; // the AUD of the Access app in front of this Worker
@@ -56,7 +65,7 @@ async function accessKey(env: Env, kid: unknown): Promise<CryptoKey> {
   const stale = accessKeys.team !== env.ACCESS_TEAM || now() - accessKeys.at > 3600;
   for (const refetch of [stale, !stale && now() - accessKeys.at >= REFETCH]) {
     if (refetch) {
-      const res = await fetch(`${env.ACCESS_TEAM}/cdn-cgi/access/certs`);
+      const res = await fetch(`${env.ACCESS_TEAM}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(CERTS_LIMIT) });
       if (!res.ok) throw new Error('Access keys unavailable');
       const body = (await res.json()) as { keys?: Jwk[] };
       accessKeys = { team: env.ACCESS_TEAM, at: now(), keys: body.keys ?? [] };
@@ -67,39 +76,44 @@ async function accessKey(env: Env, kid: unknown): Promise<CryptoKey> {
   throw new Error('unknown Access key');
 }
 
-/** True only for a JWT that Access signed for this app, for the Pi's service token, and that is valid now. */
-export async function accessAllowed(env: Env, jwt: string | null): Promise<boolean> {
-  if (!jwt || !configured(env.ACCESS_AUD) || !configured(env.SERVICE_CLIENT_ID)) return false;
+// The claims of a JWT that Access signed for one of `auds` and that is valid now, else null.
+async function verified(env: Env, jwt: string | null, auds: string[]): Promise<Record<string, unknown> | null> {
+  if (!jwt) return null;
   try {
     const parts = jwt.split('.');
-    if (parts.length !== 3) return false;
+    if (parts.length !== 3) return null;
     const [h, p, s] = parts;
     const header = JSON.parse(dec.decode(unb64u(h)));
-    if (header.alg !== 'RS256') return false;
+    if (header.alg !== 'RS256') return null;
     const valid = await crypto.subtle.verify(RS256, await accessKey(env, header.kid), unb64u(s), enc.encode(`${h}.${p}`));
     const c = JSON.parse(dec.decode(unb64u(p)));
     const aud: unknown[] = Array.isArray(c.aud) ? c.aud : [c.aud];
     const t = now();
-    return (
+    const ok =
       valid &&
       c.iss === env.ACCESS_TEAM &&
-      aud.includes(env.ACCESS_AUD) &&
-      // a service token's JWT names its client id here; a person's JWT (email, no common_name) never matches
-      c.common_name === env.SERVICE_CLIENT_ID &&
+      auds.some((a) => aud.includes(a)) &&
       typeof c.exp === 'number' &&
       c.exp > t - SKEW &&
-      (c.nbf === undefined || (typeof c.nbf === 'number' && c.nbf < t + SKEW))
-    );
+      (c.nbf === undefined || (typeof c.nbf === 'number' && c.nbf < t + SKEW));
+    return ok ? c : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** True only for a JWT that Access signed for this app, for the Pi's service token, and that is valid now. */
+export async function accessAllowed(env: Env, jwt: string | null): Promise<boolean> {
+  if (!configured(env.ACCESS_AUD) || !configured(env.SERVICE_CLIENT_ID)) return false;
+  // a service token's JWT names its client id here; a person's JWT (email, no common_name) never matches
+  return (await verified(env, jwt, [env.ACCESS_AUD]))?.common_name === env.SERVICE_CLIENT_ID;
 }
 
 // --- names ---
 
-/** The lower-case email of a /names/<email> path, or null when the path or the email is not usable. */
+/** The lower-case email of a /names/<email> or /people/<email> path, or null when the path or the email is not usable. */
 export function emailOf(pathname: string): string | null {
-  const m = /^\/names\/([^/]+)$/.exec(pathname);
+  const m = /^\/(?:names|people)\/([^/]+)$/.exec(pathname);
   if (!m) return null;
   let email: string;
   try {
@@ -133,12 +147,66 @@ async function put(request: Request, env: Env, email: string): Promise<Response>
   return text(204, null);
 }
 
+// --- people ---
+
+// The body of a PUT, read no further than MAX_VERB bytes; null when it is no verb.
+async function verbOf(request: Request): Promise<Verb | null> {
+  const reader = request.body?.getReader();
+  let body = '';
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (body.length + value.byteLength > MAX_VERB) {
+      await reader.cancel();
+      return null;
+    }
+    body += dec.decode(value);
+  }
+  return body === 'viewer' || body === 'admin' || body === 'unadmin' ? body : null;
+}
+
+async function people(request: Request, env: Env, pathname: string, started: number): Promise<Response> {
+  const list = pathname === '/people';
+  if (!(list ? ['GET'] : ['PUT', 'DELETE']).includes(request.method)) {
+    return text(405, 'Method not allowed.', { allow: list ? 'GET' : 'PUT, DELETE' });
+  }
+  if (!peopleReady(env)) return text(503, 'Not set up.');
+  const email = list ? '' : emailOf(pathname);
+  if (email === null || (!list && !isEmail(email))) return text(400, 'Not a lower-case email.');
+  const verb = request.method === 'PUT' ? await verbOf(request) : null;
+  if (request.method === 'PUT' && verb === null) return text(400, 'The body is viewer, admin or unadmin.');
+
+  // The acting admin's own login, forwarded by the Pi: its service token alone changes nothing.
+  const claims = await verified(env, request.headers.get('x-systa-actor-jwt'), actorAuds(env));
+  if (typeof claims?.email !== 'string' || claims.email === '') return text(401, 'actor jwt');
+  const actor = lower(claims.email);
+  const running = run(env, started);
+  try {
+    if (!(await isAdmin(running, actor))) return text(401, 'not admin');
+    if (list) return text(200, JSON.stringify(await listPeople(running)), { 'content-type': 'application/json; charset=utf-8' });
+    if (email === actor) return text(422, 'Nobody changes their own row.');
+    if (isFixed(env, email)) return text(409, 'A fixed admin.');
+    const done = verb === null ? await removePerson(running, email) : await setRole(running, email, verb);
+    return done ? text(204, null) : text(404, 'Nobody.');
+  } catch (e) {
+    if (e instanceof CloudflareFailed) return text(502, e.message);
+    throw e;
+  }
+}
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: { waitUntil(work: Promise<unknown>): void }): Promise<Response> {
+    const started = Date.now();
     try {
       // before anything else, so nobody who skipped Access learns even which paths exist
       if (!(await accessAllowed(env, request.headers.get('cf-access-jwt-assertion')))) return text(403, 'Forbidden.');
       const url = new URL(request.url);
+      if (/^\/people(\/[^/]+)?$/.test(url.pathname)) {
+        const answer = people(request, env, url.pathname, started);
+        // a change goes on when the Pi hangs up in the middle (Cloudflare: up to 30 seconds more)
+        if (request.method !== 'GET') ctx?.waitUntil(answer.catch(() => undefined));
+        return await answer;
+      }
       if (!/^\/names\/[^/]+$/.test(url.pathname)) return text(404, 'Not found.');
       if (request.method !== 'GET' && request.method !== 'PUT') return text(405, 'Method not allowed.', { allow: 'GET, PUT' });
       const email = emailOf(url.pathname);
@@ -149,5 +217,15 @@ export default {
     } catch {
       return text(500, 'Something went wrong.');
     }
+  },
+
+  async scheduled(_controller: unknown, env: Env): Promise<void> {
+    if (!peopleReady(env)) return;
+    try {
+      if ((await collect(run(env, Date.now()))).complete) return;
+    } catch {
+      // the reason may name someone, and Cloudflare records what is thrown: only the fixed text below
+    }
+    throw new Error('Collecting the denied logins failed.');
   },
 };
