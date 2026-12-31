@@ -988,3 +988,20 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
 - Strings: `schematic.*` in all three translation files; the targets reuse `gauge.target`.
 - Tests: `SchematicTest` (menu values and dashes; live over menu and back when stale, NaN as a dash; boiler off and on; the station's four values and no `temperature.hot_water`; dark or white zone text; both layouts sent), helpers `HeatingPage.schematic(key)` and `schematicHas(selector)`.
 - Not checked in a browser by me: dark mode and the wide layout need a look.
+
+### Admin area with user management
+
+2026-12-31. Built on branch `feat/admin-page`. Not deployed: no agent deployed anything. Design, risks and the owner's steps: `cloudflare/people.md`; the access rules: `docs/auth-cloudflare.md`.
+
+- The top card's button is Admin area. It opens two tabs: Controller (the screen, with Take control / Release control under it) and Users.
+- Owner, 2026-12-31: opening the area takes no control, control is one more click. This reverses the automatic take-control of 2026-12-06. Selecting Users releases control.
+- Users lists fixed admins, admins, viewers and pending people. An admin can approve or reject a pending person, let a person in by email, make a viewer admin, make an admin viewer, and remove a person.
+- App: `People` and `stouch/ui/Users`. Worker: `/people` routes in `cloudflare/names-worker`, with the acting admin proven by their own Access JWT, request logging off, and a cron trigger for denied logins.
+- Owner decisions: the Cloudflare API token is a Worker secret, not on the Pi. Only the Pi calls the Worker. A denied login stays pending for 7 days.
+- The KV namespace `wds3331-heating-system-pending` was created with `cf` on the owner's word.
+- Verified, each run by the main session on 2026-12-31: Worker suite 64 tests (Node 26 and Node 24), app suite 414 tests (three runs), bats 31, all with 0 failures; `./gradlew build` succeeds. The Worker also builds with the locked `cf` 1.4.0 (local build only).
+- Reviews by agents that did not write the code: two security reviews of the Worker (the second found 0 critical, 0 high, 1 medium; fixed), one security review of the app side (0 critical, 0 high, 2 medium: a stalled answer from the Worker never returned, and the area could stay open 15 minutes too long; both fixed with tests) and one code review of the app side (0 critical, 0 high, 1 medium, the same stalled answer; 8 of 9 low findings fixed).
+- Looked at in a browser on the laptop with `LocalLook` (`web/AGENTS.md`), a stand-in Worker with example people and no controller in reach: the default view, the admin sign-in, both tabs, take and release control, the Users tab releasing control, every kind of question, an invalid address, light and dark, 360 px and 1280 px, German and English.
+- Known and left: `Names` has the same stalled-answer gap as `People` had (`Names.java`, older than this work). An unlimited wait behind another admin's change is bounded only by that change's 35 s.
+- Not verified until the first deploy: what Cloudflare's revoke call returns, the two unconfirmed token permissions (group write, revoke), the cron run, the real time limits.
+- Open: the owner steps and checks A and B in `cloudflare/people.md`.

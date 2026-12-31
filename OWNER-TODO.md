@@ -12,7 +12,7 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
 
 ## Now
 
-1. [ ] **Test the admin flow** (about 2 min): open `https://wds3331.munich-tech.de`, press **Take control**, log in again on the `/elevate` page. You should land on the live controller screen. Don't tap anything on it yet.
+1. [ ] **Test the admin flow** (about 2 min): open `https://wds3331.munich-tech.de`, press **Admin area** (**Take control** until the admin area is installed), log in again on the admin sign-in page. In the admin area, press **Take control** under the display. You should see the live controller screen. Don't tap anything on it yet.
 2. [ ] **Names for the greeting** ("Hallo Anna"): the KV namespace `wds3331-heating-system-names` exists (2026-12-08); create an Access app with a Service Auth policy and service token for `wds3331-names.munich-tech.de`, deploy `cloudflare/names-worker`, put the URL and the service token in `/etc/systa-web/names.env` on the Pi (`EnvironmentFile=`, like `grafana.env`). No KV API token: those are account-wide. Optionally the `name` claim for Google and Apple and the Apple bridge deploy. Steps and how to revert each: `cloudflare/names.md`.
 3. [ ] **Apple portal clean-up:** Services ID `de.munich-tech.wds3331` → Sign in with Apple → Configure → Website URLs. Remove `kulkarni.cloudflareaccess.com` and its `/cdn-cgi/access/callback` return URL. Keep `wds3331-login.munich-tech.de` and `https://wds3331-login.munich-tech.de/apple/callback`.
 4. [ ] **Private image package for the Pi** (once, about 5 min). After your approval, CI publishes the Pi's image to `ghcr.io/comdotlinux/systa-web`. CI must not create that package: created from this public repo it may come out public, and a public package can never be made private again. So you create it, with a first tiny image:
@@ -43,6 +43,7 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
 
 6. [ ] **Restart a hung app by itself** (about 5 min on the Pi): install `systa-health` and turn on its timer. It restarts the container when the app has not answered for about 2 minutes. Steps and revert: `deploy/pi/README-container.md`, "Restart when the app hangs".
 7. [ ] **"Back in a minute" page instead of Cloudflare's error page**: the Worker `cloudflare/waiting-page` is deployed on the heating page's route (2026-12-12; the account is on Workers Paid, so no failure mode to set). Left: the check in a browser (step 4). Steps, checks and revert: `cloudflare/waiting-page/README.md`, "Deploy (the owner)".
+8. [ ] **User management in the admin area** (built 2026-12-31, not deployed): the KV namespace exists. Left for you: save the `list` output, check that request logs are off, create the API token, write the private secrets file, deploy the Worker, approve the publish, then checks A and B. Steps, checks and reverts: `cloudflare/people.md`, "Owner steps".
 
 ## Heating history in Grafana Cloud (optional)
 
@@ -75,6 +76,8 @@ The app can push the heating values to your Grafana Cloud stack every minute.
 
 ## How to let people in
 
+Once user management is set up (item 8 under "Now"), the **Users** tab in the admin area does this: approve, let someone in by email, make admin, make viewer, remove. Until then, use the steps below. The script stays as your own tool, for example while the app is down.
+
 1. They open `https://wds3331.munich-tech.de` and log in (Apple, Google or email PIN). Cloudflare shows them the deny page.
 2. From the repo root, see who tried (heating page only, last 7 days, people already in a group left out). It shows the exact email they used, including Apple relay addresses (`@privaterelay.appleid.com`), the name (from KV, else from the login provider), Cloudflare's first and last successful login (usually never), and the number and time of their denied tries, newest first, in local time. The dashboard has the same under Zero Trust → Logs → Access.
    ```
@@ -90,7 +93,7 @@ The app can push the heating values to your Grafana Cloud stack every minute.
    cloudflare/manage-access.sh remove  someone@example.com   # out completely
    cloudflare/manage-access.sh list                          # who is in which group: name, first and last login
    ```
-   Admin takes effect the next time they press Take control. Taking it away ends their admin rights within 15 min.
+   Admin takes effect the next time they press **Admin area** (**Take control** until the admin area is installed). Taking it away ends their admin rights within 15 min.
 4. In the dashboard instead: Zero Trust → Access controls → Rule groups → **Heating viewers** / **Heating admins** → Edit → add or remove an "Emails" value.
 
 Never use an "Everyone" rule, and enable Apple Heating and Google Heating only on the two heating apps. Your other Access apps stay on one-time PIN with their own email lists.

@@ -6,7 +6,8 @@ A shared web page for one house's Paradigma SystaComfort II heating controller. 
 
 - **Viewers** see a dashboard: a top card with status, last reading and a log, and cards for Hot water, Heating, Tank, Boiler and Solar with gauges, rows and the controller's fault pages as badges. The Solar card also shows the weather and sun times from Open-Meteo.
 - While live values arrive, a `*` marks each value that comes only from the menu readings.
-- **Admins** sign in a second time for admin rights (15 min). They can press Read now, or Take control to see the controller's screen and tap it.
+- **Admins** sign in a second time for admin rights (15 min). They can press Read now, or open the admin area: its Controller tab has Take control to see the controller's screen and tap it.
+- **People:** the admin area's Users tab lets admins approve, promote, demote and remove who may use the page ([`cloudflare/people.md`](cloudflare/people.md)).
 - **Edit lock:** one holder at a time. The lock expires after 3 minutes idle. Only the holder's taps reach the controller, and only the holder is sent the live screen. Other viewers do not learn who holds it.
 - The UI is in German (default) and English, with light and dark mode. Updates reach every open page by server push.
 
