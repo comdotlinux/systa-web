@@ -39,7 +39,7 @@ flowchart LR
 - **Why a Worker:** a Cloudflare API token with KV permission is account-wide; it can't be limited to one
   namespace. A Worker's KV binding reaches only `wds3331-heating-system-names`. So the Pi holds an Access service token that opens
   only this Worker. Its `/names` routes read or write one name at a time (`GET` / `PUT /names/<email>`; no list, no
-  delete). Since 2026-12-31 (deployed with placeholder secrets; the API token and the real secrets are still open) the same Worker also has `/people` for the admin area, which lists names
+  delete). Since 2026-12-31 (deployed and set up) the same Worker also has `/people` for the admin area, which lists names
   to an admin who proves it with their own Access JWT (`people.md`). Details: `cloudflare/names-worker/README.md`.
 - The app (`Names`) sends `CF-Access-Client-Id` / `CF-Access-Client-Secret`, waits at most 3 s, caches each name for
   10 minutes (a failed read for 1 minute) and never logs the secret. If the Worker can't be reached, it logs a warning

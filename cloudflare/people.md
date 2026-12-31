@@ -1,6 +1,6 @@
 # People: user management in the admin area (2026-12-31)
 
-Status on 2026-12-31: merged (pull requests 67 and 68). The app with the admin area is published. The names Worker is deployed from `main` at `f99c2f1` with placeholder secrets, so user management is not set up yet: the Users tab says so. Owner steps 1, 2 and 6 are done. Steps 3 to 5 are open.
+Status on 2026-12-31: merged (pull requests 67 and 68). The app with the admin area is published and runs on the Pi. The names Worker runs version `50fc8bf1` from `main` with both secrets set, so user management is set up. Owner steps 1 to 6 are done. Open: check A points 3 and 4, check B, and the owner's word on the look.
 
 ## What an admin can do in the Users tab
 
@@ -95,27 +95,29 @@ Do them in this order. An app without the new Worker says that user management i
    2. Request logs are off for the Worker `wds3331-names`: the deployed config switches them off. The dashboard was not looked at.
 
    **Revert:** none needed.
-3. [ ] **API token.** No token exists yet. In the dashboard, create a user API token, limited to this account. Try these permission groups first (least privilege):
+3. [x] **API token**, done 2026-12-31 by the agent on the owner's word (the owner sent the command). A user API token named "systa names worker people 2026-12-31", id `3eab655062615a9c3f6a6b2a7bbf3589` (not a secret), limited to this account, expires 2027-12-31. Permission groups:
    - "Access: Groups Write"
    - "Access: Groups Read"
    - "Access: Users Read"
    - "Access: Audit Logs Read"
    - "Access: Organizations Revoke"
 
-   Unconfirmed: whether `revoke_user` accepts "Access: Organizations Revoke". A wrong one shows in the app's log as `revoke 403`. Then use "Access: Organizations, Identity Providers, and Groups Revoke".
-   Unconfirmed: whether the groups endpoints accept "Access: Groups Write". If the log says `group-read` or `group-write 403`, use "Access: Organizations, Identity Providers, and Groups Write".
+   Confirmed with the real API: the token is active, both groups can be read, the users list and the login log answer 200, and `revoke_user` accepts "Access: Organizations Revoke" (`success: true, result: true` for an address that does not exist).
+   Unconfirmed: whether a group write works with "Access: Groups Write". The first change in the Users tab shows it (check B). If the log says `group-write 403`, use "Access: Organizations, Identity Providers, and Groups Write".
 
-   Set an expiry date. Put a calendar note before it.
+   The value was never shown and never written to disk. Nobody has a copy. To change it, roll the token in the dashboard and deploy with the new value (step 5). Set a calendar note before 2027-12-31.
    **Check:** the token list shows the token with these permissions and the expiry date.
    **Revert:** delete the token in the dashboard.
-4. [ ] **The real values.** Two secrets: `CF_API_TOKEN` (the token of step 3) and `FIXED_ADMINS` (the emails of today's permanent admins, comma separated). They need no file: step 5 pipes them in. No agent reads them.
+4. [x] **The real values**, set 2026-12-31. `FIXED_ADMINS` holds the three admins who were in the admins group at that moment.
+
+   For a later change there are two secrets: `CF_API_TOKEN` (the token of step 3) and `FIXED_ADMINS` (the emails of the permanent admins, comma separated). They need no file: step 5 pipes them in. No agent reads them.
    ```json
    {"CF_API_TOKEN": "<the token of step 3>", "FIXED_ADMINS": "anna@example.com,bob@example.com"}
    ```
    The token is shown only once. If you keep a file for later changes, put it outside the repo (folder mode 700, file mode 600).
    **Check:** the JSON has exactly these two keys.
-   **Revert:** nothing is stored until step 5.
-5. [ ] **Deploy the Worker with the real values**, from `cloudflare/names-worker/`. `npm ci` comes first: the lockfile pins `cf` 1.4.0. The first line waits without showing anything: paste the JSON as one line and press Enter.
+   **Revert:** step 3.
+5. [x] **Deploy the Worker with the real values**, done 2026-12-31 (version `50fc8bf1`). The token went from the create call to the Worker through stdin. For a later change, from `cloudflare/names-worker/`. `npm ci` comes first: the lockfile pins `cf` 1.4.0. The first line waits without showing anything: paste the JSON as one line and press Enter.
    ```sh
    mise x node@26 -- npm ci
    read -rs SECRETS
@@ -126,9 +128,8 @@ Do them in this order. An app without the new Worker says that user management i
    **Check:** the Users tab lists the people. `curl -s -o /dev/null -w '%{http_code}\n' https://wds3331-names.munich-tech.de/people` gives 401 without a login, never 200. The greeting still shows the name. Request logs are still off. The Worker's settings show the cron trigger `0 */3 * * *`.
    **Revert:** delete the token (step 3). That switches user management off.
 
-   Done so far (2026-12-31): the Worker is deployed with `SYSTA_NOT_SET` for both secrets. `/people` answers 503, `/names` works as before, the cron trigger is installed and does nothing, and a request without a login gets 401.
-6. [x] **App:** done 2026-12-31. The owner approved the publish of the image of `f99c2f1` (pull requests 67 and 68). The Pi installs it.
-   **Check:** check A below, still open.
+6. [x] **App:** done 2026-12-31. The owner approved the publish of the image of `f99c2f1` (pull requests 67 and 68). On the Pi it runs since 22:28:37: at 23:13, 0 errors, 0 restarts, a menu reading completed at 23:06:07, the admin login used 3 times by one person, 0 refused.
+   **Check:** check A below. Point 2 passes: a reading completed at 23:06 local on 2026-12-31, on the new image. Points 1, 3 and 4 are open.
    **Revert:** revert the merge in a new pull request and approve that publish.
 
 **Check A, after the deploy, with no tap on the controller:**
@@ -151,5 +152,5 @@ Do them in this order. An app without the new Worker says that user management i
 
 - **Turn user management off at once:** delete the API token in the dashboard. `/people` then answers 502 and the Users tab says that the list could not be loaded. The names keep working.
 - **A new permanent admin:** first make them admin (Users tab or `manage-access.sh admin`). Then deploy with the new `FIXED_ADMINS` (step 5). Give both values. Unconfirmed: whether a JSON with one key keeps the other secret.
-- **Token renewal:** before the expiry, create a new token (step 3), deploy with it (steps 4 and 5), then delete the old token.
+- **Token renewal:** before 2027-12-31, roll the token in the dashboard (same permissions, new expiry) and deploy with the new value through stdin (step 5).
 - **Seats:** free a removed person's seat in the dashboard when needed.

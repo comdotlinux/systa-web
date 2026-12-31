@@ -73,7 +73,7 @@ No `Sec-Fetch-Site` check on `/elevate`. Per the Fetch Metadata spec ("To set th
 
 ## Admin area and user management (2026-12-31)
 
-State on 2026-12-31: the app with the admin area is published and installed on the Pi. The names Worker is deployed with placeholder secrets. The API token and the real secrets are still open (`cloudflare/people.md`).
+State on 2026-12-31: the app with the admin area is published and installed on the Pi. The names Worker is deployed with its API token and fixed admins, so user management is set up. Checks still open: `cloudflare/people.md`.
 
 - Only a caller with ROLE_ADMIN may open the admin area. A Cloudflare viewer goes through the admin login first. The home LAN and a session with a refused admin login see the button disabled.
 - Opening the area takes no control and connects to nothing. Take control is its own click under the display, and `EditLock` still enforces it. This reverses the automatic take-control of 2026-12-06 (owner, 2026-12-31). Selecting the Users tab releases control.

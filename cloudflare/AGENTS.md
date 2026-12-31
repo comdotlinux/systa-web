@@ -11,7 +11,7 @@ Everything on the Cloudflare side of the heating page's auth: three Workers (App
 |------|-------------|
 | `manage-access.sh` | Owner's CLI: `list` (groups with name, first and last login, plus KV names of people in no group), `awaiting-approvals [days]` (alias `ap`, denied logins of people in no group, default 7 days), `view <email> [name]`, `admin <email> [name]` (adds to both groups), `name`, `unname`, `unadmin`, `remove` (the KV name stays). Refuses to empty a group. Edits the Access groups "Heating viewers" / "Heating admins" and the KV names through `mise x npm:cf@1.0.0-rc.7 -- cf` and the owner's `cf` login. Account and group ids are in the script; the KV namespace id can be overridden with `SYSTA_NAMES_NAMESPACE` (the tests do) |
 | `names.md` | Design of the greeting ("Hallo Anna"): name order (KV, provider claim, email part), the Pi to Worker to KV path, owner steps 1-7 with reverts (1-4 done 2026-12-08; step 4 still describes the systemd unit, not the container) |
-| `people.md` | Design of user management in the admin area (the Pi to names Worker `/people` to Cloudflare API path, the Worker's rules, residual risks), the owner steps with checks and reverts (as of 2026-12-31: app published and installed on the Pi, Worker deployed with placeholder secrets; API token and real secrets open), checks A and B, kill switch |
+| `people.md` | Design of user management in the admin area (the Pi to names Worker `/people` to Cloudflare API path, the Worker's rules, residual risks), the owner steps with checks and reverts (as of 2026-12-31: steps 1 to 6 done, user management set up; checks A and B not complete), checks A and B, kill switch |
 
 ## Subdirectories
 | Directory | Purpose |
