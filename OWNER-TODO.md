@@ -43,7 +43,7 @@ Things only you can do: they need your accounts, devices or a decision. Claude d
 
 6. [ ] **Restart a hung app by itself** (about 5 min on the Pi): install `systa-health` and turn on its timer. It restarts the container when the app has not answered for about 2 minutes. Steps and revert: `deploy/pi/README-container.md`, "Restart when the app hangs".
 7. [ ] **"Back in a minute" page instead of Cloudflare's error page**: the Worker `cloudflare/waiting-page` is deployed on the heating page's route (2026-12-12; the account is on Workers Paid, so no failure mode to set). Left: the check in a browser (step 4). Steps, checks and revert: `cloudflare/waiting-page/README.md`, "Deploy (the owner)".
-8. [ ] **User management in the admin area** (built 2026-12-31, not deployed): the KV namespace exists. Left for you: save the `list` output, check that request logs are off, create the API token, write the private secrets file, deploy the Worker, approve the publish, then checks A and B. Steps, checks and reverts: `cloudflare/people.md`, "Owner steps".
+8. [ ] **User management in the admin area** (2026-12-31): the app is published and the names Worker is deployed with placeholder secrets, so the Users tab says "not set up". Left for you: create the API token, deploy the Worker with the token and the fixed admins (piped in, no file needed), then checks A and B. Steps 3 to 5, checks and reverts: `cloudflare/people.md`, "Owner steps".
 
 ## Heating history in Grafana Cloud (optional)
 
