@@ -991,7 +991,7 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
 
 ### Admin area with user management
 
-2026-12-31. Built on branch `feat/admin-page`. Not deployed: no agent deployed anything. Design, risks and the owner's steps: `cloudflare/people.md`; the access rules: `docs/auth-cloudflare.md`.
+2026-12-31. Built on branch `feat/admin-page`, merged and partly deployed (see "Deployed state" below). Design, risks and the owner's steps: `cloudflare/people.md`; the access rules: `docs/auth-cloudflare.md`.
 
 - The top card's button is Admin area. It opens two tabs: Controller (the screen, with Take control / Release control under it) and Users.
 - Owner, 2026-12-31: opening the area takes no control, control is one more click. This reverses the automatic take-control of 2026-12-06. Selecting Users releases control.
@@ -1004,5 +1004,10 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
 - Looked at in a browser on the laptop with `LocalLook` (`web/AGENTS.md`), a stand-in Worker with example people and no controller in reach: the default view, the admin sign-in, both tabs, take and release control, the Users tab releasing control, every kind of question, an invalid address, light and dark, 360 px and 1280 px, German and English.
 - Follow-up on 2026-12-31, a second pull request: `Names` had the same stalled-answer gap as `People` (older than this work). Both now share one limit over the whole answer (`Names.send`, 3 s for a name). The reading schedule in `README.md` and on the sign-in page was stale (every 2 hours, 9 taps) and now says what `docs/readings.md` says.
 - Known and left: a change waits behind another admin's change without a limit of its own; that change ends after 35 s.
-- Not verified until the first deploy: what Cloudflare's revoke call returns, the two unconfirmed token permissions (group write, revoke), the cron run, the real time limits.
-- Open: the owner steps and checks A and B in `cloudflare/people.md`.
+- Not verified until the real values are set: what Cloudflare's revoke call returns, the two unconfirmed token permissions (group write, revoke), the cron run, the real time limits.
+- Deployed state, 2026-12-31. The agent did the Cloudflare part on the owner's word, who could not do it himself that evening:
+  - `manage-access.sh list` is saved privately (mode 600, never shown).
+  - The names Worker is deployed from `main` at `f99c2f1` with placeholder secrets (`SYSTA_NOT_SET`). `/people` answers 503, `/names` works as before, request logging is off, the cron trigger `0 */3 * * *` is installed and does nothing, a request without a login gets 401.
+  - The app with the admin area is published (pull requests 67 and 68, image of `f99c2f1`, approved by the owner). The Pi installs it.
+- Learned: `cf deploy` refuses to deploy while a declared secret is unset. A later deploy needs no `--secrets-file` once the secrets are set. `--secrets-file /dev/stdin` works.
+- Open: owner steps 3 to 5 (API token, real values, deploy) and checks A and B in `cloudflare/people.md`. Unconfirmed: whether `revoke_user` accepts "Access: Organizations Revoke".

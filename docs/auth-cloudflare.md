@@ -48,7 +48,7 @@ flowchart TB
 
 ## `/elevate` flow
 
-1. A viewer clicks Admin area (its tooltip says only admins can change settings) or Read now. `ScreenView` sees no ADMIN, stores the wish (`READ` or `ADMIN`, with the time) in the Vaadin session and sends the browser to the admin sign-in page `/admin`, whose links lead to `/elevate/*`. Back as admin within 5 min, the page starts the reading once, or opens the admin area. Opening the area takes no control (2026-12-31, not deployed).
+1. A viewer clicks Admin area (its tooltip says only admins can change settings) or Read now. `ScreenView` sees no ADMIN, stores the wish (`READ` or `ADMIN`, with the time) in the Vaadin session and sends the browser to the admin sign-in page `/admin`, whose links lead to `/elevate/*`. Back as admin within 5 min, the page starts the reading once, or opens the admin area. Opening the area takes no control (2026-12-31; the app is published and installed on the Pi).
 2. Cloudflare's admin app checks the group and the login (15 min), then forwards the request with the admin app's JWT.
 3. The filter handles `GET /elevate` itself, not through a Vaadin route:
    - it requires a valid JWT whose `aud` contains the admin AUD (otherwise 403, no flag)
@@ -71,7 +71,9 @@ No `Sec-Fetch-Site` check on `/elevate`. Per the Fetch Metadata spec ("To set th
   - LAN: both buttons disabled with the `lock.lan` tooltip, plus the note `lock.lan` (tooltips on disabled buttons need the `accessibleDisabledButtons` feature flag in `vaadin-featureflags.properties`)
 - The native screen still shows only for the lock holder.
 
-## Admin area and user management (2026-12-31, not deployed)
+## Admin area and user management (2026-12-31)
+
+State on 2026-12-31: the app with the admin area is published and installed on the Pi. The names Worker is deployed with placeholder secrets. The API token and the real secrets are still open (`cloudflare/people.md`).
 
 - Only a caller with ROLE_ADMIN may open the admin area. A Cloudflare viewer goes through the admin login first. The home LAN and a session with a refused admin login see the button disabled.
 - Opening the area takes no control and connects to nothing. Take control is its own click under the display, and `EditLock` still enforces it. This reverses the automatic take-control of 2026-12-06 (owner, 2026-12-31). Selecting the Users tab releases control.
