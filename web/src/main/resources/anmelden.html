@@ -6,7 +6,7 @@
      it reloads the current page, which lands here as a normal page load). Keep it in the file. -->
 <!-- The public sign-in page at /anmelden (SignInPage). Static: no Vaadin, nothing from other hosts. At /admin the
      app serves it with class="admin" on <html> and the links on /elevate/* instead of /signin/*: the admin login (its own
-     title, badge and two cards; .viewer-only / .admin-only pick the texts; the buttons are the same).
+     title, badge and three cards; .viewer-only / .admin-only pick the texts; the buttons are the same).
      German and light show without JavaScript; the scripts only pick and switch language and theme, with the app's keys
      (localStorage 'systa.lang' = de/en, 'systa.theme' = light/dark, see Application.configurePage). -->
 <html lang="de">
@@ -167,7 +167,7 @@
   .note { margin: 14px 4px 0; font-size: .84rem; color: var(--muted); text-align: center; }
   .note a { color: var(--ink); }
 
-  /* the admin login: a badge above the title, a warm frame around the buttons, two cards instead of the five */
+  /* the admin login: a badge above the title, a warm frame around the buttons, three cards instead of the five */
   .badge {
     display: inline-flex; align-items: center; gap: 6px; margin: 0 0 14px; padding: 4px 14px 4px 10px;
     border-radius: 999px; background: var(--ink); color: var(--canvas); font-size: .8rem; font-weight: 600; letter-spacing: .06em;
@@ -178,6 +178,7 @@
   html.admin .cards { max-width: 640px; margin: 0 auto; }
   .control { --c: #16a34a; }
   .read    { --c: #2563eb; }
+  .people  { --c: #f97316; }
 
   .overview { margin: 56px auto 0; }
   .overview h2 {
@@ -347,6 +348,9 @@
         <li class="read"><b><span lang="de">Werte jetzt lesen</span><span lang="en">Read the values now</span></b>
           <span lang="de">Die Werte sofort aus den Menüs der Steuerung lesen, ohne die 2&nbsp;Stunden abzuwarten.</span>
           <span lang="en">Read the values from the controller's menus right away, without waiting for the 2&nbsp;hours.</span></li>
+        <li class="people"><b><span lang="de">Benutzer verwalten</span><span lang="en">Manage users</span></b>
+          <span lang="de">Neue Leute im Haus freischalten, zum Admin machen oder ihren Zugang entfernen.</span>
+          <span lang="en">Give new people in the house access, make them admins or remove their access.</span></li>
       </ul>
     </section>
   </main>

@@ -63,10 +63,14 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void never_shows_one_persons_name_to_another() {
         named(Locale.ENGLISH, "anna@example.com", "Anna", "USER", "ADMIN").takesControl();
         var bob = named(Locale.ENGLISH, "bob@example.com", "Bob", "USER");
+        var carl = named(Locale.ENGLISH, "carl@example.com", "Carl", "USER", "ADMIN");
         bob.looksAgain();
+        carl.opensTheAdminArea();
 
         assertThat(bob.page.greeting()).isEqualTo("Hello Bob");
-        assertThat(bob.page.lockInfo()).doesNotContain("Anna", "anna@");
+        assertThat(bob.page.allText()).contains("Someone else has control.").doesNotContain("Anna", "anna@");
+        assertThat(carl.page.lockInfo()).isEqualTo("Someone else has control.");
+        assertThat(carl.page.allText()).doesNotContain("Anna", "anna@");
     }
 
     @Test
@@ -279,7 +283,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         assertThat(alice.page.controllerTitle()).isEqualTo("Controller");
         assertThat(alice.page.controllerFacts()).isEmpty();
         assertThat(alice.page.showsReadNow()).isTrue();
-        assertThat(alice.page.showsToggle()).isTrue();
+        assertThat(alice.page.showsAdminAreaButton()).isTrue();
     }
 
     @Test
@@ -467,11 +471,13 @@ class ScreenViewTest extends BrowserlessStoryTest {
     @Test
     void take_control_is_disabled_while_the_menu_tour_reads() {
         var alice = resident();
+        alice.opensTheAdminArea();
 
         lock.acquire(ControllerSession.TOUR);
         alice.looksAgain();
 
         assertThat(alice.page.canToggle()).isFalse();
+        assertThat(alice.page.frameNote()).isEqualTo("Reading the values from the menus, back in a moment.");
     }
 
     @Test
@@ -486,6 +492,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         alice.looksAgain();
 
         assertThat(alice.page.showsReadingOverlay()).isFalse();
+        alice.opensTheAdminArea();
         assertThat(alice.page.canToggle()).isTrue();
     }
 
@@ -658,9 +665,13 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void a_resident_who_has_not_taken_control_sees_the_values_and_not_the_native_screen() {
         var alice = resident();
 
+        assertThat(alice.page.showsValues()).isTrue();
+        assertThat(alice.page.showsToggle()).isFalse(); // it is in the admin area
+
+        alice.opensTheAdminArea();
+
         assertThat(alice.page.toggleText()).isEqualTo("Take control");
         assertThat(alice.page.showsLockInfo()).isFalse(); // the Take control button says it
-        assertThat(alice.page.showsValues()).isTrue();
         assertThat(alice.page.showsDangerBanner()).isFalse();
         assertThat(alice.page.showsNativeScreen()).isFalse();
     }
@@ -680,7 +691,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void releasing_control_brings_back_the_values_and_frees_the_lock() {
+    void releasing_control_brings_back_the_note_and_frees_the_lock_and_closing_the_area_the_values() {
         var alice = resident();
         alice.takesControl();
 
@@ -688,9 +699,12 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         assertThat(lock.holder().peek()).isNull();
         assertThat(alice.page.toggleText()).isEqualTo("Take control");
-        assertThat(alice.page.showsValues()).isTrue();
+        assertThat(alice.page.frameNote()).isEqualTo("Nobody has control. Take control below to operate the heating.");
         assertThat(alice.page.showsDangerBanner()).isFalse();
         assertThat(alice.page.showsNativeScreen()).isFalse();
+
+        alice.closesTheAdminArea();
+        assertThat(alice.page.showsValues()).isTrue();
     }
 
     @Test
@@ -724,6 +738,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void only_the_resident_in_control_is_sent_the_live_screen() {
         var alice = resident();
         var bob = resident();
+        bob.opensTheAdminArea();
         alice.takesControl();
 
         controller.screen.set("data:image/png;base64,AAAA");
@@ -739,6 +754,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void the_resident_in_control_sees_how_far_the_controller_has_sent_its_fonts() {
         var alice = resident();
         var bob = resident();
+        bob.opensTheAdminArea();
         alice.takesControl();
 
         controller.upload.set(45);
@@ -755,7 +771,10 @@ class ScreenViewTest extends BrowserlessStoryTest {
         var bob = resident();
 
         alice.takesControl();
-        bob.looksAgainUntil(() -> !bob.page.canToggle());
+        bob.looksAgainUntil(() -> bob.page.barHasClass("other"));
+        assertThat(bob.page.showsValues()).isTrue();
+        assertThat(bob.page.showsText("Someone else has control.")).isTrue(); // also without the admin area
+        bob.opensTheAdminArea();
 
         assertThat(bob.page.lockInfo()).isEqualTo("Someone else has control.");
         assertThat(bob.page.canToggle()).isFalse();
@@ -768,7 +787,6 @@ class ScreenViewTest extends BrowserlessStoryTest {
         assertThat(bob.page.readNowTooltip()).isNull();
         assertThat(bob.page.showsDangerBanner()).isFalse();
         assertThat(bob.page.showsNativeScreen()).isFalse();
-        assertThat(bob.page.showsValues()).isTrue();
     }
 
     @Test
@@ -777,6 +795,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         var bob = resident();
         alice.takesControl();
         alice.releasesControl();
+        bob.opensTheAdminArea();
         bob.looksAgainUntil(() -> bob.page.canToggle());
 
         bob.takesControl();
@@ -789,6 +808,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     void tells_a_resident_who_lost_the_race_that_someone_else_took_control_first() {
         var alice = resident();
         var bob = resident();
+        bob.opensTheAdminArea();
         bob.looksAgain();
         alice.takesControl(); // bob's page has not heard of it yet
 
@@ -837,6 +857,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
     @Test
     void a_resident_without_control_has_no_screen_to_tap() {
         var alice = resident();
+        alice.opensTheAdminArea();
 
         assertThat(alice.page.showsNativeScreen()).isFalse();
         verify(session, never()).tap(anyString(), anyInt(), anyInt());
@@ -849,7 +870,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         var alice = resident(Locale.GERMAN);
 
         assertThat(alice.page.status()).isEqualTo("Bereit – niemand hat die Steuerung");
-        assertThat(alice.page.toggleText()).isEqualTo("Steuerung übernehmen");
+        assertThat(alice.page.adminAreaButton()).isEqualTo("Admin-Bereich");
         assertThat(alice.page.languageButton()).isEqualTo("EN");
     }
 
@@ -860,7 +881,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
         alice.switchesLanguage();
 
         assertThat(alice.page.status()).isEqualTo("Idle – nobody has control");
-        assertThat(alice.page.toggleText()).isEqualTo("Take control");
+        assertThat(alice.page.adminAreaButton()).isEqualTo("Admin area");
         assertThat(alice.page.languageButton()).isEqualTo("DE");
     }
 
@@ -870,7 +891,7 @@ class ScreenViewTest extends BrowserlessStoryTest {
 
         alice.switchesLanguage();
 
-        assertThat(alice.page.toggleText()).isEqualTo("Steuerung übernehmen");
+        assertThat(alice.page.adminAreaButton()).isEqualTo("Admin-Bereich");
         assertThat(alice.page.languageButton()).isEqualTo("EN");
     }
 

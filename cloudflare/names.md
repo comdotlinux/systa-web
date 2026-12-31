@@ -20,7 +20,7 @@ their own email (from the server's login, never from the browser); "Später" / "
 `systa.name-asked` in the browser's localStorage, so that browser isn't asked again. No dialog on the home LAN
 without login, while the names can't be read, or while the feature is off.
 
-People on the home LAN without login see no greeting. Nobody ever sees another person's name or email.
+People on the home LAN without login see no greeting. Nobody sees another person's name or email, except the admins in the admin area's Users tab (`people.md`, 2026-12-31).
 
 ## How the app reaches the names
 
@@ -38,8 +38,9 @@ flowchart LR
 
 - **Why a Worker:** a Cloudflare API token with KV permission is account-wide; it can't be limited to one
   namespace. A Worker's KV binding reaches only `wds3331-heating-system-names`. So the Pi holds an Access service token that opens
-  only this Worker, which can only read or write one name at a time (`GET` / `PUT /names/<email>`; no list, no
-  delete). Details: `cloudflare/names-worker/README.md`.
+  only this Worker. Its `/names` routes read or write one name at a time (`GET` / `PUT /names/<email>`; no list, no
+  delete). Since 2026-12-31 (not deployed) the same Worker also has `/people` for the admin area, which lists names
+  to an admin who proves it with their own Access JWT (`people.md`). Details: `cloudflare/names-worker/README.md`.
 - The app (`Names`) sends `CF-Access-Client-Id` / `CF-Access-Client-Secret`, waits at most 3 s, caches each name for
   10 minutes (a failed read for 1 minute) and never logs the secret. If the Worker can't be reached, it logs a warning
   and greets with the provider's name or the email part.
@@ -93,7 +94,7 @@ must exist before the Worker is deployed (step 3), so the Worker is never reacha
    JWT the Worker answers 403 to everything.
 3. [x] **Deploy the Worker**, done 2026-12-08 (version `f4e29641-5214-4c05-817d-ba075745f330`): without a token 401, on workers.dev 404, with the Pi's token a GET for an unknown email 404 (through Access and the Worker's checks). (`cloudflare/names-worker/README.md`, Deploy): `mise x node@26 -- npm ci`, then
    `mise x node@26 -- npx cf deploy`. Its custom domain `wds3331-names.munich-tech.de` gets its DNS record and
-   certificate from the deploy; no tunnel. Check: `curl -s -o /dev/null -w '%{http_code}\n'
+   certificate from the deploy; no tunnel. Once user management is set up, every deploy also needs `--secrets-file` (`people.md`, step 5). Check: `curl -s -o /dev/null -w '%{http_code}\n'
    https://wds3331-names.munich-tech.de/names/x%40example.com` gives 403 (or Access's login redirect), never 404/200.
    **Revert:** Workers & Pages → `wds3331-names` → Settings → delete the Worker (or remove its custom domain).
 4. [x] **Give the app the service token**, done 2026-12-08: drop-in `/etc/systemd/system/systa-web.service.d/names.conf` (`[Service]` + `EnvironmentFile=/etc/systa-web/names.env`), app deployed from branch `user-names`. Revert: `sudo mv` that drop-in out of the directory, `sudo systemctl daemon-reload`, restart., on the Pi (as with `grafana.env`, root-only). The file

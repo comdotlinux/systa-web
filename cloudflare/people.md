@@ -1,0 +1,151 @@
+# People: user management in the admin area (2026-12-31)
+
+Status: built on branch `feat/admin-page`. Not deployed. Of the owner steps below, only step 1 is done.
+
+## What an admin can do in the Users tab
+
+The page's **Admin area** button opens two tabs: **Controller** and **Users**. Opening the area takes no control. **Take control** is one more click under the display. Selecting **Users** releases control.
+
+| Row | Who | Actions |
+|---|---|---|
+| fixed admin | in the admins group and in the fixed list | none |
+| admin | in the admins group | Make viewer, Remove |
+| viewer | in the viewers group only | Make admin, Remove |
+| pending | tried to log in during the last 7 days, in no group | Approve, Reject |
+
+- The admin's own row has no actions.
+- Every action asks once and shows the full email.
+- Approve lets the person view. Make admin lets them operate and manage people.
+- Reject hides a pending person until they try to log in again.
+- Remove signs the person out everywhere. The stored name stays.
+- A field above the table lets a person in by email address, as a viewer.
+- Only Apple or Google logins show as pending. An email-code address never does: Cloudflare sends a code only to addresses already let in (unconfirmed on this account). Let such a person in with the field.
+- The area closes when the admin login ends, at the latest 15 minutes after that login. The loaded people are dropped.
+
+## How a change reaches Cloudflare
+
+```mermaid
+flowchart LR
+    B["Browser<br/>(an admin's page)"]
+    A["Pi (app)<br/>Vaadin, People"]
+    X["Cloudflare<br/>Access app"]
+    W["names Worker<br/>/people<br/>KV NAMES, PENDING"]
+    C["Cloudflare API<br/>Access groups, users,<br/>login log, revoke"]
+
+    B -- "Vaadin" --> A
+    A -- "HTTPS, service token,<br/>the admin's Access JWT" --> X
+    X --> W
+    W -- "API token<br/>(Worker secret)" --> C
+```
+
+- The browser never talks to the Worker or to Cloudflare's API.
+- `People` checks on every call that the request has ROLE_ADMIN and an Access JWT. Without both, no request leaves the Pi.
+- The Worker lets in only the Pi's service token, as for `/names`.
+- The acting admin is proven, not claimed. The app forwards that admin's own Access JWT in `X-Systa-Actor-Jwt`. The Worker checks its signature, issuer, expiry and audience (`ACTOR_AUDS`: the viewer app and the four admin apps). It takes the email from it and reads the admins group fresh on every request.
+- The routes, verbs and status codes are in `names-worker/README.md`. A failed Cloudflare call answers 502 with the body `<step> <status>`.
+
+## Why the token is a Worker secret
+
+A Cloudflare API token for Access groups is account-wide. It cannot be limited to the two heating groups. The documented permission also covers the Zero Trust organization and the login methods. So the token stays out of the Pi. It exists as the Worker secret `CF_API_TOKEN`, which cannot be read back.
+
+## The Worker's rules
+
+- **Fixed admins** come from the secret `FIXED_ADMINS`. The Worker never changes one: it answers 409, writes no group and revokes nothing. The list is a secret because the repo is public and keeps emails out of code.
+- **The email rule** holds for the target and for every entry of `FIXED_ADMINS`. A malformed entry means "not set up" (503). It does not leave an admin silently unprotected.
+- **Nobody changes their own row** (422).
+- **A group write** reads the group right before it and changes only the target email. It never empties a group.
+- **Remove** looks the person up in the Access users and revokes their sessions. A revoke answered with `result: false` counts as failed, and nothing is written. Then it takes the person out of the admins group and out of the viewers group. Then it reads the Access users again and revokes once more, for a login made in those seconds (also a first login), and writes a rejection key (best effort). If that last lookup or revoke fails, the answer is 502 with `users <status>` or `revoke <status>` and the page says that Cloudflare did not confirm the change. The person is then out of both groups and cannot log in again, but a session opened in those seconds may live on until it expires: the owner can end it in the Zero Trust dashboard's user list (Revoke).
+- **Make viewer** (demotion) revokes nothing. The person is refused in user management at once. Their right to take control ends within 15 minutes.
+- **Pending** people come from denied logins on the heating host. Cloudflare's Free plan keeps Access login logs for 24 hours. So a cron trigger reads the log every 3 hours, and every list reads it too. The KV namespace `wds3331-heating-system-pending` (binding `PENDING`) keeps each entry for 7 days. A rejection is its own key. At most 100 are listed and 100 stored per run.
+- **Optional for the list:** the login log, the users list and the pending store. The members show either way.
+- **Time limits:** 5 s per Cloudflare call, 3 s per KV call, and no new Cloudflare call 25 s after the request began. The app waits 15 s for the list and 35 s for a change. Only the last sign-out of a removal may start later; in a very slow removal it goes on after the app stopped waiting, and the page then says that the change was not confirmed.
+- A group write that timed out (`group-write 0`) may still be applied by Cloudflare later. The page loads the list again. Look at it before you repeat the action.
+- **No logging** in the Worker. Its config switches Cloudflare's request logging off (`observability`): those logs would hold emails and the admin's JWT. The app logs one line per change with the admin and the target.
+
+## Left out on purpose
+
+- Adding a person as an admin in one step. Let them in first, then make them admin.
+- Changing or deleting a person's name in the table.
+- A read-back after each group write.
+- An audit trail beyond the app's log lines.
+- Ending a demoted admin's control at once.
+- Freeing seats. A person takes one of the 50 free seats at their first login. A removed person still holds it until the owner removes the user in the dashboard.
+
+## Residual risks
+
+- The API token is account-wide. A fault in the Worker, or someone who can change the Worker in the Cloudflare account, can use all of its rights.
+- A leaked service token alone reads and writes single names, as before. For `/people` it also needs a valid Access JWT of a current admin.
+- Someone who takes over the Pi sees an admin's JWT whenever an admin visits. It is valid for up to 24 hours. With it they can add any email as admin and remove anyone who is not fixed. Cloudflare's audit log shows group changes.
+- Cloudflare's groups have no version check. A change by `manage-access.sh` or the dashboard at the same moment can be lost.
+- A permanent admin who is missing in `FIXED_ADMINS` can be demoted or removed in the app. A well-formed but wrong entry is not detected: check B looks at the locks.
+- A stranger can show as pending after a login with Apple or Google. Reject them. The entry expires after 7 days.
+- If Cloudflare applies a group change with a delay (not confirmed), a person who logs in right after the Worker's last revoke keeps that session until it expires. The owner can end it in the Zero Trust dashboard's user list (Revoke).
+
+If an admin loses access by mistake, use the dashboard's rule groups or `manage-access.sh` from the laptop.
+
+## Owner steps
+
+Do them in this order. An app without the new Worker says that user management is not set up. A new Worker without its secrets answers 503 on `/people` and serves `/names` as before.
+
+1. [x] **KV namespace for pending people**, done 2026-12-31: `wds3331-heating-system-pending`, id `5e70930f89a942948c46df117c3473cf` (not secret), created with `cf` on the owner's word. The id is in `cloudflare/names-worker/cloudflare.config.ts`.
+   **Check:** the namespace shows in the dashboard under Workers KV.
+   **Revert:** delete the namespace, only while no deployed Worker binds it.
+2. [ ] **Before anything is deployed:**
+   1. Save the output of `cloudflare/manage-access.sh list` privately, outside the repo. It is the state to go back to.
+   2. In the dashboard, check that request logs are off for the Worker `wds3331-names`. Switch them off if not.
+
+   **Check:** the saved file lists both groups. The dashboard shows logs off.
+   **Revert:** none needed.
+3. [ ] **API token.** In the dashboard, create a Cloudflare API token, limited to this account, with these permissions:
+   - "Access: Groups Write". Unconfirmed: whether the groups endpoints accept it. If the Users tab then shows that the list could not be loaded and the app's log says `group-read` or `group-write 403`, use "Access: Organizations, Identity Providers, and Groups Write" instead.
+   - The matching Revoke permission. Unconfirmed: which permission `revoke_user` needs. A wrong one shows as `revoke 403`.
+   - "Access: Audit Logs Read".
+
+   Set an expiry date. Put a calendar note before it.
+   **Check:** the token list shows the token with these permissions and the expiry date.
+   **Revert:** delete the token in the dashboard.
+4. [ ] **Secrets file**, outside the repo. No agent reads this file. The first time only (the second command empties an existing file):
+   ```sh
+   install -d -m 700 ~/.config/systa/names-worker
+   install -m 600 /dev/null ~/.config/systa/names-worker/secrets.json
+   ```
+   Then edit it. `FIXED_ADMINS` holds the emails of today's permanent admins, comma separated:
+   ```json
+   {"CF_API_TOKEN": "<the token of step 3>", "FIXED_ADMINS": "anna@example.com,bob@example.com"}
+   ```
+   **Check:** `stat -c '%a %n' ~/.config/systa/names-worker ~/.config/systa/names-worker/secrets.json` shows `700` and `600`. `jq -r 'keys[]' ~/.config/systa/names-worker/secrets.json` prints only the two key names.
+   **Revert:** delete the file yourself.
+5. [ ] **Deploy the Worker**, from `cloudflare/names-worker/`. `npm ci` comes first: the lockfile pins `cf` 1.4.0.
+   ```sh
+   mise x node@26 -- npm ci
+   mise x node@26 -- npx cf deploy --secrets-file ~/.config/systa/names-worker/secrets.json
+   ```
+   Give the same `--secrets-file` at every later deploy of this Worker. Unconfirmed: whether a deploy without it keeps the secrets.
+   **Check:** `curl -s -o /dev/null -w '%{http_code}\n' https://wds3331-names.munich-tech.de/people` gives 403 (or Access's login redirect), never 200. The greeting still shows the name. Request logs are still off. The Worker's settings show the cron trigger `0 */3 * * *`.
+   **Revert:** deploy the Worker from the commit before this change. Unconfirmed: whether that removes the secrets and the cron trigger. Deleting the token (step 3) disables them in any case.
+6. [ ] **App:** approve the publish after the merge (`docs/ci.md`). The Pi installs it.
+   **Check:** check A below.
+   **Revert:** revert the merge in a new pull request and approve that publish.
+
+**Check A, after the deploy, with no tap on the controller:**
+
+1. A viewer's page shows the values. Pass: the dashboard as before.
+2. One reading completes. Pass: the page's log shows a complete reading after the deploy time.
+3. As admin: Admin area, Take control. Pass: the live screen shows. Release control. Pass: the note is back and nobody has control.
+4. A second admin's page while the first has control. Pass: Take control is disabled.
+
+**Check B, the trial, with a throwaway Apple or Google account** (an email-code address never shows as pending):
+
+1. Log in with it. Pass: Cloudflare's deny page.
+2. Users tab. Pass: the address shows as pending after a reload, and every permanent admin's row shows the lock.
+3. Approve, Make admin, Make viewer. Pass: after each, `cloudflare/manage-access.sh list` agrees with the table.
+4. As a viewer, the account presses Admin area. Pass: the admin login refuses it.
+5. Remove while the account's page is open. Pass: `list` no longer has it, and its page is signed out within a minute.
+6. Pass: the container log has one line per change, and no line with a token. Count only, for example with `grep -c eyJ`, which must print `0`.
+
+## Kill switch and upkeep
+
+- **Turn user management off at once:** delete the API token in the dashboard. `/people` then answers 502 and the Users tab says that the list could not be loaded. The names keep working.
+- **A new permanent admin:** first make them admin (Users tab or `manage-access.sh admin`). Then add their email to `FIXED_ADMINS` in the secrets file and deploy again (step 5).
+- **Token renewal:** before the expiry, create a new token (step 3), put it into the secrets file, deploy (step 5), then delete the old token.
+- **Seats:** free a removed person's seat in the dashboard when needed.

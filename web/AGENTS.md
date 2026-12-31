@@ -36,7 +36,7 @@ Packaged into the jar (except `.omc/` and `AGENTS.md`). Never put scratch files,
 | Path | Description |
 |------|-------------|
 | `application.properties` | Port `${PORT:8080}` (`SERVER_PORT` overrides it), bind `${SERVER_ADDRESS:127.0.0.1}`, no forwarded headers. Cloudflare Access: team domain, viewer `systa.access.aud`, admin `systa.access.admin-aud` (a list; AUDs are not secrets), `systa.lan-cidr`, `systa.dev-roles` (only with profile `dev`). Names Worker `systa.names.*`, off unless all three env vars are set. Heartbeat 30 s and session timeout 2 min (a closed tab frees the controller), virtual threads, OTLP metrics export off by default (only `systa.*`, JVM memory and threads, process uptime and CPU; no actuator endpoints). No secrets belong here |
-| `vaadin-featureflags.properties` | `accessibleDisabledButtons`: disabled Read now and Take control show their tooltip |
+| `vaadin-featureflags.properties` | `accessibleDisabledButtons`: disabled Read now and Admin area show their tooltip |
 | `vaadin-i18n/translations.properties` | German, the default language |
 | `vaadin-i18n/translations_de.properties`, `translations_en.properties` | Explicit German and English. All three files have the same keys; keep it so |
 | `anmelden.html` | Static sign-in page served by `SignInPage` at `/anmelden`, `/login`, and in admin mode at `/admin` (class `admin`, links to `/elevate/*`). No Vaadin, nothing from other hosts. Keep its `Vaadin-Refresh` comment: when Cloudflare answers an expired session's Vaadin request with this page, the client reloads on that token |
@@ -58,6 +58,9 @@ Packaged into the jar (except `.omc/` and `AGENTS.md`). Never put scratch files,
 - Never call `/stouchrest/findsystacomfort`; never log or print `DeviceTouchDeviceInfo.password` or the UDP password.
 - Run agent tools from `web/` or the repo root, never `cd` into `src/`: tools write `.omc/` state into the working directory and it ended up in the jar once.
 - Run the app with: `STOUCH_TARGET_IP=192.168.10.100 SERVER_PORT=8095 ./gradlew bootRun --args='--vaadin.launch-browser=false --stouch.values-file=dev-values.json'`. Ports 8080, 8081, 8090 are taken on the dev laptop. Stop it with `kill -TERM <pid>` so `@PreDestroy` disconnects. Never run two instances.
+- A look at the page on the laptop, logged in without Cloudflare (`LocalLook` in the test sources; loopback only, never on the Pi): `STOUCH_TARGET_IP=127.0.0.1 SERVER_PORT=8095 ./gradlew bootTestRun --args='--vaadin.launch-browser=false --stouch.live=false --stouch.values-file=<a new file>'`. Everyone who opens the port is `anna@example.com` (`--systa.look.email=`); `/admin` leads to the admin login, which succeeds at once.
+  It refuses to start unless `STOUCH_TARGET_IP` and `server.address` are loopback IPs, so no reading or tap reaches the heating.
+  For the Users tab add a stand-in Worker on loopback: `SYSTA_NAMES_URL=http://127.0.0.1:<port>` with any `SYSTA_NAMES_CLIENT_ID` and `SYSTA_NAMES_CLIENT_SECRET`. Never point it at the real Worker.
 - Deploy goes through CI and the Pi (the root `AGENTS.md`, `../deploy/pi/`); the owner approves publishing.
 - Do not delete files; build output (`build/`, `.gradle/`) is gitignored.
 

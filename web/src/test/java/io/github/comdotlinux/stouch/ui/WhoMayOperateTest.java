@@ -15,13 +15,13 @@ import org.junit.jupiter.api.Test;
 class WhoMayOperateTest extends BrowserlessStoryTest {
 
     @Test
-    void an_admin_sees_take_control_and_read_now() {
+    void an_admin_sees_admin_area_and_read_now() {
         var alice = resident();
 
-        assertThat(alice.page.showsToggle()).isTrue();
+        assertThat(alice.page.showsAdminAreaButton()).isTrue();
         assertThat(alice.page.showsReadNow()).isTrue();
         assertThat(alice.page.showsLanNote()).isFalse();
-        assertThat(alice.page.toggleTooltip()).isNull();
+        assertThat(alice.page.adminAreaTooltip()).isNull();
     }
 
     @Test
@@ -36,19 +36,21 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void a_cloudflare_viewer_is_sent_to_the_admin_login_by_take_control() {
+    void a_cloudflare_viewer_is_sent_to_the_admin_login_by_admin_area() {
         var bob = viewer();
 
-        assertThat(bob.page.showsToggle()).isTrue();
+        assertThat(bob.page.showsAdminAreaButton()).isTrue();
         assertThat(bob.page.showsReadNow()).isTrue();
         assertThat(bob.page.showsLanNote()).isFalse();
         bob.page.requestedLocation(); // drop what the page ran on opening
 
-        assertThat(bob.page.toggleTooltip()).startsWith("Only admins can change settings");
+        assertThat(bob.page.adminAreaTooltip()).startsWith("The admin area is only for admins");
 
-        bob.takesControl();
+        bob.opensTheAdminArea();
 
         assertThat(bob.page.requestedLocation()).isEqualTo("/admin"); // no dialog: the admin page says what it is for
+        assertThat(bob.page.remembersTheWishForTheAdminArea()).isTrue();
+        assertThat(bob.page.showsAdminArea()).isFalse();
         assertThat(lock.holder().peek()).isNull();
     }
 
@@ -87,24 +89,24 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void after_a_refused_admin_login_read_now_and_take_control_are_for_admins_only() {
+    void after_a_refused_admin_login_read_now_and_admin_area_are_for_admins_only() {
         var bob = viewer();
 
         bob.page.openAfterRefusedAdminLogin();
         bob.page.closeAdminDeniedNote();
 
         assertThat(bob.page.showsReadNow()).isTrue();
-        assertThat(bob.page.showsToggle()).isTrue();
+        assertThat(bob.page.showsAdminAreaButton()).isTrue();
         assertThat(bob.page.canReadNow()).isFalse();
-        assertThat(bob.page.canToggle()).isFalse();
+        assertThat(bob.page.canOpenAdminArea()).isFalse();
         assertThat(bob.page.readNowTooltip()).isEqualTo("Admins only");
-        assertThat(bob.page.toggleTooltip()).isEqualTo("Admins only");
+        assertThat(bob.page.adminAreaTooltip()).isEqualTo("Admins only");
 
         bob.switchesLanguage(); // rebuilt: still disabled for the rest of the session
 
         assertThat(bob.page.canReadNow()).isFalse();
-        assertThat(bob.page.canToggle()).isFalse();
-        assertThat(bob.page.toggleTooltip()).isEqualTo("Nur für Admins");
+        assertThat(bob.page.canOpenAdminArea()).isFalse();
+        assertThat(bob.page.adminAreaTooltip()).isEqualTo("Nur für Admins");
     }
 
     @Test
@@ -123,50 +125,52 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
     }
 
     @Test
-    void an_admin_back_from_the_admin_login_that_take_control_started_has_control_without_a_second_click() {
+    void an_admin_back_from_the_admin_login_that_admin_area_started_has_it_open_but_not_control() {
         var alice = resident(); // as Cloudflare sends her back: elevated now
 
         alice.page.openAfterAdminLogin(Duration.ofSeconds(40));
 
-        assertThat(alice.page.showsNativeScreen()).isTrue();
-        assertThat(lock.holder().peek()).isNotNull();
-        assertThat(alice.page.remembersTheWishForControl()).isFalse(); // a reload later doesn't take control again
+        assertThat(alice.page.showsAdminArea()).isTrue();
+        assertThat(alice.page.selectedTab()).isEqualTo("Controller");
+        assertThat(alice.page.showsNativeScreen()).isFalse();
+        assertThat(lock.holder().peek()).isNull(); // control is a click of its own
+        assertThat(alice.page.remembersTheWishForTheAdminArea()).isFalse(); // a reload later doesn't open it again
     }
 
     @Test
-    void a_wish_for_control_older_than_five_minutes_is_dropped() {
+    void a_wish_for_the_admin_area_older_than_five_minutes_is_dropped() {
         var alice = resident();
 
         alice.page.openAfterAdminLogin(Duration.ofMinutes(6));
 
-        assertThat(alice.page.showsNativeScreen()).isFalse();
+        assertThat(alice.page.showsAdminArea()).isFalse();
         assertThat(lock.holder().peek()).isNull();
-        assertThat(alice.page.remembersTheWishForControl()).isFalse();
+        assertThat(alice.page.remembersTheWishForTheAdminArea()).isFalse();
     }
 
     @Test
-    void a_viewer_whose_admin_login_was_refused_does_not_get_control_and_the_wish_is_gone() {
+    void a_viewer_whose_admin_login_was_refused_does_not_get_the_admin_area_and_the_wish_is_gone() {
         var bob = viewer();
-        bob.takesControl();
-        assertThat(bob.page.remembersTheWishForControl()).isTrue();
+        bob.opensTheAdminArea();
+        assertThat(bob.page.remembersTheWishForTheAdminArea()).isTrue();
 
         bob.page.openAfterRefusedAdminLogin();
 
         assertThat(lock.holder().peek()).isNull();
-        assertThat(bob.page.showsNativeScreen()).isFalse();
-        assertThat(bob.page.remembersTheWishForControl()).isFalse();
+        assertThat(bob.page.showsAdminArea()).isFalse();
+        assertThat(bob.page.remembersTheWishForTheAdminArea()).isFalse();
     }
 
     @Test
-    void a_lan_viewer_sees_take_control_and_read_now_disabled_with_the_note() {
+    void a_lan_viewer_sees_admin_area_and_read_now_disabled_with_the_note() {
         var carol = lanViewer();
         String why = "Operating the heating needs the login over the internet.";
 
-        assertThat(carol.page.showsToggle()).isTrue();
+        assertThat(carol.page.showsAdminAreaButton()).isTrue();
         assertThat(carol.page.showsReadNow()).isTrue();
-        assertThat(carol.page.canToggle()).isFalse();
+        assertThat(carol.page.canOpenAdminArea()).isFalse();
         assertThat(carol.page.canReadNow()).isFalse();
-        assertThat(carol.page.toggleTooltip()).isEqualTo(why);
+        assertThat(carol.page.adminAreaTooltip()).isEqualTo(why);
         assertThat(carol.page.readNowTooltip()).isEqualTo(why);
         assertThat(carol.page.showsLanNote()).isTrue();
         assertThat(carol.page.showsText("Operating the heating needs the login over the internet.")).isTrue();
@@ -182,7 +186,7 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
     @Test
     void a_viewer_tap_never_reaches_the_controller_with_the_lock() {
         var bob = viewer();
-        bob.takesControl();
+        bob.opensTheAdminArea();
 
         assertThat(bob.page.showsNativeScreen()).isFalse();
         assertThat(lock.holder().peek()).isNull();
@@ -194,11 +198,11 @@ class WhoMayOperateTest extends BrowserlessStoryTest {
         var alice = resident();
         var bob = viewer();
         alice.takesControl();
-        bob.looksAgainUntil(() -> !bob.page.canToggle());
+        bob.looksAgainUntil(() -> bob.page.barHasClass("other"));
 
         assertThat(alice.page.showsNativeScreen()).isTrue();
         assertThat(bob.page.showsNativeScreen()).isFalse();
         assertThat(bob.page.showsValues()).isTrue();
-        assertThat(bob.page.canToggle()).isFalse();
+        assertThat(bob.page.showsToggle()).isFalse();
     }
 }

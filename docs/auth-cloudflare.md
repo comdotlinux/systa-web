@@ -48,7 +48,7 @@ flowchart TB
 
 ## `/elevate` flow
 
-1. A viewer clicks Take control (its tooltip says only admins can change settings) or Read now. `ScreenView` sees no ADMIN and first explains the admin login in a dialog; "Log in as admin" stores the wish (read or control, with the time) in the Vaadin session and sends the browser to `/elevate`. Back as admin within 5 min, the page takes control or starts the reading once.
+1. A viewer clicks Admin area (its tooltip says only admins can change settings) or Read now. `ScreenView` sees no ADMIN, stores the wish (`READ` or `ADMIN`, with the time) in the Vaadin session and sends the browser to the admin sign-in page `/admin`, whose links lead to `/elevate/*`. Back as admin within 5 min, the page starts the reading once, or opens the admin area. Opening the area takes no control (2026-12-31, not deployed).
 2. Cloudflare's admin app checks the group and the login (15 min), then forwards the request with the admin app's JWT.
 3. The filter handles `GET /elevate` itself, not through a Vaadin route:
    - it requires a valid JWT whose `aud` contains the admin AUD (otherwise 403, no flag)
@@ -67,9 +67,19 @@ No `Sec-Fetch-Site` check on `/elevate`. Per the Fetch Metadata spec ("To set th
 - `ControllerSession.readNow()` refuses non-admins.
 - What each caller sees in `ScreenView` (`@PermitAll`, `AuthenticationContext`):
   - admin: as before
-  - Cloudflare viewer: Take control and Read now both lead to `/elevate`; after a refused admin login (`?admin=denied`) both stay disabled for the Vaadin session, tooltip `lock.admins-only`
+  - Cloudflare viewer: Admin area and Read now both lead to `/admin`; after a refused admin login (`?admin=denied`) both stay disabled for the Vaadin session, tooltip `lock.admins-only`
   - LAN: both buttons disabled with the `lock.lan` tooltip, plus the note `lock.lan` (tooltips on disabled buttons need the `accessibleDisabledButtons` feature flag in `vaadin-featureflags.properties`)
 - The native screen still shows only for the lock holder.
+
+## Admin area and user management (2026-12-31, not deployed)
+
+- Only a caller with ROLE_ADMIN may open the admin area. A Cloudflare viewer goes through the admin login first. The home LAN and a session with a refused admin login see the button disabled.
+- Opening the area takes no control and connects to nothing. Take control is its own click under the display, and `EditLock` still enforces it. This reverses the automatic take-control of 2026-12-06 (owner, 2026-12-31). Selecting the Users tab releases control.
+- The area closes when the admin login ends. After a `NOT_ADMIN` answer the page closes the area, says so, and the Admin area button leads to the admin sign-in.
+- A demoted admin is refused in user management at once. Their control ends within 15 minutes.
+- Every `People` call checks ADMIN and the Access JWT on the request that makes it. It forwards that JWT, and the names Worker verifies it and checks the admins group itself.
+- People's names and emails reach only the elevated admin's own page.
+- Design, residual risks and owner steps: `cloudflare/people.md`.
 
 ## PWA files are public (2026-12-06)
 
@@ -106,7 +116,7 @@ Browsers fetch the manifest and its icons without cookies when installing the ap
   - LAN gets `lan`/USER; LAN with any JWT (forged, valid viewer, valid admin on `/elevate`) gets 403; a JWT counts from the Pi's address and loopback only
   - the Pi's own address, 10.0.0.1, 192.168.10.20 and loopback get 403
   - dev profile identity and its startup check
-  - `/elevate`: admin AUD sets the flag, changes the session id, redirects, and the next viewer JWT gets ADMIN; the flag ends with the admin JWT's `exp`
+  - `/elevate`: admin AUD sets the flag, keeps the session id, redirects, and the next viewer JWT gets ADMIN; the flag ends with the admin JWT's `exp`
   - refused without a flag: viewer AUD on `/elevate`, LAN on `/elevate`
   - no ADMIN: a flag with another email, an expired flag, the LAN with a flag
 - `SecurityHttpTest`: our filter + the real `springSecurityFilterChain` + a recording servlet, inside the Spring context. Covers:
@@ -117,8 +127,8 @@ Browsers fetch the manifest and its icons without cookies when installing the ap
 - `EditLockTest`: USER can neither acquire nor renew; TOUR works without a caller; a holder downgraded to USER loses the lock on the next renew; a viewer renewing someone else's lock doesn't free it.
 - `ControllerSessionTest`: `readNow()` refuses USER and no caller (never started, never connects).
 - Browserless (`SpringBrowserlessApplicationContext.createSecured`): the existing stories run as admin. `WhoMayOperateTest` covers:
-  - the viewer's Take control requests `/elevate`
-  - the LAN sees no buttons and the note (EN and DE)
+  - the viewer's Admin area click goes to `/admin`
+  - the LAN sees the buttons disabled and the note (EN and DE)
   - a viewer never gets the lock or a tap
 - No test talks to the controller (`ControllerSession` is a Mockito mock) or to Cloudflare (`CloudflareTokens` replaces the decoder in every Spring test).
 
@@ -127,7 +137,7 @@ Browsers fetch the manifest and its icons without cookies when installing the ap
 - JWTs count only from the Pi itself, so a leaked JWT can't be replayed from the LAN. Someone with a shell on the Pi could replay one until it expires (an admin JWT on `/elevate`: up to 15 min of admin). Same accepted SSH risk as before.
 - LAN addresses can be faked only by someone already on the LAN, who gets view only.
 - Refusals (401, 403 by address, refused elevations) are logged at INFO with the address and at most the email, never the token.
-- `server.servlet.session.timeout=2m`: closing the tab for more than 2 min drops the elevation. Take control re-elevates; with a live Cloudflare admin session that needs no new login.
+- `server.servlet.session.timeout=2m`: closing the tab for more than 2 min drops the elevation. Admin area leads to the admin sign-in again; with a live Cloudflare admin session that needs no new login.
 - A holder whose elevation expires loses the lock on their next tap.
 - **[unverified]**:
   - Cloudflare's JWT `typ` header (absent or `JWT` pass)
