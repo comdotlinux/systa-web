@@ -42,8 +42,8 @@ flowchart TB
 
 **Why taps are kept few.** Every tap goes to the real heating, and while the app is connected the vendor app is locked out. So the app reads as little from the menus as it can:
 
-- A **short reading** every 2 hours: 9 taps, only the fault pages, which the live stream lacks. The tank pages' values that do not come live (heating water S1, hot water outlet, both flows) and the boiler pressure come from the whole reading.
-- A **whole reading** of all 8 sections (about 40 taps): after someone had control, once a day, on Read now, whenever live values are missing, and when the app has never read everything. A restart alone does not cause one: the app keeps the time of the last whole reading and of the last control in its values file.
+- A **short reading** every hour: 20 taps, only the tank, boiler and fault pages. They hold what the live stream lacks: heating water S1, hot water outlet, both flows, the boiler pressure and the faults.
+- A **whole reading** of all 8 sections (about 40 taps): after someone had control, every 3 days, on Read now, whenever live values are missing, and when the app has never read everything. A restart alone does not cause one: the app keeps the time of the last whole reading and of the last control in its values file.
 - With a page open, a reading starts after a 2-minute countdown, so an admin can take control first. A failed reading is retried after 1 minute from the section that failed, only while a page is open.
 - The app disconnects as soon as nobody holds the lock and no reading is due.
 

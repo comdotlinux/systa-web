@@ -6,6 +6,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -13,6 +14,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,7 +40,7 @@ public class Names {
     static final Duration CACHE = Duration.ofMinutes(10);
     /** After a failed read the next one waits this long, so an outage doesn't slow every page load. */
     static final Duration RETRY = Duration.ofMinutes(1);
-    private static final Duration TIMEOUT = Duration.ofSeconds(3); // the page waits for it on load
+    private static final Duration TIMEOUT = Duration.ofSeconds(3); // the page waits for it on load: the whole answer
     /** Control and format characters, Unicode-wide: C0/C1 controls, bidi overrides, zero-width characters. */
     private static final Pattern CONTROL = Pattern.compile("[\\p{Cc}\\p{Cf}]");
     private static final Logger log = LoggerFactory.getLogger(Names.class);
@@ -53,14 +57,21 @@ public class Names {
     private final String clientId;
     private final String clientSecret;
     private final HttpClient http;
+    private final Duration limit;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
     Names(String url, String clientId, String clientSecret, HttpClient http) {
+        this(url, clientId, clientSecret, http, TIMEOUT);
+    }
+
+    /** With another limit than {@link #TIMEOUT}, for tests. */
+    Names(String url, String clientId, String clientSecret, HttpClient http, Duration limit) {
         boolean on = !url.isBlank() && !clientId.isBlank() && !clientSecret.isBlank();
         this.names = on ? url.strip().replaceAll("/+$", "") + "/names/" : null;
         this.clientId = clientId.strip();
         this.clientSecret = clientSecret.strip();
         this.http = http;
+        this.limit = limit;
     }
 
     @Autowired
@@ -86,8 +97,8 @@ public class Names {
         }
         Lookup lookup;
         try {
-            HttpResponse<String> response = http.send(request(key).GET().build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> response = send(http, request(key).GET().build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), limit);
             lookup = switch (response.statusCode()) {
                 case 200 -> new Lookup(cut(response.body()), false);
                 case 404 -> new Lookup(null, false);
@@ -112,9 +123,9 @@ public class Names {
         }
         String key = email.toLowerCase(Locale.ROOT);
         try {
-            HttpResponse<Void> response = http.send(request(key).header("Content-Type", "text/plain; charset=utf-8")
+            HttpResponse<Void> response = send(http, request(key).header("Content-Type", "text/plain; charset=utf-8")
                     .PUT(HttpRequest.BodyPublishers.ofString(valid.get(), StandardCharsets.UTF_8)).build(),
-                    HttpResponse.BodyHandlers.discarding());
+                    HttpResponse.BodyHandlers.discarding(), limit);
             if (response.statusCode() != 204) {
                 throw new IOException("HTTP " + response.statusCode());
             }
@@ -150,10 +161,28 @@ public class Names {
         return name.isEmpty() ? null : name;
     }
 
+    /**
+     * Sends a request whose whole answer must be there within the limit. The request's own timeout stops counting when
+     * the headers are in: an answer that stalls after them would hang the page for good. Also for {@link People}.
+     */
+    static <T> HttpResponse<T> send(HttpClient http, HttpRequest request, HttpResponse.BodyHandler<T> body,
+            Duration limit) throws IOException, InterruptedException {
+        var call = http.sendAsync(request, body);
+        try {
+            return call.get(limit.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            throw new HttpTimeoutException("no whole answer in time");
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof IOException io ? io : new IOException(e.getCause());
+        } finally {
+            call.cancel(true); // closes a connection still waiting; nothing once the answer is there
+        }
+    }
+
     private HttpRequest.Builder request(String key) {
         // the service token goes only into these headers, which Access checks; never logged
         return HttpRequest.newBuilder(URI.create(names + URLEncoder.encode(key, StandardCharsets.UTF_8)
-                .replace("+", "%20"))).timeout(TIMEOUT).header("CF-Access-Client-Id", clientId)
+                .replace("+", "%20"))).timeout(limit).header("CF-Access-Client-Id", clientId)
                 .header("CF-Access-Client-Secret", clientSecret);
     }
 }

@@ -314,6 +314,26 @@ class PeopleTest {
         }
     }
 
+    /** Answers one request with its headers and a part of the body; true once the client has hung up. */
+    static CompletableFuture<Boolean> stallsAfterTheHeaders(ServerSocket server) {
+        var closed = new CompletableFuture<Boolean>();
+        Thread.ofPlatform().daemon().start(() -> {
+            try (var connection = server.accept()) {
+                connection.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"peo"
+                        .getBytes(StandardCharsets.US_ASCII));
+                while (connection.getInputStream().read() >= 0) {
+                    // the request, then nothing until the client hangs up
+                }
+                closed.complete(true);
+            } catch (SocketException e) {
+                closed.complete(true); // hung up with a reset
+            } catch (IOException e) {
+                closed.completeExceptionally(e);
+            }
+        });
+        return closed;
+    }
+
     /** The JDK's own request timeout ends when the headers are in; without a limit on the rest this never returned. */
     @Test
     @Timeout(20)
@@ -323,21 +343,7 @@ class PeopleTest {
             var stalled = new People("http://127.0.0.1:" + server.getLocalPort(), "id", "secret", client,
                     Duration.ofMillis(500), Duration.ofMillis(500));
             for (boolean list : new boolean[] {true, false}) {
-                var closed = new CompletableFuture<Boolean>();
-                Thread.ofPlatform().daemon().start(() -> {
-                    try (var connection = server.accept()) {
-                        connection.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"peo")
-                                .getBytes(StandardCharsets.US_ASCII));
-                        while (connection.getInputStream().read() >= 0) {
-                            // the request, then nothing until the client hangs up
-                        }
-                        closed.complete(true);
-                    } catch (SocketException e) {
-                        closed.complete(true); // hung up with a reset
-                    } catch (IOException e) {
-                        closed.completeExceptionally(e);
-                    }
-                });
+                var closed = stallsAfterTheHeaders(server);
 
                 assertThat(list ? stalled.list().outcome() : stalled.remove("bob@example.com"))
                         .isEqualTo(Outcome.UNAVAILABLE);

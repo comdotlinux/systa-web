@@ -10,12 +10,17 @@ import static org.mockito.Mockito.when;
 
 import io.github.comdotlinux.Names.Lookup;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 
 /** The names Worker's client, against a mocked HTTP client: no test calls Cloudflare. */
@@ -31,12 +36,12 @@ class NamesTest {
         HttpResponse<Object> response = mock(HttpResponse.class);
         when(response.statusCode()).thenReturn(status);
         when(response.body()).thenReturn(body);
-        when(http.send(any(), any())).thenReturn(response);
+        when(http.sendAsync(any(), any())).thenReturn(CompletableFuture.completedFuture(response));
     }
 
     HttpRequest sent() throws Exception {
         var request = ArgumentCaptor.forClass(HttpRequest.class);
-        verify(http).send(request.capture(), any());
+        verify(http).sendAsync(request.capture(), any());
         return request.getValue();
     }
 
@@ -49,7 +54,7 @@ class NamesTest {
             assertThat(off.of("anna@example.com")).isEqualTo(new Lookup(null, false));
             assertThat(off.save("anna@example.com", "Anna")).isFalse();
         }
-        verify(http, never()).send(any(), any());
+        verify(http, never()).sendAsync(any(), any());
         assertThat(names.enabled()).isTrue();
     }
 
@@ -78,7 +83,7 @@ class NamesTest {
         answers(500, "oops");
         assertThat(names.of("anna@example.com")).isEqualTo(new Lookup(null, true));
 
-        when(http.send(any(), any())).thenThrow(new IOException("down"));
+        when(http.sendAsync(any(), any())).thenReturn(CompletableFuture.failedFuture(new IOException("down")));
         assertThat(names.of("bob@example.com")).isEqualTo(new Lookup(null, true));
     }
 
@@ -91,7 +96,7 @@ class NamesTest {
         names.of("bob@example.com");
         names.of("bob@example.com");
 
-        verify(http, times(2)).send(any(), any());
+        verify(http, times(2)).sendAsync(any(), any());
     }
 
     @Test
@@ -108,7 +113,7 @@ class NamesTest {
         assertThat(request.bodyPublisher().orElseThrow().contentLength())
                 .isEqualTo("Anna B.".getBytes(StandardCharsets.UTF_8).length);
         assertThat(names.of("anna@example.com")).isEqualTo(new Lookup("Anna B.", false));
-        verify(http, times(1)).send(any(), any());
+        verify(http, times(1)).sendAsync(any(), any());
     }
 
     @Test
@@ -116,14 +121,34 @@ class NamesTest {
         for (String bad : new String[] {null, "", "   ", "An\nna", "An\u0000na", "x".repeat(Names.MAX + 1)}) {
             assertThat(names.save("anna@example.com", bad)).as(String.valueOf(bad)).isFalse();
         }
-        verify(http, never()).send(any(), any());
+        verify(http, never()).sendAsync(any(), any());
 
         answers(403, "");
         assertThat(names.save("anna@example.com", "Anna")).isFalse();
         answers(200, ""); // only 204 counts as stored
         assertThat(names.save("anna@example.com", "Anna")).isFalse();
-        when(http.send(any(), any())).thenThrow(new IOException("down"));
+        when(http.sendAsync(any(), any())).thenReturn(CompletableFuture.failedFuture(new IOException("down")));
         assertThat(names.save("anna@example.com", "Anna")).isFalse();
+    }
+
+    @Test
+    @Timeout(20)
+    void an_answer_that_stalls_after_its_headers_ends_at_the_limit_and_the_page_goes_on() throws Exception {
+        var client = HttpClient.newHttpClient();
+        try (var server = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            var stalled = new Names("http://127.0.0.1:" + server.getLocalPort(), "id", "secret", client,
+                    Duration.ofMillis(500));
+
+            var read = PeopleTest.stallsAfterTheHeaders(server);
+            assertThat(stalled.of("anna@example.com")).isEqualTo(new Lookup(null, true));
+            assertThat(read.get()).isTrue(); // hung up
+
+            var saved = PeopleTest.stallsAfterTheHeaders(server);
+            assertThat(stalled.save("anna@example.com", "Anna")).isFalse();
+            assertThat(saved.get()).isTrue();
+        } finally {
+            client.shutdownNow(); // close() would wait for a stalled answer for ever, instead of failing
+        }
     }
 
     @Test
