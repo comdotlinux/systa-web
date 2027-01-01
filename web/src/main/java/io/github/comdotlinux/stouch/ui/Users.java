@@ -110,12 +110,13 @@ class Users extends Div {
         grid.setAllRowsVisible(true);
         grid.setAriaLabel(getTranslation("admin.users"));
         // the part names let styles.css wrap a row's cells on a phone
-        grid.addComponentColumn(this::person).setKey("person").setHeader(getTranslation("users.person")).setFlexGrow(3)
+        grid.addComponentColumn(this::person).setKey("person").setHeader(getTranslation("users.person")).setFlexGrow(1)
                 .setPartNameGenerator(p -> "person-cell");
-        grid.addComponentColumn(this::role).setKey("role").setHeader(getTranslation("users.role")).setWidth("9rem")
+        grid.addComponentColumn(this::role).setKey("role").setHeader(getTranslation("users.role")).setAutoWidth(true)
                 .setFlexGrow(0).setPartNameGenerator(p -> "role-cell");
         grid.addComponentColumn(this::actions).setKey("actions").setHeader(getTranslation("users.actions"))
-                .setFlexGrow(2).setPartNameGenerator(p -> locked(p) ? "actions-cell no-actions" : "actions-cell");
+                .setAutoWidth(true).setFlexGrow(0)
+                .setPartNameGenerator(p -> locked(p) ? "actions-cell no-actions" : "actions-cell");
         add(head, letIn, grid);
     }
 
@@ -133,6 +134,7 @@ class Users extends Div {
     private void show() {
         caller = People.caller();
         grid.setItems(listing.people());
+        grid.recalculateColumnWidths(); // the widths follow the buttons and badges of these people
         boolean loaded = listing.outcome() == Outcome.OK;
         grid.setVisible(loaded);
         about.setVisible(loaded);
@@ -227,7 +229,8 @@ class Users extends Div {
         var button = new Button(label, e -> ask(action, label, p.email(), tried, act));
         button.setDisableOnClick(DisableOnClickMode.UNTIL_RESPONSE);
         button.addThemeVariants(ButtonVariant.SMALL);
-        if (takesAway(action)) {
+        // a row's first button changes the role and has an outline, so every row starts on the header's edge
+        if (action.equals("remove") || action.equals("reject")) {
             button.addThemeVariants(ButtonVariant.TERTIARY);
         }
         button.setAriaLabel(label + ": " + p.email());

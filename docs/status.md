@@ -1014,3 +1014,11 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
   - Confirmed with the real API: the token is active, both groups can be read, the users list and the login log answer 200, `revoke_user` accepts "Access: Organizations Revoke".
   - Pi at 23:13, read only: the app of `f99c2f1` runs since 22:28:37, 0 errors, 0 restarts, a menu reading completed at 23:06:07, the admin login used 3 times by one person, 0 refused.
 - Open: check A points 1, 3 and 4, check B, the owner's check that the Users tab lists the people, and the owner's word on the look (`cloudflare/people.md`).
+- Users tab alignment, 2027-01-01. Owner: "the actions are not properly aligned with the column header same with other column values", and the tab must work well in responsive mode.
+  - The Role and Actions columns take the width of their content and the Person column takes the rest, so every header starts where its cells' content starts. The buttons start at the column's left edge; before, they were pushed to its right end.
+  - A row's first button changes the role and has an outline on every row. Only Remove and Reject are text buttons.
+  - The card is at most 64rem wide and centered, so a very wide window does not pull the columns apart.
+  - Phones keep the stacked rows. The buttons cell lost its forced width: the grid measures that cell for the column's width, and the forced width made the list 1 px too wide, so it could slide sideways.
+  - Measured in a browser with `LocalLook` and example people at 360, 768, 1280 and 2560 px, light and dark: header text and first button share one left edge on every row, the same for Role and Person, and nothing scrolls sideways. The same after a resize without a reload (360 to 900 to 1280 and back to 360).
+  - App suite 415 tests, 0 failures; `./gradlew build` succeeds (main session, 2027-01-01).
+- Owner, night of 2026-12-31: the Users tab lists the people on the Pi. Open: the owner's word on the look after the alignment change, check A points 1, 3 and 4, check B.
