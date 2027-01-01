@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.comdotlinux;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.springframework.core.io.ClassPathResource;
@@ -42,8 +44,22 @@ class SignInPage {
         return PATH.equals(path) || ALIAS.equals(path);
     }
 
+    /**
+     * Cloudflare sends only browsers without a login here (a redirect rule sends everyone with a cookie from here to
+     * {@code /}), after a logout or when the login ran out. Whatever the app still holds for that browser (the admin
+     * login, its pages, what the page remembered) is a leftover and ends here. On the home LAN, opening this page ends
+     * only that browser's own view session.
+     */
     @GetMapping({PATH, ALIAS})
-    ResponseEntity<Resource> page() {
+    ResponseEntity<Resource> page(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            try {
+                session.invalidate();
+            } catch (IllegalStateException ended) {
+                // another request of the same browser ended it a moment ago (two tabs)
+            }
+        }
         return ResponseEntity.ok().contentType(HTML).cacheControl(CacheControl.noCache()).body(PAGE);
     }
 
