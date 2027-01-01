@@ -26,6 +26,15 @@ services:
       # glibc asks A and AAAA at once and one answer gets lost: the first lookup of a name with IPv6 records waits 5 s,
       # longer than the names lookup's 3 s limit. Kiri does not pass the host resolv.conf's options into the container.
       RES_OPTIONS: single-request
+      # The app's log also as files on the data volume, so that it outlives the container: a deploy replaces the
+      # container, and Kiri deletes a container's own log with it. Nothing is built for this: these are Spring Boot's
+      # settings, and logback rolls the file (at midnight and past 5 MB, gzipped) and deletes the oldest files when all
+      # of them pass 2 GB or are older than 365 days. The log names people's email addresses: it stays on the Pi.
+      LOGGING_FILE_NAME: /var/lib/systa-web/logs/systa-web.log
+      LOGGING_LOGBACK_ROLLINGPOLICY_MAX_FILE_SIZE: 5MB
+      LOGGING_LOGBACK_ROLLINGPOLICY_TOTAL_SIZE_CAP: 2GB
+      LOGGING_LOGBACK_ROLLINGPOLICY_MAX_HISTORY: "365"
+      LOGGING_LOGBACK_ROLLINGPOLICY_CLEAN_HISTORY_ON_START: "true"
     env_file:
       - path: /etc/systa-web/names.env
         required: true

@@ -60,6 +60,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-20 | [Commit in the image and in Grafana](#commit-in-the-image-and-in-grafana) | done, not deployed |
 | 2026-12-21 | [Heating schematic above the cards](#heating-schematic-above-the-cards) | done, not deployed |
 | 2026-12-31 | [Admin area with user management](#admin-area-with-user-management) | deployed, checks A and B not complete |
+| 2027-01-01 | [App log file on the Pi](#app-log-file-on-the-pi) | in the repo, not on the Pi |
 
 ## Open
 
@@ -1050,4 +1051,20 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
   - The 10 test classes about access (151 tests, inside the suite's 422) have 0 failures.
   - A recorded browser session on the laptop (`LocalLook`, a stand-in Worker, marker values in place of the service token's id and secret), once as a viewer and once as an admin who changes a role and logs out: the markers, the secret header names, the actor header's name, the API token's name and the stand-in's address occur 0 times in everything the browser sent, received or stored. The page talked only to the app. The change reached the stand-in from the app, and the app logged one `People` line.
   - Limit: the laptop run cannot show what Cloudflare adds to a real browser's requests.
-- Open: the rest of the log-out check (second device, iPhone, double tap), check A points 1, 3 and 4, check B, and which events should send notifications. Proposed, not decided: keep the app's log across deploys.
+- Open: the rest of the log-out check (second device, iPhone, double tap), check A points 1, 3 and 4, check B, and which events should send notifications. Proposed, not decided: keep the app's log across deploys (decided the same day, see "App log file on the Pi").
+- The viewers group's last change, read 2027-01-01. On the owner's word one read-only `cf` call read the viewers group, times and counts only: its last change is 2027-01-01 01:41:19 local, and it holds 4 addresses (4 also at 23:15 on 2026-12-31, before his changes). Owner: that night he let a person in with the email field and also removed one. That fits his account. It does not show how many writes there were or who made them: the audit log was not read.
+
+### App log file on the Pi
+
+2027-01-01. In the repo, not on the Pi until the owner installs the compose file (`OWNER-TODO.md` item 10).
+
+- Why: the app's log lived only in the container, and Kiri deletes it with the container at each deploy. The lines about the owner's changes in the night of 2026-12-31 were gone the next day, and Grafana never had them.
+- Owner, 2027-01-01: keep the log on the Pi, with a maximum size and rolling cleanup, built in and nothing home-made, 2 GB in all.
+- What: five `LOGGING_` settings in `deploy/pi/compose.yml`, all Spring Boot's own. The app writes its log also to `/var/lib/systa-web/logs/systa-web.log`. logback rolls the file at midnight and past 5 MB, gzips the rolled files, and deletes the oldest when all of them pass 2 GB or are older than 365 days. No code and no new image. The console output stays as it is.
+- Looked at and not used: the Pi's journal. Kiri lists no log plugin and documents no journal driver, and the journal is limited to 64 MB and held 62 MB. Kiri limits a container's own log by itself (10 MB per file, 3 files, by its docs), but deletes it with the container.
+- Numbers from the Pi, read only, 2027-01-01: about 0.6 MB of log a day (3500 lines, nearly all INFO), 23 GB free of 29 GB. `/var/lib/private` can be entered by root only, so the log with its addresses needs `sudo`.
+- Verified on the laptop, 2027-01-01, with the app from `main` and the settings as environment variables only (an agent ran it, the main session checked its files):
+  - Small limits so that it shows in minutes (200 KB per file, 1 MB in all, root logging at DEBUG, requests in a loop, all within one day): 1067 roll-overs, and logback deleted 869 rolled files, oldest first. The folder never held more than 1.26 MB, which is the limit plus about one file being written. The file being written never passed 206 KB. No error or warning from logback.
+  - The real values (5 MB, 2 GB, 365 days): the app starts, the file holds the same lines as the console (the console shortens the thread name), and the console output keeps coming.
+  - A restart onto the existing files, as every deploy does: the numbering of the rolled files went on above the old highest number, the file being written was appended to and not replaced, no rolled file was overwritten, and the folder stayed within the same bound.
+- Not verified: on the Pi itself, and a roll-over at midnight.

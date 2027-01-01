@@ -302,6 +302,48 @@ network.
 
 Revert: `sudo systemctl disable --now systa-health.timer`. The script and the unit files may stay.
 
+## The app's log file (added 2027-01-01, not yet on rpi3h)
+
+A deploy replaces the container, and Kiri deletes a container's own log with it (seen 2027-01-01: the log lines of the
+night before were gone after a deploy). So the compose file lets the app write its log also to
+`/var/lib/systa-web/logs/systa-web.log`, on the data volume. Nothing is built for this: the five `LOGGING_` settings in
+`compose.yml` are Spring Boot's own, and logback does the rolling, the size limit and the cleanup.
+
+- The file rolls at midnight and when it has passed 5 MB. Rolled files are gzipped: `systa-web.log.<date>.<n>.gz`.
+- logback deletes the oldest rolled files when all of them together pass 2 GB, or when they are older than 365 days.
+  At about 0.6 MB of log a day (2027-01-01) the 365 days come first.
+- The console output stays as it is: `docker compose logs` works as before, and Kiri limits that log by itself.
+- The log names people's email addresses (admin logins, changes in the Users tab). It stays on the Pi: Grafana gets
+  the Pi's journal and the app's metrics, not this file. `/var/lib/systa-web` lies under `/var/lib/private`, which only
+  root can enter (checked 2027-01-01), so reading the files needs `sudo`.
+
+Install (the owner; the app restarts once, so pick a moment when nobody has control):
+
+1. From the laptop, keep the old file and copy the new one:
+
+   ```sh
+   ssh rpi3h 'cp /opt/systa-web/compose.yml /opt/systa-web/compose.yml.before-logfile-20270101'
+   scp deploy/pi/compose.yml rpi3h:/opt/systa-web/compose.yml
+   ```
+
+2. On the Pi:
+
+   ```sh
+   curl -sf --max-time 5 http://127.0.0.1:8095/internal/busy; echo    # must print idle: no reading runs, nobody has control
+   sudo docker compose -f /opt/systa-web/compose.yml config --quiet
+   sudo docker compose -f /opt/systa-web/compose.yml up -d systa-web   # recreates the container: its settings changed
+   ```
+
+3. Check: `sudo ls -l /var/lib/systa-web/logs/` lists `systa-web.log`, and
+   `sudo tail -n 3 /var/lib/systa-web/logs/systa-web.log` shows the app's newest lines.
+
+Read it: `sudo grep -F 'asked for' /var/lib/systa-web/logs/systa-web.log` finds the changes made in the Users tab;
+`sudo sh -c "zgrep -F 'asked for' /var/lib/systa-web/logs/*.gz"` finds those in the rolled files (the `sh -c` is needed:
+only root can list the folder, so only root's shell can expand the `*`).
+
+Revert: `cp /opt/systa-web/compose.yml.before-logfile-20270101 /opt/systa-web/compose.yml` on the Pi, then all
+of step 2 again (the idle check, `config --quiet`, `up -d systa-web`). The files under `logs/` stay where they are.
+
 ## Revert to systemd
 
 First stop the pull deploy and the restart check, so neither touches the container beside the unit:
