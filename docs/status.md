@@ -1030,3 +1030,8 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
   - Not verified: the logout with a real Cloudflare login, and what other open tabs do then (locally they reload once the sign-in page is opened). Both need the real site (`OWNER-TODO.md` item 9).
   - Reviewed twice by an agent that did not write it. The first pass found that ending the session in the click could cancel the redirect on an iPhone; that is why the session now ends at the sign-in page. The second pass approved with three small notes, all taken: the sign-in page still answers when two tabs arrive at once, the click closes the admin area, and a test proves that the session itself ends.
   - App suite 422 tests, 0 failures; `./gradlew build` succeeds (main session, 2027-01-01). Eight times one piece of the behaviour was taken out or changed back, and each time a test failed.
+- Deployed, 2027-01-01. The owner approved run 53130698491, so the image of `37c3320` (pull requests 71 and 72: the Users tab alignment and the log-out icon) was published at 12:58 local, and the Pi installed it by its timer.
+  - Pi, read only: the container runs that image since 12:58:29, the app started at 12:59:08. At 13:22: 0 restarts, 0 ERROR, 0 Exception and 0 WARN lines, and `/internal/busy` answers idle.
+  - The first reading on the new image ran from 13:16:52 to 13:17:25, a short run, with no retry.
+  - Nobody had used the log-out icon or the admin login on the new image by then.
+  - Open: the owner's log-out check on the real site (`OWNER-TODO.md` item 9, also on an iPhone and with a double tap), his word on the look of the Users tab, check A points 1, 3 and 4, check B, and which events should send notifications.
