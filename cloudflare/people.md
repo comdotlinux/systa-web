@@ -129,7 +129,7 @@ Do them in this order. An app without the new Worker says that user management i
    **Revert:** delete the token (step 3). That switches user management off.
 
 6. [x] **App:** done 2026-12-31. The owner approved the publish of the image of `f99c2f1` (pull requests 67 and 68). On the Pi it runs since 22:28:37: at 23:13, 0 errors, 0 restarts, a menu reading completed at 23:06:07, the admin login used 3 times by one person, 0 refused.
-   **Check:** check A below. Point 1 passes: on 2027-01-02 at 00:13 the agent opened the page from the home network, without a login, and the dashboard showed the values (live values of that minute, the last reading of 23:23). Point 2 passes: a reading completed at 23:06 local on 2026-12-31, on the new image. Point 3 passes by the owner's word (2027-01-02): when he took control on 2027-01-01 at 13:44 the live screen showed, and after the release at 13:46 the note was back and nobody had control. Point 4 is open.
+   **Check:** check A below. Point 1 passes: on 2027-01-02 at 00:13 the agent opened the page from the home network, without a login, and the dashboard showed the values (live values of that minute, the last reading of 23:23). Point 2 passes: a reading completed at 23:06 local on 2026-12-31, on the new image. Point 3 passes by the owner's word (2027-01-02): when he took control on 2027-01-01 at 13:44 the live screen showed, and after the release at 13:46 the note was back and nobody had control. Point 4 is open on the real site; two browser sessions on the laptop showed the expected behaviour on 2027-01-02 (`docs/status.md`).
    **Revert:** revert the merge in a new pull request and approve that publish.
 
 **Check A, after the deploy, with no tap on the controller:**
@@ -137,7 +137,7 @@ Do them in this order. An app without the new Worker says that user management i
 1. A viewer's page shows the values. Pass: the dashboard as before.
 2. One reading completes. Pass: the page's log shows a complete reading after the deploy time.
 3. As admin: Admin area, Take control. Pass: the live screen shows. Release control. Pass: the note is back and nobody has control.
-4. A second admin's page while the first has control. Pass: Take control is disabled.
+4. A second admin's page while the first has control. A second device or browser with the same admin's login does it too: the lock belongs to the page, not to the person. Pass: Take control is disabled.
 
 **Check B, the trial, with a throwaway Apple or Google account** (an email-code address never shows as pending):
 
