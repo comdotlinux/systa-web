@@ -1,6 +1,6 @@
 # People: user management in the admin area (2026-12-31)
 
-Status on 2027-01-01: merged (pull requests 67 and 68; the table's alignment and the log-out icon followed in 71 and 72). The app with the admin area is published and runs on the Pi. The names Worker runs version `50fc8bf1` from `main` with both secrets set, so user management is set up. Owner steps 1 to 6 are done. The owner accepted the look (2027-01-01). By his word he let a person in with the email field and removed one in the night of 2026-12-31; Cloudflare's record has the viewers group last changed on 2027-01-01 at 01:41:19 local. Open: check A points 1, 3 and 4, and check B.
+Status on 2027-01-02: merged (pull requests 67 and 68; the table's alignment and the log-out icon followed in 71 and 72). The app with the admin area is published and runs on the Pi. The names Worker runs version `50fc8bf1` from `main` with both secrets set, so user management is set up. Owner steps 1 to 6 are done. The owner accepted the look (2027-01-01). By his word he let a person in with the email field and removed one in the night of 2026-12-31; Cloudflare's record has the viewers group last changed on 2027-01-01 at 01:41:19 local. Check A points 1, 2 and 3 pass (2027-01-02). Open: check A point 4 and check B.
 
 ## What an admin can do in the Users tab
 
@@ -129,7 +129,7 @@ Do them in this order. An app without the new Worker says that user management i
    **Revert:** delete the token (step 3). That switches user management off.
 
 6. [x] **App:** done 2026-12-31. The owner approved the publish of the image of `f99c2f1` (pull requests 67 and 68). On the Pi it runs since 22:28:37: at 23:13, 0 errors, 0 restarts, a menu reading completed at 23:06:07, the admin login used 3 times by one person, 0 refused.
-   **Check:** check A below. Point 2 passes: a reading completed at 23:06 local on 2026-12-31, on the new image. Points 1, 3 and 4 are open. For point 3 the Pi's log has control taken and released on 2026-12-31 at 23:16 and on 2027-01-01 from 13:44 to 13:46; the owner has not said what the page showed.
+   **Check:** check A below. Point 1 passes: on 2027-01-02 at 00:13 the agent opened the page from the home network, without a login, and the dashboard showed the values (live values of that minute, the last reading of 23:23). Point 2 passes: a reading completed at 23:06 local on 2026-12-31, on the new image. Point 3 passes by the owner's word (2027-01-02): when he took control on 2027-01-01 at 13:44 the live screen showed, and after the release at 13:46 the note was back and nobody had control. Point 4 is open.
    **Revert:** revert the merge in a new pull request and approve that publish.
 
 **Check A, after the deploy, with no tap on the controller:**
