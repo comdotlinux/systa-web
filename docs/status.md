@@ -1053,6 +1053,10 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
   - Limit: the laptop run cannot show what Cloudflare adds to a real browser's requests.
 - Open: the rest of the log-out check (second device, iPhone, double tap), check A points 1, 3 and 4, check B, and which events should send notifications. Proposed, not decided: keep the app's log across deploys (decided the same day, see "App log file on the Pi").
 - The viewers group's last change, read 2027-01-01. On the owner's word one read-only `cf` call read the viewers group, times and counts only: its last change is 2027-01-01 01:41:19 local, and it holds 4 addresses (4 also at 23:15 on 2026-12-31, before his changes). Owner: that night he let a person in with the email field and also removed one. That fits his account. It does not show how many writes there were or who made them: the audit log was not read.
+- Check A, 2027-01-02:
+  - Point 1. At 00:13 the agent opened the page from the home network, without a login. Before that the live values on the Pi were 30 s old and the app was idle, so the look started no reading (`docs/readings.md`: an opened page reads only when the newest values are older than 5 minutes). Seen at 390 px: the status line, the schematic and the five cards with values, live values from 00:13:19, the last reading from 23:23. The Admin area button was off there, with the note that operating needs a login over the internet, and there was no log-out icon. Afterwards the Pi was idle and had started no reading.
+  - Point 3, the owner's word: when he took control on 2027-01-01 at 13:44 the live screen showed, and after the release at 13:46 the note was back and nobody had control.
+  - Open: point 4 (a second admin), check B, and the rest of the log-out check (second device, iPhone, double tap).
 
 ### App log file on the Pi
 
@@ -1074,4 +1078,5 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
   - The hourly reading ran on the restarted app from 23:23:18 to 23:23:52, a short run. `values.json` and `readings.jsonl` were written at 23:23:51.
   - The deploy timer ran at 23:24:12, ended with success and left the container alone. Without a login the site answers as before: `/anmelden` 200, `/` 302 to the sign-in page.
   - Midnight: read at 00:03 on 2027-01-02, the file had rolled at 00:00:20 into `systa-web.log.2027-01-01.0.gz` (118 lines), and a new `systa-web.log` went on from there. 0 WARN and 0 ERROR in the new file, 0 restarts.
+  - The first hourly reading after midnight ran from 00:23:52 to 00:24:26, with 0 WARN, 0 ERROR and 0 restarts.
 - Not verified: the cleanup on the Pi. It needs 2 GB or 365 days there, so it is seen on the laptop only.
