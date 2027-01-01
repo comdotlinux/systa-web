@@ -60,7 +60,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-20 | [Commit in the image and in Grafana](#commit-in-the-image-and-in-grafana) | done, not deployed |
 | 2026-12-21 | [Heating schematic above the cards](#heating-schematic-above-the-cards) | done, not deployed |
 | 2026-12-31 | [Admin area with user management](#admin-area-with-user-management) | deployed, checks A and B not complete |
-| 2027-01-01 | [App log file on the Pi](#app-log-file-on-the-pi) | in the repo, not on the Pi |
+| 2027-01-01 | [App log file on the Pi](#app-log-file-on-the-pi) | on rpi3h since 2027-01-01 |
 
 ## Open
 
@@ -1056,7 +1056,7 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
 
 ### App log file on the Pi
 
-2027-01-01. In the repo, not on the Pi until the owner installs the compose file (`OWNER-TODO.md` item 10).
+2027-01-01. On rpi3h since 23:21 that day, installed by the agent on the owner's word (`OWNER-TODO.md` item 10).
 
 - Why: the app's log lived only in the container, and Kiri deletes it with the container at each deploy. The lines about the owner's changes in the night of 2026-12-31 were gone the next day, and Grafana never had them.
 - Owner, 2027-01-01: keep the log on the Pi, with a maximum size and rolling cleanup, built in and nothing home-made, 2 GB in all.
@@ -1067,4 +1067,11 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
   - Small limits so that it shows in minutes (200 KB per file, 1 MB in all, root logging at DEBUG, requests in a loop, all within one day): 1067 roll-overs, and logback deleted 869 rolled files, oldest first. The folder never held more than 1.26 MB, which is the limit plus about one file being written. The file being written never passed 206 KB. No error or warning from logback.
   - The real values (5 MB, 2 GB, 365 days): the app starts, the file holds the same lines as the console (the console shortens the thread name), and the console output keeps coming.
   - A restart onto the existing files, as every deploy does: the numbering of the rolled files went on above the old highest number, the file being written was appended to and not replaced, no rolled file was overwritten, and the folder stayed within the same bound.
-- Not verified: on the Pi itself, and a roll-over at midnight.
+- Installed on rpi3h, 2027-01-01 (main session over `ssh rpi3h`, on the owner's word):
+  - Before: the unit `systa-web` inactive, the app idle, and the Pi's compose file identical to the repo's version before the change. A copy of it stays as `/opt/systa-web/compose.yml.before-logfile-20270101`.
+  - 23:21:30 to 23:21:35: with the new file in place (same checksum as the repo's) and `config --quiet` passed, `up -d systa-web` under the deploy's lock recreated the container.
+  - 23:22:14: the app had started (33 s) and answered idle, with 0 restarts. `/var/lib/systa-web/logs/systa-web.log` is written by uid 10001: 53 lines by 23:26, 0 WARN, 0 ERROR.
+  - The hourly reading ran on the restarted app from 23:23:18 to 23:23:52, a short run. `values.json` and `readings.jsonl` were written at 23:23:51.
+  - The deploy timer ran at 23:24:12, ended with success and left the container alone. Without a login the site answers as before: `/anmelden` 200, `/` 302 to the sign-in page.
+  - Midnight: read at 00:03 on 2027-01-02, the file had rolled at 00:00:20 into `systa-web.log.2027-01-01.0.gz` (118 lines), and a new `systa-web.log` went on from there. 0 WARN and 0 ERROR in the new file, 0 restarts.
+- Not verified: the cleanup on the Pi. It needs 2 GB or 365 days there, so it is seen on the laptop only.
