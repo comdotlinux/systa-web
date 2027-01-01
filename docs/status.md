@@ -1056,7 +1056,8 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
 - Check A, 2027-01-02:
   - Point 1. At 00:13 the agent opened the page from the home network, without a login. Before that the live values on the Pi were 30 s old and the app was idle, so the look started no reading (`docs/readings.md`: an opened page reads only when the newest values are older than 5 minutes). Seen at 390 px: the status line, the schematic and the five cards with values, live values from 00:13:19, the last reading from 23:23. The Admin area button was off there, with the note that operating needs a login over the internet, and there was no log-out icon. Afterwards the Pi was idle and had started no reading.
   - Point 3, the owner's word: when he took control on 2027-01-01 at 13:44 the live screen showed, and after the release at 13:46 the note was back and nobody had control.
-  - Open: point 4 (a second admin), check B, and the rest of the log-out check (second device, iPhone, double tap).
+  - Point 4, on the laptop only: `LocalLook` with two browser sessions of the same example admin. While one page had control, the other showed the note that someone else has control, and its Take control button was off; a forced click changed nothing. After the release the other page's button was on again within a second, without a reload, and with the roles swapped it went the same way. The lock belongs to the page (`ScreenView.me`), so a second device or browser with the owner's own admin login tests the same on the real site.
+  - Open: point 4 on the real site, check B, and the rest of the log-out check (second device, iPhone, double tap).
 
 ### App log file on the Pi
 
