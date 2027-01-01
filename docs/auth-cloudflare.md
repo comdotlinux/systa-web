@@ -83,6 +83,20 @@ State on 2026-12-31: the app with the admin area is published and installed on t
 - People's names and emails reach only the elevated admin's own page.
 - Design, residual risks and owner steps: `cloudflare/people.md`.
 
+## Log out (2027-01-01)
+
+The top card has a log-out icon for a person who came through Cloudflare. One click, in this order: releases control if this tab holds it, closes the admin area (with the people it showed), ends the admin login, and sends the browser to `/cdn-cgi/access/logout?returnTo=<the sign-in page>`. Cloudflare returns the browser to the sign-in page, and the app session ends there (`SignInPage`). There is no confirm question. The home LAN and the dev user have no login and no button.
+
+- Cloudflare documents that this path (answered by its edge, never by the app) revokes the person's session across all Access applications of the team and that earlier tokens stop being accepted within 20 to 30 seconds. So the person's other devices are logged out too. The Apple or Google account stays signed in on the device, so the next login is quick.
+- The browser builds the address from `location.origin`: the app does not know its public host name and must never trust forwarded headers.
+- The session does not end in the click. In Flow 25.4.1 an answer marked `sessionExpired` makes the page call its session-expired handler 250 ms later (`MessageHandler.js`), and that handler reloads unless a `beforeunload` was seen (`SystemErrorHandler.js`). iOS Safari fires none, so on an iPhone the reload could cancel the way to Cloudflare and leave the person logged in.
+- Other open tabs of the same browser share the HTTP session. Seen locally (2027-01-01, `LocalLook`, opening `/anmelden` by hand in place of Cloudflare's redirect): the other tab reloaded by itself within about 1 s and got a new session. Opening `/admin` instead left the other tab and the session alone for 15 s. Not verified with a real Cloudflare login, where the reload is answered by Cloudflare.
+- An open page on another device keeps its push connection for a while. Expected, not verified: it still shows new values until its page is closed for missing heartbeats (up to about 2.5 minutes), it can do nothing in that time because Cloudflare refuses its requests, and a reload asks for a login. If that page held control, the lock is free when the page is closed, at the latest after the lock's 3 idle minutes.
+- Anonymous check against the real site (2027-01-01): with the sign-in page as `returnTo` the answer is 302 to that address and deletes the cookies `CF_Authorization`, `CF_Binding`, `CF_Device` and `CF_Session`; a foreign `returnTo` gets 400; without `returnTo` it is 200 with Cloudflare's own page.
+- Residual risk: a click on a page whose session has already timed out (2 minutes, for example a phone that slept) only reloads the page, so the person clicks again.
+- Residual risk: the sign-in page ends the app session of any browser that reaches it. Through Cloudflare a browser with a login cookie is sent from there to `/` before the app sees the request (redirect rule, `cloudflare/login-page/redirect-rule.md`), so a link from another site cannot end a logged-in person's session this way. If that rule is ever removed, such a link ends a view session and an admin login, nothing more. On the home LAN it ends only that browser's own view session.
+- What happens with a real login can only be seen on the real site. That is the owner's check after the deploy (`OWNER-TODO.md`).
+
 ## PWA files are public (2026-12-06)
 
 Browsers fetch the manifest and its icons without cookies when installing the app, so these two paths skip login everywhere. Everything else stays behind Access.

@@ -474,6 +474,14 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
 
         var switches = new Div(install, log, lang, theme);
         switches.addClassName("switches");
+        if (email != null) { // the home LAN and the dev user have no login to end
+            var logout = new Button(VaadinIcon.SIGN_OUT.create(), e -> logOut());
+            logout.addClassName("logout");
+            logout.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
+            logout.setAriaLabel(getTranslation("header.logout"));
+            logout.setTooltipText(getTranslation("header.logout"));
+            switches.add(logout);
+        }
         // line 2: the controller with Read now and its own facts; control and switches pushed to the end
         var controllerRow = new Div(new H3(VaadinIcon.TABLET.create(), new Span(getTranslation("card.controller"))),
                 readNow, facts, control, switches);
@@ -535,6 +543,19 @@ public class ScreenView extends VerticalLayout implements LocaleChangeObserver, 
             LOG.info("Control release by {}, {}", by, origin(UI.getCurrent()));
         }
         lock.release(me);
+    }
+
+    private void logOut() {
+        releaseControl("the logout");
+        showArea(false); // the people it showed must not stay on a page that never reaches the sign-in page
+        UI ui = UI.getCurrent();
+        LOG.info("Log out, {}", origin(ui));
+        // the browser builds the address: the app doesn't know its public host name and trusts no forwarded header
+        ui.getPage().executeJs("location.assign('/cdn-cgi/access/logout?returnTo='"
+                + " + encodeURIComponent(location.origin + '/anmelden'))");
+        // the admin login ends with this click, the session at the sign-in page (SignInPage): invalidating it here tells
+        // the page "session expired", and its reload can cancel the way to Cloudflare without beforeunload (iPhones)
+        ui.getSession().getSession().removeAttribute(CloudflareAccessFilter.ELEVATION);
     }
 
     private void readAdminUntil() {

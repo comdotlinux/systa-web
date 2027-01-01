@@ -1,13 +1,16 @@
 package io.github.comdotlinux.stouch.ui;
 
 import com.vaadin.browserless.BrowserlessUIContext;
+import com.vaadin.browserless.ExecutedJavaScript;
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.icon.SvgIcon;
 import com.vaadin.flow.component.notification.NotificationLocator;
 import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.internal.StateNode;
 import com.vaadin.flow.internal.change.NodeAttachChange;
+import com.vaadin.flow.server.WrappedSession;
 import io.github.comdotlinux.People;
 import java.time.Duration;
 import java.time.Instant;
@@ -604,6 +607,27 @@ class HeatingPage {
     /** What the browser tells the page on load: its platform. */
     void browserIs(String platform) {
         ((ScreenView) window.getCurrentView()).installHint(platform);
+    }
+
+    /** The log-out icon's name for screen readers, or null without one. */
+    String logoutLabel() {
+        return all((Component) window.getCurrentView())
+                .filter(c -> c instanceof Button b && b.hasClassName("logout"))
+                .map(c -> ((Button) c).getAriaLabel().orElseThrow())
+                .findFirst().orElse(null);
+    }
+
+    void clickLogOut() {
+        window.findButton().withClassName("logout").click();
+    }
+
+    /** Records the scripts the server sends the browser from here on. */
+    ExecutedJavaScript capturesScripts() {
+        return ExecutedJavaScript.capture(window.getUI());
+    }
+
+    WrappedSession httpSession() {
+        return window.getUI().getSession().getSession();
     }
 
     boolean hasInstallButton() {

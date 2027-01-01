@@ -23,6 +23,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
@@ -86,6 +88,11 @@ class ContainerAccessTest {
         @Bean
         VaadinServiceInitListener jwtProbe() {
             return event -> event.addRequestHandler((session, request, response) -> {
+                if ("/roles-probe".equals(request.getPathInfo())) {
+                    response.getWriter().write(AuthorityUtils.authorityListToSet(
+                            SecurityContextHolder.getContext().getAuthentication().getAuthorities()).toString());
+                    return true;
+                }
                 if (!"/jwt-probe".equals(request.getPathInfo())) {
                     return false;
                 }
@@ -177,6 +184,72 @@ class ContainerAccessTest {
         // a new id would let a late request from the page being left replace the admin cookie (2026-12-13)
         assertThat(again.statusCode()).isEqualTo(302);
         assertThat(again.headers().allValues("Set-Cookie")).allMatch(c -> c.startsWith(cookie + ";"));
+    }
+
+    /** GET with a session cookie, as the browser that holds it. */
+    HttpResponse<String> get(String path, String jwt, String cookie) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).header("Cookie", cookie);
+        if (jwt != null) {
+            request.header(CloudflareAccessFilter.HEADER, jwt);
+        }
+        try (var client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    /** The session cookie of a browser that just did the admin login. */
+    String adminSession() throws Exception {
+        return get("/elevate", CloudflareTokens.admin("alice@example.com")).headers().firstValue("Set-Cookie")
+                .orElseThrow().split(";")[0];
+    }
+
+    /** What the app makes of a viewer's request that comes with this session cookie. */
+    HttpResponse<String> probe(String cookie) throws Exception {
+        return get("/roles-probe", CloudflareTokens.viewer("alice@example.com"), cookie);
+    }
+
+    String roles(String cookie) throws Exception {
+        return probe(cookie).body();
+    }
+
+    /** True when the answer hands the browser another session than the one it came with. */
+    static boolean newSession(HttpResponse<String> response, String cookie) {
+        String name = cookie.substring(0, cookie.indexOf('=') + 1);
+        return response.headers().allValues("Set-Cookie").stream()
+                .anyMatch(c -> c.startsWith(name) && !c.startsWith(cookie + ";"));
+    }
+
+    @Test
+    void the_sign_in_page_ends_the_session_the_browser_still_holds() throws Exception {
+        for (String page : List.of("/anmelden", "/login")) {
+            String cookie = adminSession();
+            var before = probe(cookie);
+            assertThat(before.body()).as(page).contains("ROLE_ADMIN");
+            assertThat(newSession(before, cookie)).as(page).isFalse();
+
+            assertThat(get(page, null, cookie).statusCode()).as(page).isEqualTo(200);
+
+            var after = probe(cookie);
+            assertThat(after.body()).as(page).contains("ROLE_USER").doesNotContain("ROLE_ADMIN");
+            // the session itself is gone, not only its admin login: the old id gets a new session
+            assertThat(newSession(after, cookie)).as(page).isTrue();
+        }
+    }
+
+    @Test
+    void the_admin_sign_in_page_keeps_the_session_and_its_admin_login() throws Exception {
+        String cookie = adminSession();
+
+        assertThat(get("/admin", CloudflareTokens.viewer("alice@example.com"), cookie).statusCode()).isEqualTo(200);
+
+        assertThat(roles(cookie)).contains("ROLE_ADMIN");
+    }
+
+    @Test
+    void the_sign_in_page_gives_a_browser_without_a_session_none() throws Exception {
+        for (String page : List.of("/anmelden", "/login")) {
+            assertThat(get(page, null).headers().allValues("Set-Cookie")).as(page).isEmpty();
+        }
     }
 
     @Test

@@ -49,7 +49,7 @@ public class CloudflareAccessFilter extends OncePerRequestFilter {
     static final String ELEVATE = "/elevate";
     /** {@value #ELEVATE}: the admin app with Cloudflare's login picker; the others: one admin app per login method. */
     static final Set<String> ELEVATE_PATHS = Set.of(ELEVATE, ELEVATE + "/apple", ELEVATE + "/google", ELEVATE + "/email");
-    static final String ELEVATION = CloudflareAccessFilter.class.getName() + ".elevation";
+    public static final String ELEVATION = CloudflareAccessFilter.class.getName() + ".elevation";
     static final Duration ELEVATION_MAX = Duration.ofMinutes(15); // the Cloudflare admin app's session, too
     /** The PWA manifest and its icons: public, no identity. Strict, so no {@code ..} or other path can match. */
     static final Pattern PWA_FILES = Pattern.compile("/manifest\\.webmanifest|/icons/[A-Za-z0-9-]+\\.png");

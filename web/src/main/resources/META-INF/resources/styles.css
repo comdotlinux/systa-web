@@ -1412,9 +1412,13 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
         right: 0.5rem;
     }
 
-    /* room for the pill of up to four switches */
+    /* room for the pill of up to four switches, five with the log-out icon */
     .screen-view .bar .status-row {
         padding-inline-end: 9.5rem;
+    }
+
+    .screen-view .bar:has(.logout) .status-row {
+        padding-inline-end: 11.25rem;
     }
 
     .screen-view .bar .control {
@@ -1423,6 +1427,17 @@ vaadin-side-nav:has(vaadin-side-nav-item:only-child)::after {
 
     .screen-view .bar .control .admin-area-toggle {
         flex: 1;
+    }
+}
+
+/* narrow phones: five switches leave the status too little room beside them, so they get the line above it */
+@media (max-width: 29.99rem) {
+    .screen-view .bar:has(.logout) {
+        padding-top: 3.25rem;
+    }
+
+    .screen-view .bar:has(.logout) .status-row {
+        padding-inline-end: 0;
     }
 }
 
