@@ -302,7 +302,7 @@ network.
 
 Revert: `sudo systemctl disable --now systa-health.timer`. The script and the unit files may stay.
 
-## The app's log file (added 2027-01-01, not yet on rpi3h)
+## The app's log file (on rpi3h since 2027-01-01)
 
 A deploy replaces the container, and Kiri deletes a container's own log with it (seen 2027-01-01: the log lines of the
 night before were gone after a deploy). So the compose file lets the app write its log also to
@@ -317,7 +317,10 @@ night before were gone after a deploy). So the compose file lets the app write i
   the Pi's journal and the app's metrics, not this file. `/var/lib/systa-web` lies under `/var/lib/private`, which only
   root can enter (checked 2027-01-01), so reading the files needs `sudo`.
 
-Install (the owner; the app restarts once, so pick a moment when nobody has control):
+Installed on rpi3h on 2027-01-01 at 23:21 by the agent on the owner's word (the steps below, with the new file copied
+under a new name first and `up -d` under the deploy's lock). The steps stay here for a later change (the owner; the app
+restarts once, so pick a moment when nobody has control). For a later change give the kept copy a new name in step 1
+and in the revert:
 
 1. From the laptop, keep the old file and copy the new one:
 
