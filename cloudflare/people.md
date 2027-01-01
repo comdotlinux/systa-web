@@ -1,6 +1,6 @@
 # People: user management in the admin area (2026-12-31)
 
-Status on 2026-12-31: merged (pull requests 67 and 68). The app with the admin area is published and runs on the Pi. The names Worker runs version `50fc8bf1` from `main` with both secrets set, so user management is set up. Owner steps 1 to 6 are done. Open: check A points 3 and 4, check B, and the owner's word on the look.
+Status on 2027-01-01: merged (pull requests 67 and 68; the table's alignment and the log-out icon followed in 71 and 72). The app with the admin area is published and runs on the Pi. The names Worker runs version `50fc8bf1` from `main` with both secrets set, so user management is set up. Owner steps 1 to 6 are done. The owner accepted the look (2027-01-01) and, by his word, let a person in with the email field (2026-12-31). Open: check A points 1, 3 and 4, and check B.
 
 ## What an admin can do in the Users tab
 
@@ -60,7 +60,7 @@ A Cloudflare API token for Access groups is account-wide. It cannot be limited t
 - **Optional for the list:** the login log, the users list and the pending store. The members show either way.
 - **Time limits:** 5 s per Cloudflare call, 3 s per KV call, and no new Cloudflare call 25 s after the request began. The app waits 15 s for the list and 35 s for a change. Only the last sign-out of a removal may start later; in a very slow removal it goes on after the app stopped waiting, and the page then says that the change was not confirmed.
 - A group write that timed out (`group-write 0`) may still be applied by Cloudflare later. The page loads the list again. Look at it before you repeat the action.
-- **No logging** in the Worker. Its config switches Cloudflare's request logging off (`observability`): those logs would hold emails and the admin's JWT. The app logs one line per change with the admin and the target.
+- **No logging** in the Worker. Its config switches Cloudflare's request logging off (`observability`): those logs would hold emails and the admin's JWT. The app logs one line per change with the admin and the target. That line is in the container's log: it goes with the container at the next deploy, and it does not reach Grafana (seen 2027-01-01: the Pi sends its journal and the app's metrics there, no app log). Cloudflare's audit log should show a group change; it was not read.
 
 ## Left out on purpose
 
@@ -103,7 +103,7 @@ Do them in this order. An app without the new Worker says that user management i
    - "Access: Organizations Revoke"
 
    Confirmed with the real API: the token is active, both groups can be read, the users list and the login log answer 200, and `revoke_user` accepts "Access: Organizations Revoke" (`success: true, result: true` for an address that does not exist).
-   Unconfirmed: whether a group write works with "Access: Groups Write". The first change in the Users tab shows it (check B). If the log says `group-write 403`, use "Access: Organizations, Identity Providers, and Groups Write".
+   Not confirmed by a record: whether a group write works with "Access: Groups Write". The owner let a person in with the email field on 2026-12-31 and named no error (told 2027-01-01). The owner did not say what the table showed afterwards, Cloudflare's audit log was not read, and no log line of it is kept (see "No logging" above). If a later change logs `group-write 403`, use "Access: Organizations, Identity Providers, and Groups Write".
 
    The value was never shown and never written to disk. Nobody has a copy. To change it, roll the token in the dashboard and deploy with the new value (step 5). Set a calendar note before 2027-12-31.
    **Check:** the token list shows the token with these permissions and the expiry date.
@@ -129,7 +129,7 @@ Do them in this order. An app without the new Worker says that user management i
    **Revert:** delete the token (step 3). That switches user management off.
 
 6. [x] **App:** done 2026-12-31. The owner approved the publish of the image of `f99c2f1` (pull requests 67 and 68). On the Pi it runs since 22:28:37: at 23:13, 0 errors, 0 restarts, a menu reading completed at 23:06:07, the admin login used 3 times by one person, 0 refused.
-   **Check:** check A below. Point 2 passes: a reading completed at 23:06 local on 2026-12-31, on the new image. Points 1, 3 and 4 are open.
+   **Check:** check A below. Point 2 passes: a reading completed at 23:06 local on 2026-12-31, on the new image. Points 1, 3 and 4 are open. For point 3 the Pi's log has control taken and released on 2026-12-31 at 23:16 and on 2027-01-01 from 13:44 to 13:46; the owner has not said what the page showed.
    **Revert:** revert the merge in a new pull request and approve that publish.
 
 **Check A, after the deploy, with no tap on the controller:**
@@ -146,7 +146,7 @@ Do them in this order. An app without the new Worker says that user management i
 3. Approve, Make admin, Make viewer. Pass: after each, `cloudflare/manage-access.sh list` agrees with the table.
 4. As a viewer, the account presses Admin area. Pass: the admin login refuses it.
 5. Remove while the account's page is open. Pass: `list` no longer has it, and its page is signed out within a minute.
-6. Pass: the container log has one line per change, and no line with a token. Count only, for example with `grep -c eyJ`, which must print `0`.
+6. Pass: the container log has one line per change, and no line with a token. Count only, for example with `grep -c eyJ`, which must print `0`. Read it before the next deploy: the log goes with the container.
 
 ## Kill switch and upkeep
 

@@ -95,7 +95,7 @@ The top card has a log-out icon for a person who came through Cloudflare. One cl
 - Anonymous check against the real site (2027-01-01): with the sign-in page as `returnTo` the answer is 302 to that address and deletes the cookies `CF_Authorization`, `CF_Binding`, `CF_Device` and `CF_Session`; a foreign `returnTo` gets 400; without `returnTo` it is 200 with Cloudflare's own page.
 - Residual risk: a click on a page whose session has already timed out (2 minutes, for example a phone that slept) only reloads the page, so the person clicks again.
 - Residual risk: the sign-in page ends the app session of any browser that reaches it. Through Cloudflare a browser with a login cookie is sent from there to `/` before the app sees the request (redirect rule, `cloudflare/login-page/redirect-rule.md`), so a link from another site cannot end a logged-in person's session this way. If that rule is ever removed, such a link ends a view session and an admin login, nothing more. On the home LAN it ends only that browser's own view session.
-- What happens with a real login can only be seen on the real site. That is the owner's check after the deploy (`OWNER-TODO.md`).
+- With a real login (owner, 2027-01-01): after the click the sign-in page showed, the site asked for a login again, and the admin area asked for the admin login again. Still the owner's to check on the real site (`OWNER-TODO.md` item 9): a second device, an iPhone, a quick double tap.
 
 ## PWA files are public (2026-12-06)
 

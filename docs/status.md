@@ -59,6 +59,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-19 | [Boiler fault live, hourly short readings](#boiler-fault-live-hourly-short-readings) | done, not yet on the Pi |
 | 2026-12-20 | [Commit in the image and in Grafana](#commit-in-the-image-and-in-grafana) | done, not deployed |
 | 2026-12-21 | [Heating schematic above the cards](#heating-schematic-above-the-cards) | done, not deployed |
+| 2026-12-31 | [Admin area with user management](#admin-area-with-user-management) | deployed, checks A and B not complete |
 
 ## Open
 
@@ -1035,3 +1036,18 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
   - The first reading on the new image ran from 13:16:52 to 13:17:25, a short run, with no retry.
   - Nobody had used the log-out icon or the admin login on the new image by then.
   - Open: the owner's log-out check on the real site (`OWNER-TODO.md` item 9, also on an iPhone and with a double tap), his word on the look of the Users tab, check A points 1, 3 and 4, check B, and which events should send notifications.
+- Owner, 2027-01-01: the look of the Users tab after the alignment change is accepted.
+- Owner's log-out check on the real site, 2027-01-01 (`OWNER-TODO.md` item 9): after the click the house's sign-in page showed, the site asked for a login again, and the admin area asked for the admin login again.
+  - The Pi's log has the icon used at 13:44:06 and 13:44:25 local, an admin login after each (13:44:23, 13:44:52), control taken at 13:44:55 and released at 13:46:26, with 0 WARN, 0 ERROR and 0 Exception lines.
+  - Not done yet: the second device, an iPhone, and a quick double tap.
+- A real change, by the owner's word only. Owner, 2027-01-01: on 2026-12-31 he let a person in with the email field of the Users tab, and named no error. By design that is a write to the viewers group through page, Pi, Worker and Cloudflare with the token's "Access: Groups Write". The owner did not say what the table showed afterwards, Cloudflare's audit log was not read, and no log line of it exists any more:
+  - The app's line per change (`People`) is in the container's log, and that log goes with the container at each deploy. The deploy of 2027-01-01 12:58 replaced the container, and the log now starts at 12:58:36. The Pi's journal of that night has no app line.
+  - Grafana has no app log either (looked 2027-01-01 with `gcx`, data source `grafanacloud-logs`). As logs, the Pi (`instance="rpi-3"`) sends only its journal, for example `kiri.service` and `systa-deploy.service`. From 2026-12-31 22:28 to 2027-01-01 12:58 local its streams hold 0 lines with "asked for", "Control taken", "Admin elevation" or "People", although control was taken at 23:16:22. The app's metrics there are the `systa_*` gauges and a few JVM values, none about calls to the Worker.
+  - Cloudflare's own audit log should show the group change.
+- Evidence run on `main` at `639eacc`, 2027-01-01 (main session and one agent, no file changed):
+  - The real site without a login: `/`, `/?v-r=init`, `/VAADIN/push`, `/elevate`, `/elevate/apple`, `/admin`, `/internal/busy` and a POST to `/` answer 302 to the sign-in page. `/anmelden` and `/manifest.webmanifest` answer 200. A made-up cookie plus header gets Cloudflare's login, a made-up header alone the sign-in page. The names Worker answers 401 on `/people` and `/names`. TLS 1.3 with a verified certificate; plain http redirects to https.
+  - `CF_API_TOKEN`, `api.cloudflare.com` and `FIXED_ADMINS` occur 0 times in `web/src/main` and in the built jar. The Worker's service token is used only in `People` and `Names`.
+  - The 10 test classes about access (151 tests, inside the suite's 422) have 0 failures.
+  - A recorded browser session on the laptop (`LocalLook`, a stand-in Worker, marker values in place of the service token's id and secret), once as a viewer and once as an admin who changes a role and logs out: the markers, the secret header names, the actor header's name, the API token's name and the stand-in's address occur 0 times in everything the browser sent, received or stored. The page talked only to the app. The change reached the stand-in from the app, and the app logged one `People` line.
+  - Limit: the laptop run cannot show what Cloudflare adds to a real browser's requests.
+- Open: the rest of the log-out check (second device, iPhone, double tap), check A points 1, 3 and 4, check B, and which events should send notifications. Proposed, not decided: keep the app's log across deploys.
