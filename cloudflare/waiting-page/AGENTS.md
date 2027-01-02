@@ -11,7 +11,7 @@ Cloudflare Worker `systa-waiting-page` on the route `wds3331.munich-tech.de/*`, 
 |------|-------------|
 | `README.md` | What it answers, the order with Access, the plan limits (Custom Errors are not on Free), files, test, the owner's deploy steps with revert |
 | `src/index.ts` | The Worker; exports `PAGE` (the HTML) and `isNavigation` |
-| `cloudflare.config.ts` | `cf` config: Worker name, the route (`triggers.fetch` with `pattern` and `zone`, not a custom domain: the hostname keeps the tunnel as origin), `workersDev: false`, no bindings, no secrets |
+| `cloudflare.config.ts` | `cf` config: Worker name, the route (`triggers.fetch` with `pattern` and `zone`, not a custom domain: the hostname keeps the tunnel as origin), `workersDev: false`, `previewUrls: false`, no bindings, no secrets |
 | `test/waiting.test.ts` | `node --test` suite with a stub origin: pass-through when the origin is fine (also 403 and redirects), the page for each "down" status and a thrown fetch, Vaadin's UIDL, heartbeat, push, static files and WebSocket upgrades untouched, the page's own rules (lang, title, refresh, no external URL, no script) |
 | `vite.config.ts`, `tsconfig.json`, `.gitignore` | As in `../names-worker/` |
 | `package.json`, `package-lock.json` | Dev dependencies only, as in `../names-worker/` |

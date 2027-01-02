@@ -6,7 +6,9 @@ export default defineConfig({
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-01",
     domains: ["wds3331-names.munich-tech.de"],
+    // Both off: each would be a public address beside our own domain or route, around Cloudflare Access.
     workersDev: false,
+    previewUrls: false,
     // Off: request logs hold the URL and headers, so the emails and the acting admin's JWT.
     observability: { enabled: false, logs: { enabled: false, invocationLogs: false }, traces: { enabled: false } },
     // stores denied logins before Access forgets them (24 hours on the Free plan)

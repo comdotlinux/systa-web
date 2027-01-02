@@ -61,6 +61,7 @@ Dates in parentheses: the entry has no date in its text; it is filed under the l
 | 2026-12-21 | [Heating schematic above the cards](#heating-schematic-above-the-cards) | done, not deployed |
 | 2026-12-31 | [Admin area with user management](#admin-area-with-user-management) | deployed, checks A and B not complete |
 | 2027-01-01 | [App log file on the Pi](#app-log-file-on-the-pi) | on rpi3h since 2027-01-01 |
+| 2027-01-02 | [Worker addresses beside the own domain](#worker-addresses-beside-the-own-domain) | written into the configs, nothing changes live |
 
 ## Open
 
@@ -1081,3 +1082,13 @@ Done, not yet on the Pi. Plan: `.omc/plans/more-live-fewer-taps.md` (Phase 1) an
   - Midnight: read at 00:03 on 2027-01-02, the file had rolled at 00:00:20 into `systa-web.log.2027-01-01.0.gz` (118 lines), and a new `systa-web.log` went on from there. 0 WARN and 0 ERROR in the new file, 0 restarts.
   - The first hourly reading after midnight ran from 00:23:52 to 00:24:26, with 0 WARN, 0 ERROR and 0 restarts.
 - Not verified: the cleanup on the Pi. It needs 2 GB or 365 days there, so it is seen on the laptop only.
+
+### Worker addresses beside the own domain
+
+2027-01-02. Written into the three Workers' configs, nothing changes live and no deploy is needed.
+
+- The owner asked on 2027-01-02 whether the default `workers.dev` address or preview URLs leave a way around Access.
+- Checked live the same day with three read-only `cf workers get` calls (made on the owner's question, only the two switches were shown): for `wds3331-names`, `systa-apple-bridge` and `systa-waiting-page` the `workers.dev` address is off and preview URLs are off.
+- All three configs already had `workersDev: false`. Now they also say `previewUrls: false`, which is the tool's documented default anyway, and a test in each suite fails when either line is missing.
+- The names Worker refuses every request without Access's JWT of the Pi's service token on any address, and the app checks the Access JWT itself.
+- Not looked at: other Workers of the account outside this repo.

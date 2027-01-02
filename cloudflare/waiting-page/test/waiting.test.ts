@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import worker, { PAGE, isNavigation } from '../src/index.ts';
 
 const ORIGIN = 'https://heating.example';
@@ -100,4 +101,10 @@ test('the page: English, a title, reloads every 10 s, nothing from other hosts, 
   assert.match(PAGE, /<meta name="viewport"/);
   assert.doesNotMatch(PAGE, /https?:\/\//);
   assert.doesNotMatch(PAGE, /<script|src=/);
+});
+
+test("no workers.dev address and no preview URLs beside the Worker's route", () => {
+  const config = readFileSync(new URL('../cloudflare.config.ts', import.meta.url), 'utf8');
+  assert.match(config, /^\s*workersDev: false,/m);
+  assert.match(config, /^\s*previewUrls: false,/m);
 });

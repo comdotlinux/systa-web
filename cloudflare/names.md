@@ -46,7 +46,7 @@ flowchart LR
   and greets with the provider's name or the email part.
 - The Worker checks Access's JWT itself too (signature, issuer, the app's AUD, expiry, and that its `common_name` is
   the Pi's service token Client ID), so a request that skipped Access, or came with another service token or a
-  person's login, gets 403. `workers.dev` is off; the Worker runs on its own custom domain, no tunnel.
+  person's login, gets 403. `workers.dev` and preview URLs are off; the Worker runs on its own custom domain, no tunnel.
 - The owner's `manage-access.sh` talks to KV directly with the owner's own `cf` login; that never leaves the laptop.
 
 ## Keeping names

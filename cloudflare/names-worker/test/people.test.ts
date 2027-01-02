@@ -867,3 +867,9 @@ test("29: the config switches request logging off and has the app's own AUDs", (
   assert.equal(auds(app).length, 5);
   assert.deepEqual(auds(config.slice(config.indexOf('ACTOR_AUDS'))), auds(app));
 });
+
+test("no workers.dev address and no preview URLs beside the Worker's own domain", () => {
+  const config = readFileSync(new URL('../cloudflare.config.ts', import.meta.url), 'utf8');
+  assert.match(config, /^\s*workersDev: false,/m);
+  assert.match(config, /^\s*previewUrls: false,/m);
+});
