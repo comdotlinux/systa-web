@@ -111,7 +111,7 @@ From this directory. `cf` is a dev dependency, so `npx cf` uses the pinned versi
    ```
 
    The custom domain `wds3331-login.munich-tech.de` comes from `domains` in `cloudflare.config.ts`;
-   `cf deploy` creates its DNS record and certificate. `workersDev` is off.
+   `cf deploy` creates its DNS record and certificate. `workersDev` and `previewUrls` are off.
 
 4. Check: `curl -s https://wds3331-login.munich-tech.de/.well-known/openid-configuration` and
    `curl -s https://wds3331-login.munich-tech.de/keys` (public key only).

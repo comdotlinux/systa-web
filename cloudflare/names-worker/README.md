@@ -37,7 +37,7 @@ The Worker checks `Cf-Access-Jwt-Assertion` itself (signature against the team's
 `aud` contains `ACCESS_AUD`, `exp`, `nbf`, and `common_name` = `SERVICE_CLIENT_ID`, the Pi's service token), so a
 request that did not pass Access, or passed it with another service token or a person's login, gets nothing even if
 a route or policy is misconfigured. The certs are cached for an hour; a JWT with an unknown `kid` refetches them at
-most once a minute, and one without a `kid` is refused without a fetch. `workersDev` is off. Nothing is logged.
+most once a minute, and one without a `kid` is refused without a fetch. `workersDev` and `previewUrls` are off. Nothing is logged.
 
 Names refuse control and format characters (`[\p{Cc}\p{Cf}]`: C0/C1 controls, bidi overrides, zero-width
 characters), the same as the app (`Names.valid`), the Apple bridge and `manage-access.sh`.

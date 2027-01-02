@@ -1,5 +1,6 @@
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import worker, { type Env } from '../src/index.ts';
 
 const APPLE = 'https://appleid.apple.com';
@@ -415,4 +416,10 @@ test('discovery lists the name claim', async () => {
   const d = await (await call('GET', '/.well-known/openid-configuration')).json();
   assert.ok(d.claims_supported.includes('name'));
   assert.deepEqual(d.scopes_supported, ['openid', 'email']);
+});
+
+test("no workers.dev address and no preview URLs beside the Worker's own domain", () => {
+  const config = readFileSync(new URL('../cloudflare.config.ts', import.meta.url), 'utf8');
+  assert.match(config, /^\s*workersDev: false,/m);
+  assert.match(config, /^\s*previewUrls: false,/m);
 });

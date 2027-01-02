@@ -6,7 +6,9 @@ export default defineConfig({
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-01",
     domains: ["wds3331-login.munich-tech.de"],
+    // Both off: each would be one more public address beside our own domain.
     workersDev: false,
+    previewUrls: false,
     env: {
       BRIDGE_ORIGIN: bindings.text("https://wds3331-login.munich-tech.de"),
       CF_CLIENT_ID: bindings.text("systa-cloudflare-access"),
